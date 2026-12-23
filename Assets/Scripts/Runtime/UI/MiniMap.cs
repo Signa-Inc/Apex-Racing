@@ -55,7 +55,7 @@ namespace ApexRacing
             turn = Quaternion.Inverse(Quaternion.Euler(0f, car.eulerAngles.y, 0f));
             Area area = session.Place;
             // Чем быстрее едем, тем дальше видно.
-            bool wide = area == Area.Ground || area == Area.Rally;
+            bool wide = area != Area.City && area != Area.Drift;
             float reach = Mathf.Lerp(wide ? 190f : 120f, wide ? 330f : 200f, session.car.SpeedKmh / 200f);
             scale = Size * 0.5f / reach;
             pen.lineJoin = LineJoin.Round;
@@ -69,12 +69,12 @@ namespace ApexRacing
                 Street(pen, new Vector3(City.LinkFrom, 0f, City.LinkZ), new Vector3(city.xs[0], 0f, City.LinkZ));
                 foreach (float x in city.xs) Street(pen, new Vector3(x, 0f, city.zs[0]), new Vector3(x, 0f, city.zs[city.zs.Length - 1]));
                 foreach (float z in city.zs) Street(pen, new Vector3(city.xs[0], 0f, z), new Vector3(city.xs[city.xs.Length - 1], 0f, z));
-                if (race.Kind != RaceKind.None) Loop(pen, city.circuit, Paper, 5f);
+                if (race.Kind != RaceKind.None && race.InCity) Loop(pen, race.Path, Paper, 5f);
             }
             if (area != Area.City || race.Kind == RaceKind.None && center.x < city.xs[0])
             {
-                Loop(pen, session.rally.path, race.Kind != RaceKind.None && race.InRally ? Paper : Road, Mathf.Max(4f, session.rally.path.width * scale));
-                Loop(pen, session.path, race.Kind != RaceKind.None && !race.InRally ? Paper : Road, Mathf.Max(4f, session.path.width * scale));
+                foreach (Course course in session.courses)
+                    if (!course.InCity) Loop(pen, course.path, race.Kind != RaceKind.None && race.Path == course.path ? Paper : Road, Mathf.Max(4f, course.path.width * scale));
                 Loop(pen, session.driftCourse.Path, Road, Mathf.Max(4f, session.driftCourse.Path.width * scale));
             }
 

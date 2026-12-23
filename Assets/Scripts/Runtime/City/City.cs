@@ -15,6 +15,9 @@ namespace ApexRacing
         public TrackPath circuit;
         public Vector3 startLine;
         public GameObject barriers;                  // перекрывают боковые улицы на время заезда
+        public TrackPath ring;                       // большое кольцо через весь город
+        public Vector3 ringStart;
+        public GameObject ringBarriers;
         public Traffic traffic;
 
         public Vector3 Node(int i, int j) => new Vector3(xs[i], 0f, zs[j]);

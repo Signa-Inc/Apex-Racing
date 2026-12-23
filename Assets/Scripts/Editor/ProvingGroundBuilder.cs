@@ -74,6 +74,18 @@ namespace ApexRacing.EditorTools
             var notes = session.gameObject.AddComponent<RallyHud>();
             notes.session = session;
             session.city = CityBuilder.Build(dayTime, lamps, session);
+            TrackPath pass = MountainRoads.Build("pass", 9.2f, false, rally.terrain, WorldBuilder.Read<float>("pass"));
+            TrackPath forest = MountainRoads.Build("forest", 11.2f, true, rally.terrain, WorldBuilder.Read<float>("forest"));
+            City city = session.city;
+            session.courses = new[]
+            {
+                new Course { id = "track", area = Area.Ground, title = "Полигон", about = "Скоростное кольцо с длинной прямой", path = path, startLine = new Vector3(0f, 0f, -15f) },
+                new Course { id = "city", area = Area.City, title = "Город", about = "Короткий круг по западным кварталам", path = city.circuit, startLine = city.startLine, barriers = city.barriers, outside = "заехать на тротуар" },
+                new Course { id = "rally", area = Area.Rally, title = "Ралли", about = "Грунт, холмы и трамплины", path = rally.path, startLine = rally.StartLine, outside = "съехать с дороги" },
+                new Course { id = "pass", area = Area.Pass, title = "Перевал", about = "Горная дорога: шпильки и подъём почти на 200 метров", path = pass, startLine = pass.Point(MountainRoads.StartIndex), outside = "съехать с дороги" },
+                new Course { id = "forest", area = Area.Forest, title = "Лесное кольцо", about = "Узкий асфальт и крутые повороты один за другим", path = forest, startLine = forest.Point(MountainRoads.StartIndex) },
+                new Course { id = "cityring", area = Area.City, title = "Большое кольцо", about = "Через весь город: 16 поворотов под прямым углом", path = city.ring, startLine = city.ringStart, barriers = city.ringBarriers, outside = "заехать на тротуар" }
+            };
             dayTime.trackLamps = lamps.ToArray();
             dayTime.wetRoads = wetRoads.ToArray();
 
@@ -692,7 +704,7 @@ namespace ApexRacing.EditorTools
                     ambientSky = new Color(0.56f, 0.60f, 0.80f) * 0.95f, ambientEquator = new Color(0.86f, 0.68f, 0.60f) * 0.72f, ambientGround = new Color(0.30f, 0.25f, 0.22f),
                     fog = new Color(0.90f, 0.66f, 0.50f), fogDensity = 0.00055f,
                     sunColor = new Color(1f, 0.70f, 0.40f), sunPower = 5f, sunAngles = SunRotation(0.675f, 10.5f).eulerAngles, exposure = 0.6f,
-                    smoke = new Color(0.90f, 0.78f, 0.72f), windows = 0.85f, lampGlow = 0.5f, wet = 0.55f,
+                    smoke = new Color(0.90f, 0.78f, 0.72f), windows = 0.85f, lampGlow = 0.5f, wet = 0.16f,
                     shadowTint = new Color(0.47f, 0.48f, 0.54f), lightTint = new Color(0.54f, 0.50f, 0.46f), saturation = 10f, contrast = 6f
                 },
                 new DayTime.Look
@@ -702,7 +714,7 @@ namespace ApexRacing.EditorTools
                     ambientSky = new Color(0.15f, 0.20f, 0.34f), ambientEquator = new Color(0.17f, 0.17f, 0.25f), ambientGround = new Color(0.075f, 0.07f, 0.085f),
                     fog = new Color(0.13f, 0.14f, 0.21f), fogDensity = 0.0011f,
                     sunColor = new Color(0.50f, 0.66f, 1f), sunPower = 1.1f, sunAngles = SunRotation(0.30f, 38f).eulerAngles, exposure = 1.12f,
-                    smoke = new Color(0.17f, 0.175f, 0.21f), lamps = true, windows = 1.9f, wet = 1f,
+                    smoke = new Color(0.17f, 0.175f, 0.21f), lamps = true, windows = 1.7f, wet = 0.42f,
                     shadowTint = new Color(0.45f, 0.48f, 0.56f), lightTint = new Color(0.53f, 0.51f, 0.47f), saturation = 16f, contrast = 6f
                 }
             };

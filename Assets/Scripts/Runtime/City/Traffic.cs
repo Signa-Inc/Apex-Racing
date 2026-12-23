@@ -173,7 +173,7 @@ namespace ApexRacing
             int wanted = Wanted();
             if (wanted != Count && !Puppet) Fill(wanted);
             Night = session.dayTime.Night;
-            headlight.SetColor(EmissionId, Night ? new Color(5f, 5.2f, 5.6f) : Color.black);
+            headlight.SetColor(EmissionId, Night ? CarVisual.LampGlow : Color.black);
             Vector3 center = session.chaseCamera.transform.position;
             foreach (TrafficCar car in cars)
                 if (car.gameObject.activeSelf) car.headlight.enabled = Night && (car.transform.position - center).sqrMagnitude < 85f * 85f;

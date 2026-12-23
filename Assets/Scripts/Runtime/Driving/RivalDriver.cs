@@ -169,6 +169,8 @@ namespace ApexRacing
                 bool turning = Mathf.Abs(line.path.Curvature(index)) > 0.004f;
                 if (passing != front)
                 {
+                    // На узкой дороге перед поворотом рядом не поместиться: обгон начинаем только на прямой.
+                    if (half < 4f && bendSoon) return Settle();
                     passSide = NextTurn();
                     if (passSide == 0f || !Room(frontPlace, half) && !turning) passSide = frontPlace > 0f ? -1f : 1f;
                 }
@@ -178,9 +180,14 @@ namespace ApexRacing
             }
             else if (!beside) passing = null;
 
-            float wanted = Mathf.Clamp(lane, -half, half) - later;
-            shift = Mathf.MoveTowards(shift, wanted, (beside ? 3f + speed * 0.12f : 1.5f + speed * 0.08f) * (Mathf.Abs(line.path.Curvature(index)) > 0.006f ? 0.6f : 1f) * dt);
+            return Settle();
+
+            float Settle()
+            {
+                float wanted = Mathf.Clamp(lane, -half, half) - later;
+                shift = Mathf.MoveTowards(shift, wanted, (beside ? 3f + speed * 0.12f : 1.5f + speed * 0.08f) * (Mathf.Abs(line.path.Curvature(index)) > 0.006f ? 0.6f : 1f) * dt);
             return limit;
+            }
         }
 
         private bool Room(float place, float half) => Mathf.Abs(place + passSide * 2.8f) < half + 0.4f;
@@ -218,7 +225,8 @@ namespace ApexRacing
         // Развернуло или упёрся в ограждение: через несколько секунд возвращаем на трассу.
         private void Unstick(float dt, float speed)
         {
-            stuck = speed < 1.5f ? stuck + dt : Mathf.Max(0f, stuck - dt * 2f);
+            bool lost = speed < 4f && Mathf.Abs(line.path.Across(transform.position, index)) > line.path.width * 0.5f;     // ползёт по обочине
+            stuck = speed < 1.5f || lost ? stuck + dt : Mathf.Max(0f, stuck - dt * 2f);
             if (stuck < 3.5f) return;
             foreach (Vehicle other in others)
                 if (other != null && other != vehicle && other.gameObject.activeSelf && Vector3.Distance(other.transform.position, line.points[index]) < 9f) return;

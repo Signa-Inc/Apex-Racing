@@ -113,13 +113,6 @@ namespace ApexRacing
             IsOpen = true;
             Time.timeScale = 0f;
 
-            // Помощников могли переключить клавишами на ходу: это тоже часть настройки.
-            DriverAssists live = session.car.Assists;
-            KeepLive("abs", live.abs);
-            KeepLive("traction", live.tractionControl);
-            KeepLive("stability", live.stability);
-            KeepLive("launchControl", session.race.OwnLaunch ?? live.launchControl);
-
             if (shownCar != session.Info) // пересели: чужие правки и сравнение сюда не относятся
             {
                 shownCar = session.Info;
@@ -156,12 +149,6 @@ namespace ApexRacing
             SetupStore.SaveLast(session.Setup);
             StopBench();
             session.TuningClosed();
-        }
-
-        private void KeepLive(string id, bool on)
-        {
-            TuneItem item = TuningCatalog.Find(id);
-            if (item.get(session.car.Spec) > 0.5f != on) session.Setup.Set(id, on ? 1f : 0f);
         }
 
         private void OnDestroy() => StopBench();

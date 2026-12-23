@@ -7,21 +7,18 @@ using static ApexRacing.UiKit;
 
 namespace ApexRacing
 {
-    // У листов общая рамка и одинаковое поведение строк с выбором.
+    // Все окна устроены как пауза и главное меню: никакой рамки, крупный заголовок слева, выбранное лежит на табличке.
     internal static class PanelSheet
     {
-        public static VisualElement Create(VisualElement owner, float width, bool fullHeight = false)
+        public const float Edge = 44f, Inset = 28f;          // табличка строки начинается левее текста
+
+        public static VisualElement Create(VisualElement owner)
         {
             Place(owner, 0, 0, 0, 0);
-            owner.style.alignItems = Align.Center;
-            owner.style.justifyContent = Justify.Center;
-            owner.style.backgroundColor = new Color(0f, 0f, 0f, 0.6f);
+            owner.style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 0.74f);
             owner.style.display = DisplayStyle.None;
-            var sheet = new VisualElement();
+            var sheet = new VisualElement { pickingMode = PickingMode.Ignore };
             sheet.AddToClassList("sheet");
-            sheet.style.width = width;
-            sheet.style.backgroundColor = SolidPanel;
-            if (fullHeight) sheet.style.height = sheet.style.maxHeight = Length.Percent(100);
             owner.Add(sheet);
             return sheet;
         }
@@ -36,10 +33,11 @@ namespace ApexRacing
 
         public static Label Heading(VisualElement parent, string text)
         {
-            Label title = Big(text, 60, Paper);
+            Label title = Big(text, 96, Paper);
             Ellipsis(title);
             title.style.flexShrink = 0;
-            title.style.marginBottom = 24;
+            title.style.marginLeft = Inset;
+            title.style.marginBottom = 16;
             parent.Add(title);
             return title;
         }
@@ -47,13 +45,22 @@ namespace ApexRacing
 
     internal class ChoiceList : ScrollView
     {
-        private readonly List<(VisualElement row, string hint, Action<int> step)> items = new();
+        private class Item
+        {
+            public VisualElement row;
+            public string hint;
+            public Action<int> step;
+        }
+
+        private readonly List<Item> items = new();
         private readonly Label help;
+        private readonly bool bold;                 // выбранная строка лежит на белой табличке, иначе — на приглушённой
         private int selected = -1;
 
-        public ChoiceList(Label help) : base(ScrollViewMode.Vertical)
+        public ChoiceList(Label help, bool bold = false) : base(ScrollViewMode.Vertical)
         {
             this.help = help;
+            this.bold = bold;
             horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             style.flexGrow = 1;
             style.minHeight = 0;
@@ -63,16 +70,19 @@ namespace ApexRacing
         public VisualElement AddRow(string title, string hint, Action<int> step)
         {
             VisualElement row = PanelSheet.Line(this);
-            row.AddToClassList("row");
             row.AddToClassList("choice-row");
-            Label caption = Text(title, 21, Paper);
+            Label caption = Big(title, bold ? 40 : 31, Paper);
             caption.style.flexGrow = 1;
             caption.style.flexBasis = 0;
             caption.style.marginRight = 12;
-            caption.style.whiteSpace = WhiteSpace.Normal;
+            Ellipsis(caption);
             row.Add(caption);
             int index = items.Count;
-            items.Add((row, hint.Replace('\u2014', '–'), step));
+            items.Add(new Item { row = row, hint = hint.Replace('\u2014', '–'), step = step });
+            row.generateVisualContent += context =>
+            {
+                if (selected == index) Plate.Draw(context.painter2D, row.layout.size, bold ? Paper : new Color(Paper.r, Paper.g, Paper.b, 0.13f));
+            };
             row.RegisterCallback<PointerDownEvent>(_ => Select(index), TrickleDown.TrickleDown);
             row.RegisterCallback<PointerMoveEvent>(e =>
             {
@@ -88,7 +98,7 @@ namespace ApexRacing
             if (id != null) row.name = id;
             Button less = MakeButton("‹", () => step(-1), "btn--arrow");
             Button more = MakeButton("›", () => step(1), "btn--arrow");
-            Label value = Big("", 26, Paper);
+            Label value = Big("", bold ? 40 : 31, Paper);
             value.AddToClassList("choice-value");
             Ellipsis(value);
             row.Add(less);
@@ -100,16 +110,25 @@ namespace ApexRacing
         public void First()
         {
             scrollOffset = Vector2.zero;
-            Select(0);
+            if (items.Count > 0) Select(0);
         }
 
         private void Select(int index)
         {
             if (selected == index && help.text == items[index].hint) return;
-            if (selected >= 0) items[selected].row.RemoveFromClassList("choice-row--on");
+            int before = selected;
             selected = index;
-            items[index].row.AddToClassList("choice-row--on");
+            if (before >= 0) Mark(items[before].row, false);
+            Mark(items[index].row, true);
             help.text = items[index].hint;
+        }
+
+        private void Mark(VisualElement row, bool on)
+        {
+            row.EnableInClassList("choice-row--on", on);
+            row.EnableInClassList("choice-row--bold", on && bold);
+            if (bold) row.Query<Label>().ForEach(label => label.style.color = on ? Ink : Paper);
+            row.MarkDirtyRepaint();
         }
 
         public void Navigate(NavigationMoveEvent e)
@@ -138,10 +157,10 @@ namespace ApexRacing
     {
         public event Action Closed;
         private const string Sound = "Звук", KeysTab = "Клавиши";
-        private static readonly string[] Tabs = { GameOptions.Picture, GameOptions.Effects, GameOptions.Display, GameOptions.Control, KeysTab, Sound };
+        private static readonly string[] Tabs = { GameOptions.Game, GameOptions.Control, GameOptions.Picture, GameOptions.Effects, GameOptions.Display, KeysTab, Sound };
         private readonly List<Action> refresh = new();
         private readonly ChoiceList[] pages = new ChoiceList[Tabs.Length];
-        private readonly Button[] tabs = new Button[Tabs.Length];
+        private readonly BigRow[] tabs = new BigRow[Tabs.Length];
         private readonly Label help = Text("", 20, Soft);
         private ChoiceList active;
         private Action readScreen;
@@ -150,8 +169,8 @@ namespace ApexRacing
         {
             name = "options";
             focusable = true;
-            VisualElement sheet = PanelSheet.Create(this, 1320, true);
-            PanelSheet.Heading(sheet, "Параметры");
+            VisualElement sheet = PanelSheet.Create(this);
+            PanelSheet.Heading(sheet, "Настройки");
             VisualElement body = PanelSheet.Line(sheet);
             body.style.alignItems = Align.Stretch;
             body.style.flexGrow = 1;
@@ -163,15 +182,13 @@ namespace ApexRacing
             for (int i = 0; i < Tabs.Length; i++)
             {
                 int tab = i;
-                Button button = MakeButton(Tabs[i], () => ShowTab(tab), "btn--left");
-                button.AddToClassList("sheet-index");
-                tabs[i] = button;
-                index.Add(button);
+                tabs[i] = new BigRow(Tabs[i], () => ShowTab(tab), () => { }, 40f);
+                index.Add(tabs[i]);
                 var page = new ChoiceList(help);
                 pages[i] = page;
                 body.Add(page);
-                if (i == 0) AddLevels(page);
-                if (i == 2) AddScreen(page);
+                if (Tabs[i] == GameOptions.Picture) AddLevels(page);
+                if (Tabs[i] == GameOptions.Display) AddScreen(page);
                 if (Tabs[i] == KeysTab) AddKeys(page);
                 foreach (GameOption option in GameOptions.All.Where(o => o.group == Tabs[i])
                              .OrderBy(o => o.id switch { "blur" or "vsync" => 0, "limit" => 1, _ => 2 }))
@@ -183,14 +200,29 @@ namespace ApexRacing
 
             VisualElement footer = PanelSheet.Line(sheet);
             footer.AddToClassList("sheet-footer");
-            Button done = MakeButton("Готово (Esc)", Close, "btn--main");
-            done.AddToClassList("settings-index");
-            footer.Add(done);
+            var side = new VisualElement();
+            side.AddToClassList("settings-index");
+            footer.Add(side);
+            var done = new PlateButton("Готово", Close, true);
+            done.style.alignSelf = Align.FlexStart;
+            side.Add(done);
             help.style.whiteSpace = WhiteSpace.Normal;
             help.style.flexGrow = 1;
             help.style.flexBasis = 0;
             footer.Add(help);
             ShowTab(0);
+
+            // На узком экране разделы ложатся строками сверху: рядом со списком им нет места.
+            sheet.RegisterCallback<GeometryChangedEvent>(e =>
+            {
+                bool narrow = e.newRect.width < 1200f;
+                body.style.flexDirection = narrow ? FlexDirection.Column : FlexDirection.Row;
+                index.style.flexDirection = narrow ? FlexDirection.Row : FlexDirection.Column;
+                index.style.flexWrap = narrow ? Wrap.Wrap : Wrap.NoWrap;
+                index.style.width = narrow ? Length.Percent(100) : 320f;
+                index.style.marginBottom = narrow ? 24f : 0f;
+                side.style.width = narrow ? StyleKeyword.Auto : 320f;
+            });
         }
 
         public bool IsOpen => style.display == DisplayStyle.Flex;
@@ -285,7 +317,7 @@ namespace ApexRacing
             for (int i = 0; i < Tabs.Length; i++)
             {
                 pages[i].style.display = i == index ? DisplayStyle.Flex : DisplayStyle.None;
-                tabs[i].EnableInClassList("btn--on", i == index);
+                tabs[i].Mark(i == index);
             }
             active.First();
         }
@@ -302,10 +334,10 @@ namespace ApexRacing
                 GameOptions.SetLevel(Mathf.Clamp(level, 0, GameOptions.LevelNames.Length - 1));
                 Refresh();
             }
-            VisualElement row = page.AddRow("Графика", "Готовый набор настроек картинки и эффектов",
+            VisualElement row = page.AddRow("Качество", "Готовый набор настроек картинки и эффектов",
                 step => Apply(GameOptions.Level < 0 ? (step > 0 ? 0 : GameOptions.LevelNames.Length - 1) : GameOptions.Level + step));
             Label caption = row.Q<Label>();
-            refresh.Add(() => caption.text = GameOptions.Level < 0 ? "Своя графика" : "Графика");
+            refresh.Add(() => caption.text = GameOptions.Level < 0 ? "Качество: своё" : "Качество");
             for (int i = 0; i < GameOptions.LevelNames.Length; i++)
             {
                 int level = i;
@@ -393,8 +425,8 @@ namespace ApexRacing
             VisualElement row = pages[Tabs.Length - 1].AddRow(title, hint, step => Set(get() + step * 0.05f));
             var slider = new Slider(0f, 1f) { fill = true };
             slider.style.width = Length.Percent(40);
-            Label value = Big("", 26, Paper);
-            value.style.width = 76;
+            Label value = Big("", 31, Paper);
+            value.style.width = 88;
             value.style.unityTextAlign = TextAnchor.MiddleRight;
             slider.RegisterValueChangedCallback(e => Set(e.newValue));
             row.Add(slider);

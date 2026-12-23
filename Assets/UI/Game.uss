@@ -86,39 +86,29 @@
 .swatch:hover { border-color: rgba(236, 233, 226, 0.6); }
 .swatch--on { border-color: rgb(236, 233, 226); }
 
-/* Листы гонки, параметров и титров */
-.sheet {
-    max-width: 94%;
-    max-height: 92%;
-    padding: 32px 40px;
-    border-radius: 4px;
+/* Окна гонки, настроек и авторов: без рамок, как пауза */
+.plate {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
+.sheet { flex-grow: 1; padding: 52px 72px 48px 44px; }
 .sheet-line { flex-direction: row; align-items: center; flex-shrink: 0; }
-.sheet-footer {
-    margin-top: 20px;
-    padding-top: 20px;
-    border-top-width: 1px;
-    border-top-color: rgba(236, 233, 226, 0.12);
-    min-height: 88px;
-}
-.settings-index { width: 208px; margin-right: 32px; flex-shrink: 0; }
-.settings-index .sheet-index { height: 52px; margin-bottom: 4px; font-size: 21px; }
-.sheet-index { background-color: rgba(0, 0, 0, 0); }
-.sheet-index.btn--on { background-color: rgb(236, 233, 226); color: rgb(14, 15, 17); }
-.sheet-index.btn--on:hover, .sheet-index.btn--on:focus { background-color: rgb(255, 255, 255); }
-
-.choice-row {
-    height: 72px;
-    padding: 8px 12px;
-    border-radius: 3px;
-    transition-property: background-color;
-    transition-duration: 0.12s;
-    transition-timing-function: ease-out;
-}
-.choice-row--on { background-color: rgba(236, 233, 226, 0.08); }
-.choice-row .btn--arrow { width: 44px; height: 44px; font-size: 26px; flex-shrink: 0; }
-.choice-value { width: 196px; flex-shrink: 0; -unity-text-align: middle-center; }
-.quality-level { width: 88px; padding: 0 4px; margin-left: 4px; flex-shrink: 0; }
+.sheet-footer { margin-top: 20px; min-height: 72px; }
+.settings-index { width: 320px; margin-right: 32px; flex-shrink: 0; }
+.choice-row { height: 60px; padding: 0 28px; margin-bottom: 4px; }
+.choice-row .btn--arrow { width: 44px; height: 44px; font-size: 32px; flex-shrink: 0; background-color: rgba(0, 0, 0, 0); opacity: 0; }
+.choice-row--on .btn--arrow { opacity: 1; }
+.choice-row--on .btn--arrow:hover { background-color: rgba(236, 233, 226, 0.16); }
+.choice-row--on .btn--arrow:disabled { opacity: 0.25; }
+.choice-row--bold .btn--arrow { color: rgb(14, 15, 17); }
+.choice-row--bold .btn--arrow:hover { background-color: rgba(14, 15, 17, 0.14); }
+.choice-value { width: 300px; flex-shrink: 0; -unity-text-align: middle-center; }
+.quality-level { width: 104px; padding: 0 4px; margin-left: 4px; flex-shrink: 0; }
 .credit-line, .bench-line {
     border-top-width: 1px;
     border-top-color: rgba(236, 233, 226, 0.1);

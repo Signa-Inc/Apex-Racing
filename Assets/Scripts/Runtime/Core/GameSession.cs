@@ -1,10 +1,11 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace ApexRacing
 {
-    public enum Area { Ground, Drift, City, Rally }
+    public enum Area { Ground, Drift, City, Rally, Pass, Forest }
 
     // Общие клавиши и текущая настройка машины.
     public class GameSession : MonoBehaviour
@@ -25,6 +26,7 @@ namespace ApexRacing
         public RaceControl race;
         public City city;
         public Rally rally;
+        public Course[] courses;       // всё, где можно ехать на время и гоняться
         public Replay replay;
         public PhotoMode photo;
         public Font numberFont;
@@ -36,7 +38,6 @@ namespace ApexRacing
         public CarSetup Setup { get; private set; }
         public string CarId => Info.id;
 
-        private static readonly Key[] PresetKeys = { Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6 };
         private const string VolumeKey = "volume";
         private CarVisual visual;
         private OptionsPanel options;
@@ -67,6 +68,7 @@ namespace ApexRacing
             TakeCar(Info);
             UseDriving();
             GameOptions.Changed += UseDriving;
+            driver.FollowOptions = true;
             driftHud.Session = this;
             hud.BuildPauseButtons(this);
             var mirror = new GameObject("Car Mirror");
@@ -181,8 +183,6 @@ namespace ApexRacing
             {
                 bool close = keys.escapeKey.wasPressedThisFrame || Controls.Pressed(Act.Tuning) && !garage.IsTyping;
                 if (close) garage.Close();
-                for (int i = 0; i < PresetKeys.Length && garage.IsOpen && !garage.IsTyping; i++)
-                    if (keys[PresetKeys[i]].wasPressedThisFrame) garage.Pick(Presets[i]);
                 return;
             }
 
@@ -203,22 +203,7 @@ namespace ApexRacing
             }
             if (hud.Paused && hud.PauseKeys(keys)) return;
             if (keys.escapeKey.wasPressedThisFrame) hud.SetPaused(!hud.Paused);
-            if (Controls.Pressed(Act.Graphics))
-                driftHud.Say(GameOptions.NextLevel() ? $"Графика: {GameOptions.LevelName}" : "Графика своя, меняется в параметрах", UiKit.Paper);
-            if (Controls.Pressed(Act.Telemetry)) hud.ToggleTelemetry();
-            if (Controls.Pressed(Act.Quieter)) ChangeVolume(-0.1f);
-            if (Controls.Pressed(Act.Louder)) ChangeVolume(0.1f);
-            if (Controls.Pressed(Act.Clean))
-            {
-                GameOption clean = GameOptions.Find("clean");
-                GameOptions.Set(clean, 1 - clean.Value);
-                driftHud.Hush();
-                if (GameOptions.Clean) hud.ShowBriefly(1.8f);
-                driftHud.Say(GameOptions.Clean ? $"Чистый экран. Вернуть: {Controls.Name(Act.Clean)}" : "Приборы на месте", UiKit.Paper, null, 1.7f);
-            }
             if (hud.Paused) return;
-            for (int i = 0; i < PresetKeys.Length; i++)
-                if (keys[PresetKeys[i]].wasPressedThisFrame && Sure(PresetKeys[i], "С другим конфигом заезд начнётся заново")) UsePreset(Presets[i]);
             if (race.ShowResults && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
             {
                 race.Restart();
@@ -231,12 +216,6 @@ namespace ApexRacing
             {
                 blocked = -4f;
                 driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    {Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
-            }
-            if (Controls.Pressed(Act.Place) && Sure(Controls.Find(Act.Place).Key, "Заезд прервётся")) GoToOtherTrack();
-            if (Controls.Pressed(Act.DayTime))
-            {
-                dayTime.Choose(dayTime.Current + 1);
-                driftHud.Say(dayTime.CurrentName, UiKit.Paper);
             }
             if (Controls.Pressed(Act.Return) || car.transform.position.y < -4f) ReturnToTrack();
             Swim();
@@ -256,20 +235,6 @@ namespace ApexRacing
         }
 
         private float blocked;
-        private Key asked;
-        private float askedAt = -10f;
-
-        // Случайная клавиша не должна стоить гонки: посреди заезда просим нажать её ещё раз.
-        private bool Sure(Key key, string warning)
-        {
-            if (race.Kind == RaceKind.None || race.ShowResults) return true;
-            if (asked == key && Time.unscaledTime - askedAt < 3f) return true;
-            asked = key;
-            askedAt = Time.unscaledTime;
-            driftHud.Say($"{warning}. Подтверди: нажми ещё раз", UiKit.Paper, null, 3f);
-            return false;
-        }
-
         // Окно свернули на ходу: ставим паузу, иначе машина поедет, как только оно вернётся.
         private void OnApplicationFocus(bool focus)
         {
@@ -295,7 +260,7 @@ namespace ApexRacing
             if (hud.Paused) hud.SetPaused(false);
             tiresBeforeTuning = car.TireState();
             garage.Open();
-            specBeforeTuning = JsonUtility.ToJson(car.Spec); // после открытия: туда уже записаны помощники, включённые клавишами
+            specBeforeTuning = JsonUtility.ToJson(car.Spec);
         }
 
         public void TuningClosed()
@@ -438,18 +403,16 @@ namespace ApexRacing
             PlayerPrefs.SetFloat(VolumeKey, AudioListener.volume);
         }
 
-        private void ChangeVolume(float step)
-        {
-            SetVolume(Mathf.Round((AudioListener.volume + step) * 10f) / 10f);
-            driftHud.Say($"Громкость {AudioListener.volume * 100f:0}%", UiKit.Paper);
-        }
+        private TrackPath[] tracks;
+        private TrackPath[] Tracks => tracks ??= courses.Where(c => c.area != Area.City).Select(c => c.path).Append(driftCourse.Path).ToArray();
+        public Course CourseIn(Area area) => System.Array.Find(courses, c => c.area == area);
 
         // Трасса, которая сейчас ближе к машине.
         public TrackPath NearestTrack()
         {
             Vector3 position = car.transform.position;
             TrackPath best = path;
-            foreach (TrackPath other in new[] { driftCourse.Path, rally.path })
+            foreach (TrackPath other in Tracks)
                 if (Vector3.Distance(other.Point(other.NearestIndex(position)), position) < Vector3.Distance(best.Point(best.NearestIndex(position)), position)) best = other;
             return best;
         }
@@ -461,12 +424,13 @@ namespace ApexRacing
             {
                 if (city.Contains(car.transform.position)) return Area.City;
                 TrackPath near = NearestTrack();
-                return near == path ? Area.Ground : near == rally.path ? Area.Rally : Area.Drift;
+                Course course = System.Array.Find(courses, c => c.path == near);
+                return course == null ? Area.Drift : course.area;
             }
         }
 
-        // Переезд по кругу: полигон, дрифт-трасса, город, ралли.
-        public void GoToOtherTrack() => GoTo((Area)(((int)Place + 1) % 4));
+        // Переезд по всем местам по кругу.
+        public void GoToOtherTrack() => GoTo((Area)(((int)Place + 1) % 6));
 
         public void GoTo(Area area)
         {
@@ -476,7 +440,7 @@ namespace ApexRacing
             SuitCar(area == Area.Rally);
             if (area == Area.City)
             {
-                city.NearestLane(city.Node(1, 2) + new Vector3(-62f, 0f, 0f), Vector3.right, out Vector3 place, out Quaternion rotation);
+                city.NearestLane(city.Node(1, 4) + new Vector3(-62f, 0f, 0f), Vector3.right, out Vector3 place, out Quaternion rotation);
                 PlaceAt(place, rotation, true);
                 driftHud.Say("Город", UiKit.Paper);
                 return;
@@ -484,16 +448,48 @@ namespace ApexRacing
             if (area == Area.Rally)
             {
                 PlaceOnTrack(rally.path, 0);
-                driftHud.Say(Info.id == CarLibrary.RallyCar || Setup.name == Presets[5].name ? "Ралли" : "Ралли. Конфиг для грунта — F6", UiKit.Paper, null, 5f);
+                driftHud.Say("Ралли", UiKit.Paper);
+                return;
+            }
+            if (area == Area.Pass || area == Area.Forest)
+            {
+                Course course = CourseIn(area);
+                PlaceOnTrack(course.path, course.path.NearestIndex(course.StartLine) - 6);
+                driftHud.Say(course.title, UiKit.Paper);
                 return;
             }
             bool toDrift = area == Area.Drift;
             if (toDrift) PlaceOnTrack(driftCourse.Path, -5);
             // У стыка кольца полотно чуть изгибается: ставим машину носом вдоль всей прямой, а не по ближайшим точкам.
             else PlaceAt(path.Point(3), Quaternion.LookRotation(path.Point(50) - path.Point(3), Vector3.up), true);
-            if (!toDrift) driftHud.Say("Полигон", UiKit.Paper);
-            else if (Setup.name == Presets[2].name) driftHud.Say("Дрифт-трасса", UiKit.Paper);
-            else driftHud.Say("Дрифт-трасса. Конфиг для дрифта — F3", UiKit.Paper, null, 5f);
+            driftHud.Say(toDrift ? "Дрифт-трасса" : "Полигон", UiKit.Paper);
+        }
+
+        // Из меню едут сразу на подходящем конфиге: на дрифт — с дрифтовым, на грунт — с раллийным, дальше возвращается прежний.
+        // Свою настройку игрока не трогаем: сменить её может только он сам.
+        private string presetBefore, presetGiven;
+        public void SuitSetup(Area area)
+        {
+            string wanted = area == Area.Drift ? Presets[2].name : area == Area.Rally && Info.id != CarLibrary.RallyCar ? Presets[5].name : null;
+            CarSetup now = System.Array.Find(Presets, p => p.name == Setup.name);
+            if (now == null || !now.SameTuning(Setup, Stock)) return;
+            if (wanted == null)
+            {
+                if (presetBefore != null && Setup.name == presetGiven) Give(presetBefore);
+                presetBefore = null;
+                return;
+            }
+            if (Setup.name == wanted) return;
+            presetBefore = Setup.name == presetGiven && presetBefore != null ? presetBefore : Setup.name;
+            presetGiven = wanted;
+            Give(wanted);
+
+            void Give(string name)
+            {
+                CarSetup setup = System.Array.Find(Presets, p => p.name == name).Copy(name);
+                setup.look = Setup.look.Copy();
+                Use(setup);
+            }
         }
 
         public void ReturnToTrack()

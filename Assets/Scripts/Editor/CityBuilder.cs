@@ -7,21 +7,30 @@ using UnityEngine.Rendering;
 namespace ApexRacing.EditorTools
 {
     // Собирает город: улицы, дома, деревья, фонари, светофоры, гоночный круг и машины потока.
-    public static class CityBuilder
+    public static partial class CityBuilder
     {
         private const string Textures = "Assets/Art/Textures/City/";
         private const float Road = City.RoadHalf, Walk = City.Walk, Curb = 0.12f, Corner = 6f; // Corner — радиус скругления тротуара
-        private static readonly float[] Xs = { 680f, 790f, 900f, 1010f, 1120f, 1230f };
-        private static readonly float[] Zs = { 90f, 210f, 330f, 450f, 570f };
+        private static readonly float[] Xs = { 680f, 790f, 900f, 1010f, 1120f, 1230f, 1340f, 1450f, 1560f, 1670f, 1780f };
+        private static readonly float[] Zs = { -150f, -30f, 90f, 210f, 330f, 450f, 570f };
         public static readonly Rect Link = new Rect(480f, 443f, 196f, 14f); // дорога от полигона до города
-        private static readonly Vector3 StartLine = new Vector3(680f, 0f, 215f);
+        private static readonly Vector3 StartLine = new Vector3(680f, 0f, 215f), RingStart = new Vector3(790f, 0f, 40f);
 
-        // Углы гоночного круга: номера улиц.
-        private static readonly Vector2Int[] Turns =
+        // Углы гоночных кругов: номера улиц. Короткий круг и большое кольцо через весь город.
+        private static readonly Vector2Int[] Turns = Corners(0, 2, 0, 4, 2, 4, 2, 6, 5, 6, 5, 3, 3, 3, 3, 2);
+        private static readonly Vector2Int[] RingTurns = Corners(1, 0, 1, 3, 3, 3, 3, 6, 6, 6, 6, 4, 8, 4, 8, 6, 10, 6, 10, 2, 7, 2, 7, 0, 5, 0, 5, 1, 3, 1, 3, 0);
+        private static Vector2Int[] Corners(params int[] n) => Enumerable.Range(0, n.Length / 2).Select(k => new Vector2Int(n[k * 2], n[k * 2 + 1])).ToArray();
+
+        // Чем занят квартал. К середине города дома выше.
+        private enum Kind { Quarter, Towers, Landmark, Park, Plaza }
+        private static Kind KindOf(int i, int j)
         {
-            new Vector2Int(0, 0), new Vector2Int(0, 2), new Vector2Int(2, 2), new Vector2Int(2, 4),
-            new Vector2Int(5, 4), new Vector2Int(5, 1), new Vector2Int(3, 1), new Vector2Int(3, 0)
-        };
+            if (i == 1 && j == 4 || i == 8 && j == 1) return Kind.Park;
+            if (i == 4 && j == 3 || i == 7 && j == 4) return Kind.Plaza;
+            if (i == 5 && j == 2 || i == 5 && j == 4 || i == 6 && j == 3 || i == 3 && j == 2) return Kind.Landmark;
+            return i >= 1 && i <= 8 && j >= 1 && j <= 4 && (i >= 3 || j >= 3) ? Kind.Towers : Kind.Quarter;
+        }
+        private static float Middle(int i, int j) => 1f - Mathf.Clamp01(new Vector2((i - 5.3f) / 5.5f, (j - 2.7f) / 3.6f).magnitude);
 
         // Фасад: сколько окон и этажей помещается на картинке и какого они размера.
         private class Facade
@@ -69,12 +78,16 @@ namespace ApexRacing.EditorTools
             BuildSidewalks();
             BuildBlocks();
             BuildOutskirts();
+            BuildSkytrain(dayTime);
             BuildLamps(lamps);
             BuildTrees();
             BuildThings();
             TrafficLights lights = BuildSignals(city);
-            city.circuit = BuildCircuit();
-            city.barriers = BuildBarriers(city);
+            city.circuit = BuildCircuit("City", Turns);
+            city.barriers = BuildBarriers(city, "City", Turns, StartLine);
+            city.ring = BuildCircuit("CityRing", RingTurns);
+            city.ringStart = RingStart;
+            city.ringBarriers = BuildBarriers(city, "CityRing", RingTurns, RingStart);
             city.traffic = BuildTraffic(city, lights, session);
             dayTime.windowMaterials = windows.Distinct().ToArray();
             Debug.Log($"[SETUP] City: {root.GetComponentsInChildren<MeshRenderer>(true).Length} parts, {lamps.Count} lamps in all");
@@ -90,7 +103,7 @@ namespace ApexRacing.EditorTools
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var importer = (TextureImporter)AssetImporter.GetAtPath(path);
                 if (path == RoomSheet) { SliceRooms(importer); continue; }
-                bool isNormal = path.Contains("_nor."), isMask = path.Contains("_mask."), isLeaf = path.Contains("leaves");
+                bool isNormal = path.Contains("_nor."), isMask = path.Contains("_mask."), isLeaf = path.Contains("leaves") || path.Contains("signs");
                 TextureImporterType type = isNormal ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 if (importer.textureType == type && importer.anisoLevel == 8 && (isNormal || importer.sRGBTexture != isMask)) continue;
                 importer.textureType = type;
@@ -194,8 +207,13 @@ namespace ApexRacing.EditorTools
             surface.rollingDrag = drag;
         }
 
-        private static void Plate(MeshTools mesh, float x0, float z0, float x1, float z1, float y, int part = 0) =>
-            mesh.Flat(new Vector3((x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f), x1 - x0, z1 - z0, 0f, part);
+        // Длинные полосы режем на куски: по треугольнику в километр физика считает столкновения неточно.
+        private static void Plate(MeshTools mesh, float x0, float z0, float x1, float z1, float y, int part = 0)
+        {
+            int cuts = Mathf.CeilToInt((x1 - x0) / 120f);
+            float step = (x1 - x0) / cuts;
+            for (int i = 0; i < cuts; i++) mesh.Flat(new Vector3(x0 + step * (i + 0.5f), y, (z0 + z1) * 0.5f), step, z1 - z0, 0f, part);
+        }
 
         // --- Улицы ---
 
@@ -231,7 +249,7 @@ namespace ApexRacing.EditorTools
 
             // Люки.
             var lids = new MeshTools();
-            for (int n = 0; n < 70; n++)
+            for (int n = 0; n < 190; n++)
             {
                 bool alongZ = n % 2 == 0;
                 Vector3 spot = alongZ ? new Vector3(Pick(Xs) + Pick(new[] { -5.2f, -1.8f, 1.8f, 5.2f }), 0.018f, Roll(low + 20f, high - 20f))
@@ -279,7 +297,7 @@ namespace ApexRacing.EditorTools
                     Slab(walk, Xs[i] + Road, Zs[j] + Road, Xs[i + 1] - Road, Zs[j + 1] - Road, Corner);
             // Сплошные полосы за крайними улицами. На западе — проезд к полигону.
             float left = Xs[0] - Road, right = Xs[Xs.Length - 1] + Road, low = Zs[0] - Road, high = Zs[Zs.Length - 1] + Road;
-            const float edge = 0.5f, far = 30f, west = Walk + 3f;
+            const float edge = 0.5f, far = 54f, west = 30f;
             Slab(walk, left - west, low - far, right + far, low, edge);
             Slab(walk, left - west, high, right + far, high + far, edge);
             Slab(walk, right, low, right + far, high, edge);
@@ -346,15 +364,19 @@ namespace ApexRacing.EditorTools
         private static void BuildBlocks()
         {
             gardens.Clear();
+            squares.Clear();
             for (int i = 0; i < Xs.Length - 1; i++)
                 for (int j = 0; j < Zs.Length - 1; j++)
                 {
                     var area = UnityEngine.Rect.MinMaxRect(Xs[i] + Road + Walk, Zs[j] + Road + Walk, Xs[i + 1] - Road - Walk, Zs[j + 1] - Road - Walk);
-                    if (i == 1 && j == 2) { Park(area); continue; }
+                    Kind kind = KindOf(i, j);
+                    if (kind == Kind.Park) { Park(area, $"{i}{j}"); continue; }
+                    if (kind == Kind.Plaza) { Plaza(area, $"{i}{j}"); continue; }
                     var pile = new Pile();
-                    bool core = i >= 1 && i <= 3 && j >= 1 && j <= 2;
-                    if (core) Downtown(pile, area);
-                    else Quarter(pile, area, i == 0 || j == 3);
+                    float middle = Middle(i, j);
+                    if (kind == Kind.Towers) Downtown(pile, area, middle);
+                    else if (kind == Kind.Landmark) Landmark(pile, area, i + j);
+                    else Quarter(pile, area, middle);
                     Finish(pile, $"CityBlock{i}{j}");
                 }
         }
@@ -365,7 +387,7 @@ namespace ApexRacing.EditorTools
         }
 
         // Четыре башни с проходами между ними.
-        private static void Downtown(Pile pile, Rect area)
+        private static void Downtown(Pile pile, Rect area, float middle)
         {
             float w = (area.width - 8f) * 0.5f, d = (area.height - 8f) * 0.5f;
             Facade last = null;
@@ -374,7 +396,7 @@ namespace ApexRacing.EditorTools
                 float x = n % 2 == 0 ? area.xMin : area.xMax - w, z = n < 2 ? area.yMin : area.yMax - d;
                 Facade facade = Pick(Tall.Where(f => f != last).ToList());
                 last = facade;
-                int floors = dice.Next(11, 27);
+                int floors = Mathf.RoundToInt(Mathf.Lerp(12f, 31f, middle) * Roll(0.7f, 1.35f));
                 Tower(pile, new Rect(x, z, w, d), facade, floors);
             }
             Ground(pile, area);
@@ -396,7 +418,7 @@ namespace ApexRacing.EditorTools
         }
 
         // Дома по краям квартала, внутри двор.
-        private static void Quarter(Pile pile, Rect area, bool low)
+        private static void Quarter(Pile pile, Rect area, float middle)
         {
             const float depth = 17f;
             void Row(bool alongX, float from, float to, float near, float far)
@@ -407,7 +429,7 @@ namespace ApexRacing.EditorTools
                     float width = Roll(15f, 25f);
                     if (to - place - width < 14f) width = to - place;
                     Rect foot = alongX ? UnityEngine.Rect.MinMaxRect(place, near, place + width, far) : UnityEngine.Rect.MinMaxRect(near, place, far, place + width);
-                    House(pile, foot, Pick(Old), low ? dice.Next(3, 7) : dice.Next(5, 11), 0f, true);
+                    House(pile, foot, Pick(Old), Mathf.RoundToInt(Mathf.Lerp(5f, 12f, middle * 1.6f) * Roll(0.75f, 1.3f)), 0f, true);
                     place += width;
                 }
             }
@@ -446,6 +468,7 @@ namespace ApexRacing.EditorTools
                 float shop = facade.modern ? 4.6f : 3.5f;
                 int count = Mathf.Max(1, Mathf.RoundToInt(width / shop)), first = dice.Next(6);
                 Side(pile.mesh, a, b, bottom + Curb, shopTop, first / 6f, (first + count) / 6f, 0f, 1f, pile.Part(Wall(facade.modern ? "shops_new" : "shops_old")));
+                Dress(pile, a, b, foot, shopTop, top, facade.modern);
             }
             Material trim = facade.modern ? ProvingGroundBuilder.Paint("CityTrimDark", new Color(0.16f, 0.165f, 0.175f), 0.4f) : Concrete;
             if (shops) Ring(pile, foot, shopTop, 0.35f, 0.22f, trim);
@@ -505,12 +528,12 @@ namespace ApexRacing.EditorTools
             Face(Vector3.down, Vector3.forward, h.y, h.x, h.z);
         }
 
-        private static void Park(Rect area)
+        private static void Park(Rect area, string name)
         {
             var grass = new MeshTools();
             Plate(grass, area.xMin, area.yMin, area.xMax, area.yMax, Curb + 0.01f);
             Material lawn = ProvingGroundBuilder.Textured("ParkGrass", "aerial_grass_rock", new Color(0.5f, 0.66f, 0.38f), 0.12f, 0.7f);
-            MakeGround(Add("Park Lawn", grass.Save("CityParkLawn"), lawn), 0.55f, 6f);
+            MakeGround(Add("Park Lawn", grass.Save("CityParkLawn" + name), lawn), 0.55f, 6f);
             // Дорожки крестом и круглая площадка.
             var paths = new MeshTools();
             Plate(paths, area.xMin, area.center.y - 2f, area.xMax, area.center.y + 2f, Curb + 0.03f);
@@ -521,7 +544,7 @@ namespace ApexRacing.EditorTools
                 Vector3 At(int q) => c + Quaternion.Euler(0f, q * 15f, 0f) * Vector3.forward * 9f;
                 paths.Quad(c, At(k), At(k + 1), At(k + 2), MeshTools.Ground(c), MeshTools.Ground(At(k)), MeshTools.Ground(At(k + 1)), MeshTools.Ground(At(k + 2)));
             }
-            Add("Park Paths", paths.Save("CityParkPaths"), Surface("CityPlaza", "plaza", new Color(0.6f, 0.6f, 0.6f), 0.3f, 0.2f));
+            Add("Park Paths", paths.Save("CityParkPaths" + name), Surface("CityPlaza", "plaza", new Color(0.6f, 0.6f, 0.6f), 0.3f, 0.2f));
             gardens.Add(area);
         }
 
@@ -538,14 +561,20 @@ namespace ApexRacing.EditorTools
                     float width = Roll(16f, 26f);
                     if (to - place - width < 14f) width = to - place;
                     Rect foot = alongX ? UnityEngine.Rect.MinMaxRect(place, near, place + width, far) : UnityEngine.Rect.MinMaxRect(near, place, far, place + width);
-                    House(pile, foot, Pick(Old), dice.Next(3, 9), 0f, true);
+                    House(pile, foot, far - near > 19f ? Pick(Tall) : Pick(Old), far - near > 19f ? dice.Next(10, 24) : dice.Next(5, 10), 0f, far - near < 19f);
                     place += width;
                 }
             }
-            Row(true, left, right + Walk + 18f, high + Walk, high + Walk + 18f);
-            Row(true, left, right + Walk + 18f, low - Walk - 18f, low - Walk);
-            Row(false, low - Walk, high + Walk, right + Walk, right + Walk + 18f);
-            Finish(pile, "CityOutskirts");
+            // За первым рядом стоит второй, повыше: просветов до поля не остаётся.
+            void Sides(System.Action<string> done)
+            {
+                const float near = Walk, deep = Walk + 18f, back = Walk + 24f, end = Walk + 45f;
+                Row(true, left, right + deep, high + near, high + deep); Row(true, left + 40f, right + end, high + back, high + end); done("North");
+                Row(true, left, right + deep, low - deep, low - near); Row(true, left + 40f, right + end, low - end, low - back); done("South");
+                Row(false, low - near, high + near, right + near, right + deep); Row(false, low - near, high + near, right + back, right + end); done("East");
+                Row(false, low - near, Link.yMin - 9f, left - deep, left - near); Row(false, Link.yMax + 9f, high + near, left - deep, left - near); done("West");
+            }
+            Sides(name => { Finish(pile, "CityOutskirts" + name); pile = new Pile(); });
         }
 
         // --- Фонари, деревья, мелочь ---
@@ -627,13 +656,14 @@ namespace ApexRacing.EditorTools
             // На улицах без башен, между фонарями. Напротив старта и на въезде места нет.
             AlongStreets(new[] { 30f, 38f, 46f, 63f, 71f, 79f }, (place, toRoad, number) =>
             {
-                bool core = place.x > Xs[1] - 5f && place.x < Xs[4] + 5f && place.z > Zs[1] - 5f && place.z < Zs[3] + 5f;
-                if (core && !gardens[0].Overlaps(new Rect(place.x - 14f, place.z - 14f, 28f, 28f))) return;
-                if (dice.Next(100) < 28) return;
+                bool core = place.x > Xs[3] - 5f && place.x < Xs[9] + 5f && place.z > Zs[1] - 5f && place.z < Zs[5] + 5f;
+                bool green = gardens.Any(g => g.Overlaps(new Rect(place.x - 14f, place.z - 14f, 28f, 28f)));
+                if (dice.Next(100) < (green ? 28 : core ? 66 : 36)) return;
+                if (UnderTrain(place)) return;
                 Plant(place - toRoad * 0.35f, Roll(0.75f, 1f), true);
             });
             foreach (Rect area in gardens)
-                for (int n = 0; n < 60; n++)
+                for (int n = 0; n < 60 && !squares.Contains(area); n++)
                 {
                     var spot = new Vector3(Roll(area.xMin + 2f, area.xMax - 2f), Curb, Roll(area.yMin + 2f, area.yMax - 2f));
                     if (Mathf.Abs(spot.x - area.center.x) < 4f || Mathf.Abs(spot.z - area.center.y) < 4f || Vector2.Distance(new Vector2(spot.x, spot.z), area.center) < 11f) continue;
@@ -642,7 +672,7 @@ namespace ApexRacing.EditorTools
             // Полоса деревьев между городом и полигоном.
             for (int n = 0; n < 46; n++)
             {
-                var spot = new Vector3(Roll(Xs[0] - 42f, Xs[0] - 15f), -0.05f, Roll(Zs[0] - 20f, Zs[Zs.Length - 1] + 20f));
+                var spot = new Vector3(Roll(Xs[0] - 66f, Xs[0] - 40f), -0.05f, Roll(Zs[0] - 20f, Zs[Zs.Length - 1] + 20f));
                 if (Mathf.Abs(spot.z - Link.center.y) > 12f) Plant(spot, Roll(0.9f, 1.4f));
             }
         }
@@ -687,7 +717,7 @@ namespace ApexRacing.EditorTools
                         PropMaker.Model(parent, "standing_chalkboard_01", place - toRoad * 0.9f + along * 4.1f, turn, Matter.Wood, 9f, 0f, 0.8f);
                         break;
                     case 5:
-                        PropMaker.RoadSign(parent, place + toRoad * 0.25f, Quaternion.LookRotation(along * (Vector3.Dot(along, Vector3.right + Vector3.forward) > 0f ? 1f : -1f)), dice.Next(3));
+                        PropMaker.RoadSign(parent, place + toRoad * 0.3f, Quaternion.LookRotation(-along), dice.Next(PropMaker.SignCount));     // лицом к тем, кто едет по этой стороне
                         break;
                     case 6:
                         for (int n = -2; n <= 2; n++) PropMaker.Bollard(parent, place + toRoad * 0.35f + along * (n * 1.5f));
@@ -715,7 +745,7 @@ namespace ApexRacing.EditorTools
             });
 
             // Столы для пикника, клумбы и скамейки в парке.
-            foreach (Rect area in gardens)
+            foreach (Rect area in gardens.Where(g => !squares.Contains(g)))
             {
                 for (int n = 0; n < 8; n++)
                 {
@@ -815,19 +845,18 @@ namespace ApexRacing.EditorTools
             lit.SetColor("_EmissionColor", Color.black);
             windows.Add(lit);                                  // ночью загораются вместе с окнами
             int number = 0;
-            for (int j = 0; j < Zs.Length; j += 2)
-            {
-                PropMaker.Billboard(parent, new Vector3(Xs[0] - Road - 5f, 0f, Zs[j] + 30f), Quaternion.Euler(0f, 160f, 0f), number++, lit, true);
-                if (j + 1 < Zs.Length) PropMaker.Billboard(parent, new Vector3(Xs[0] - Road - 5f, 0f, Zs[j + 1] + 60f), Quaternion.Euler(0f, 20f, 0f), number++, lit, true);
-            }
+            // Щиты по обе стороны дороги к городу.
+            for (int n = 0; n < 5; n++)
+                PropMaker.Billboard(parent, new Vector3(Link.xMin + 40f + n * 26f, 0f, Link.center.y + (n % 2 == 0 ? 15f : -15f)), Quaternion.Euler(0f, n % 2 == 0 ? 245f : 295f, 0f), number++, lit, true);
             // Экраны на стенах над витринами: по одному на сторону квартала.
             var screens = new MeshTools();
             for (int i = 0; i < Xs.Length - 1; i++)
                 for (int j = 0; j < Zs.Length - 1; j++)
                 {
-                    if (i == 1 && j == 2) continue;
+                    Kind kind = KindOf(i, j);
+                    if (kind == Kind.Park || kind == Kind.Plaza) continue;
                     var area = UnityEngine.Rect.MinMaxRect(Xs[i] + Road + Walk, Zs[j] + Road + Walk, Xs[i + 1] - Road - Walk, Zs[j + 1] - Road - Walk);
-                    bool core = i >= 1 && i <= 3 && j >= 1 && j <= 2;
+                    bool core = kind != Kind.Quarter;
                     for (int side = 0; side < 4; side++)
                     {
                         if (!core && (i + j + side) % 2 == 0) continue;
@@ -893,7 +922,7 @@ namespace ApexRacing.EditorTools
 
         // --- Гоночный круг ---
 
-        private static TrackPath BuildCircuit()
+        private static TrackPath BuildCircuit(string name, Vector2Int[] Turns)
         {
             const float radius = 14f, spacing = 4f;
             var dense = new List<Vector3>();
@@ -905,7 +934,7 @@ namespace ApexRacing.EditorTools
                 for (int k = 0; k <= 24; k++)
                     dense.Add(center + Vector3.Slerp(-on, -back, k / 24f) * radius);
             }
-            var path = new GameObject("City Path").AddComponent<TrackPath>();
+            var path = new GameObject(name + " Path").AddComponent<TrackPath>();
             path.transform.SetParent(root, false);
             path.points = ProvingGroundBuilder.Resample(dense, spacing);
             path.spacing = spacing;
@@ -914,9 +943,9 @@ namespace ApexRacing.EditorTools
         }
 
         // Бетонные блоки поперёк боковых улиц и стрелки в поворотах. Видны только во время заезда.
-        private static GameObject BuildBarriers(City city)
+        private static GameObject BuildBarriers(City city, string name, Vector2Int[] Turns, Vector3 StartLine)
         {
-            Transform parent = new GameObject("City Race Barriers").transform;
+            Transform parent = new GameObject(name + " Race Barriers").transform;
             parent.SetParent(root, false);
             Material red = ProvingGroundBuilder.Paint("KerbRed", new Color(0.62f, 0.05f, 0.04f)), white = ProvingGroundBuilder.Paint("KerbWhite", new Color(0.8f, 0.8f, 0.78f));
             var boards = new MeshTools();
@@ -980,8 +1009,8 @@ namespace ApexRacing.EditorTools
             for (int x = 0; x < 12; x++)
                 for (int z = 0; z < 2; z++)
                     if ((x + z) % 2 == 0) line.Flat(StartLine + new Vector3(-6.05f + x * 1.1f, 0.026f, -1.1f + z * 1.1f), 1.1f, 1.1f);
-            Add("City Start Line", line.Save("CityStartLine"), White).transform.SetParent(parent, true);
-            Add("City Arrows", boards.Save("CityArrows"), red, white).transform.SetParent(parent, true);
+            Add("City Start Line", line.Save(name + "StartLine"), White).transform.SetParent(parent, true);
+            Add("City Arrows", boards.Save(name + "Arrows"), red, white).transform.SetParent(parent, true);
             Material dark = ProvingGroundBuilder.Paint("GantryDark", new Color(0.06f, 0.07f, 0.08f)), orange = ProvingGroundBuilder.Paint("BuildingOrange", new Color(0.85f, 0.3f, 0.05f));
             foreach (float x in new[] { -9f, 9f }) ProvingGroundBuilder.Block(parent, "City Gantry", Steel, StartLine + new Vector3(x, 3.6f, 1f), new Vector3(0.4f, 7.2f, 0.4f));
             ProvingGroundBuilder.Block(parent, "City Gantry Top", dark, StartLine + new Vector3(0f, 6.7f, 1f), new Vector3(18.4f, 1.2f, 0.6f));

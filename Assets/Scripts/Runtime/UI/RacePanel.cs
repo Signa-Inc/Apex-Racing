@@ -4,12 +4,14 @@ using static ApexRacing.UiKit;
 
 namespace ApexRacing
 {
+    // Условия заезда: слева строки, как в меню, справа трасса крупно. RaceKind.None — просто покататься.
     public class RacePanel : VisualElement
     {
         private readonly GameSession session;
-        private readonly VisualElement slot;
-        private readonly Label title, about, course, record, help;
+        private readonly VisualElement slot, left, right;
+        private readonly Label title, about, course, length, record, note = new Label();
         private readonly TrackSketch sketch;
+        private readonly PlateButton start;
         private ChoiceList rows;
         private RaceKind kind;
         private int openedFrame;
@@ -21,58 +23,61 @@ namespace ApexRacing
             this.session = session;
             name = "race-panel";
             focusable = true;
-            VisualElement sheet = PanelSheet.Create(this, 1120);
-            VisualElement head = PanelSheet.Line(sheet);
-            head.style.marginBottom = 24;
-            var details = new VisualElement();
-            details.style.flexGrow = 1;
-            details.style.flexBasis = 0;
-            details.style.marginRight = 32;
-            head.Add(details);
-            title = PanelSheet.Heading(details, "");
-            about = Text("", 20, Soft);
+            VisualElement sheet = PanelSheet.Create(this);
+            left = new VisualElement();
+            left.style.flexShrink = 1;
+            left.style.minHeight = 0;
+            sheet.Add(left);
+            title = PanelSheet.Heading(left, "");
+            about = Text("", 21, Soft);
             about.style.whiteSpace = WhiteSpace.Normal;
-            details.Add(about);
-            record = Big("", 28, Best);
-            record.style.marginTop = 12;
-            Ellipsis(record);
-            details.Add(record);
-
-            var map = new VisualElement();
-            map.style.width = Length.Percent(34);
-            head.Add(map);
-            sketch = new TrackSketch();
-            sketch.style.height = 192;
-            map.Add(sketch);
-            course = Big("", 28, Paper);
-            course.style.unityTextAlign = TextAnchor.MiddleRight;
-            Ellipsis(course);
-            map.Add(course);
-
+            about.style.marginLeft = PanelSheet.Inset;
+            about.style.marginBottom = 28;
+            about.style.maxWidth = 640;
+            left.Add(about);
             slot = new VisualElement();
             slot.style.flexShrink = 1;
             slot.style.minHeight = 0;
-            sheet.Add(slot);
-            help = Text("", 18, Soft);
-            help.style.whiteSpace = WhiteSpace.Normal;
-            help.style.marginTop = 16;
-            help.style.minHeight = 52;
-            help.style.flexShrink = 0;
-            sheet.Add(help);
+            left.Add(slot);
 
-            VisualElement buttons = PanelSheet.Line(sheet);
-            buttons.AddToClassList("sheet-footer");
-            Button start = MakeButton("На старт", Launch, "btn--main");
-            start.name = "race-start";
-            start.style.flexGrow = 1;
-            start.style.height = 56;
-            start.style.fontSize = 24;
+            VisualElement buttons = PanelSheet.Line(left);
+            buttons.style.marginLeft = 12;
+            buttons.style.marginTop = 32;
+            start = new PlateButton("На старт", Launch, true, 76) { name = "race-start" };
             buttons.Add(start);
-            Button back = MakeButton("Назад (Esc)", Close, "btn--quiet");
-            back.style.width = 224;
-            back.style.height = 56;
-            back.style.marginLeft = 16;
+            var back = new PlateButton("Назад", Close, false, 76);
+            back.style.marginLeft = 4;
             buttons.Add(back);
+
+            right = new VisualElement { pickingMode = PickingMode.Ignore };
+            Add(right);
+            sketch = new TrackSketch();
+            sketch.style.flexGrow = 1;
+            right.Add(sketch);
+            course = Big("", 60, Paper);
+            length = Text("", 22, Paper);
+            record = Big("", 32, Best);
+            record.style.marginTop = 8;
+            foreach (Label label in new[] { course, length, record })
+            {
+                label.style.unityTextAlign = TextAnchor.MiddleRight;
+                Ellipsis(label);
+                right.Add(label);
+            }
+            RegisterCallback<GeometryChangedEvent>(e => Arrange(e.newRect.size));
+        }
+
+        // Широкий экран: трасса справа. Вертикальный: трасса снизу.
+        private void Arrange(Vector2 size)
+        {
+            if (!(size.x > 1f && size.y > 1f)) return;
+            bool wide = size.x > size.y;
+            left.style.width = wide ? Mathf.Min(840f, size.x * 0.48f) : size.x - PanelSheet.Edge * 2f;
+            right.style.position = Position.Absolute;
+            right.style.right = 72;
+            right.style.bottom = wide ? 72 : 96;
+            right.style.width = wide ? Mathf.Min(760f, size.x * 0.4f) : size.x - 144f;
+            right.style.height = wide ? size.y - 200f : size.y * 0.42f;
         }
 
         private void Navigate(NavigationMoveEvent e) => rows.Navigate(e);
@@ -80,7 +85,7 @@ namespace ApexRacing
         private void Submit(NavigationSubmitEvent e)
         {
             e.StopPropagation();
-            // Enter, открывший лист из меню, не должен тут же запустить гонку.
+            // Enter, открывший окно из меню, не должен тут же запустить гонку.
             if (Time.frameCount != openedFrame) Launch();
         }
 
@@ -90,31 +95,25 @@ namespace ApexRacing
             openedFrame = Time.frameCount;
             RaceControl race = session.race;
             slot.Clear();
-            rows = new ChoiceList(help);
+            rows = new ChoiceList(note, true);
             slot.Add(rows);
-            switch (kind)
+            start.text = kind == RaceKind.None ? "Поехали" : "На старт";
+            if (kind == RaceKind.None)
             {
-                case RaceKind.Drag:
-                    title.text = "Драг";
-                    about.text = $"На старте держи газ и ручник ({Controls.Name(Act.Handbrake)}). На зелёный отпусти ручник. Тронешься раньше, получишь фальстарт. Азот — клавиша {Controls.Name(Act.Nitro)}.";
-                    AddChoice(race.DragRival);
-                    AddChoice(race.DragPower);
-                    AddChoice(race.DragLevel);
-                    break;
-                case RaceKind.Circuit:
-                    title.text = "Гонка";
-                    about.text = "Стартуешь последним. На прямой держись за соперником. В его воздушном следе легче набрать скорость для обгона.";
-                    AddChoice(race.Place);
-                    AddChoice(race.RivalCount);
-                    AddChoice(race.Laps);
-                    AddChoice(race.Level);
-                    break;
-                case RaceKind.Trial:
-                    title.text = "Круги на время";
-                    AddChoice(race.Place);
-                    break;
+                title.text = "Свободная езда";
+                AddChoice(race.FreePlace);
             }
-            slot.style.height = rows.contentContainer.childCount * 72;
+            else
+            {
+                title.text = kind == RaceKind.Circuit ? "Гонка" : "На время";
+                AddChoice(race.Place);
+            }
+            if (kind == RaceKind.Circuit)
+            {
+                AddChoice(race.RivalCount);
+                AddChoice(race.Laps);
+            }
+            slot.style.height = rows.contentContainer.childCount * 76;
             rows.First();
             ShowTrack();
             BringToFront();
@@ -127,16 +126,24 @@ namespace ApexRacing
         private void ShowTrack()
         {
             RaceControl race = session.race;
-            TrackPath path = kind == RaceKind.Drag ? null : race.Path;
-            sketch.Show(path);
-            course.text = path == null ? "Четверть мили · 402 м"
-                : $"{race.Place.names[race.Place.Value]} · {path.points.Length * path.spacing / 1000f:0.00} км".Replace('.', ',');
+            Course chosen = kind == RaceKind.None ? session.CourseIn(RaceControl.FreeAreas[race.FreePlace.Value]) : race.Course;
+            sketch.Show(chosen.path);
+            course.text = chosen.title;
+            length.text = $"{chosen.Length / 1000f:0.0} км, ширина {chosen.path.width:0} м".Replace('.', ',');
+            about.text = chosen.about;
+            if (kind == RaceKind.None && chosen.InCity)
+            {
+                // Без гонки в городе открыты все улицы, а не один круг.
+                about.text = "Все улицы открыты: поток машин, светофоры, небоскрёбы и поезд над дорогой";
+                sketch.Show(session.city.ring);
+                length.text = $"{session.city.xs.Length} улиц на {session.city.zs.Length}";
+            }
+            if (kind == RaceKind.Circuit) about.text += $". Стартуешь последним. Сложность: {GameOptions.Find("level").ValueName.ToLower()}, меняется в настройках";
             record.style.display = kind == RaceKind.Trial ? DisplayStyle.Flex : DisplayStyle.None;
             if (kind != RaceKind.Trial) return;
 
             TrackRecord best = TrackRecords.Load(race.RecordName);
-            string limit = race.InRally ? "съехать с дороги" : race.InCity ? "заехать на тротуар" : "выехать на траву";
-            about.text = $"Призрак повторяет твой лучший круг. Если {limit} всеми колёсами, круг не засчитают.";
+            about.text += $". Призрак повторяет твой лучший круг. Если {chosen.outside} всеми колёсами, круг не засчитают";
             record.text = best == null ? "Рекорда пока нет" : $"Рекорд  {RaceHud.Time(best.time)} · {best.setup.TrimEnd('*')}";
             record.style.color = best == null ? Soft : Best;
         }
@@ -154,9 +161,15 @@ namespace ApexRacing
         {
             if (!IsOpen) return;
             Close();
+            if (kind == RaceKind.None)
+            {
+                session.menu.Drive(RaceControl.FreeAreas[session.race.FreePlace.Value]);
+                return;
+            }
+            session.SuitCar(session.race.InRally);
+            session.SuitSetup(session.race.Course.area);
             session.menu.Close(true);
-            if (kind == RaceKind.Drag) session.race.StartDrag();
-            else if (kind == RaceKind.Trial) session.race.StartTrial();
+            if (kind == RaceKind.Trial) session.race.StartTrial();
             else session.race.StartCircuit();
         }
 
@@ -167,9 +180,9 @@ namespace ApexRacing
             {
                 choice.Value = (choice.Value + step + choice.names.Length) % choice.names.Length;
                 value.text = choice.names[choice.Value];
-                if (choice == session.race.Place) ShowTrack();
+                ShowTrack();
             }
-            value = rows.AddStepper(choice.title, choice.hint, Turn, choice.id).value;
+            value = rows.AddStepper(choice.title, "", Turn, choice.id).value;
             value.text = choice.names[choice.Value];
         }
     }

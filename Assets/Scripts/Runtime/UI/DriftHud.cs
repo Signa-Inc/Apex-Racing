@@ -31,6 +31,9 @@ namespace ApexRacing
 
         public static string Number(float value) => Mathf.RoundToInt(value).ToString("N0", Russian);
 
+        // Счёт заезда стоит в левом верхнем углу, а под замером разгона — если тот показан.
+        public void PlaceRun(float top) => runBox.style.top = top;
+
         // Сверху по центру: в гонке счёта заноса нет, и сообщение встаёт на его место.
         public void MoveTo(float top, bool race)
         {
@@ -96,7 +99,7 @@ namespace ApexRacing
             area.Add(messageLabel);
 
             runBox = Card();
-            Place(runBox, left: 36f, top: 168f);
+            Place(runBox, left: 36f, top: 32f);
             runBox.style.width = 290f;
             root.Insert(0, runBox);
             runLabel = AddLine(runBox, "Заезд");

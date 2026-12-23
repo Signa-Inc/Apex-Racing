@@ -15,8 +15,9 @@ namespace ApexRacing
 
         public CarModel Model { get; private set; }
 
-        // Фары и габариты: включает время суток.
+        // Фары и габариты: включает время суток, а игрок может переключить сам.
         public bool LightsOn { get; set; }
+        public void ToggleLights() => LightsOn = !LightsOn;
         // Из салона тонировку не показываем: иначе ночью ничего не видно.
         public static bool Frozen { get; set; }                // время стоит ради снимка или повтора: стоп-сигналы должны гореть
         public bool InsideView { get; set; }
@@ -194,13 +195,16 @@ namespace ApexRacing
 
         private static readonly int PlayerCarId = Shader.PropertyToID("_PlayerCar");
 
+        // Тёплый свет: стекло светится, но не превращается в белое пятно.
+        public static readonly Color LampGlow = new Color(1.1f, 0.8f, 0.42f);
+
         private void UpdateLights()
         {
             bool braking = ShowBrake || vehicle.brake > 0.05f && (Time.timeScale > 0f || Frozen);
             Color rear = braking ? brakeGlow : LightsOn ? new Color(0.9f, 0.02f, 0.012f) : Color.black;
             Tone("Taillight", EmissionId, rear);
             Tone("CarGlassRed", EmissionId, rear * 0.22f);
-            Tone("CarHeadlight", EmissionId, LightsOn ? new Color(5.5f, 5.8f, 6.4f) : Color.black);
+            Tone("CarHeadlight", EmissionId, LightsOn ? LampGlow : Color.black);
             foreach (Light lamp in Model.headlights)
             {
                 lamp.enabled = LightsOn;

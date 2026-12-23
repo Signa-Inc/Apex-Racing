@@ -50,7 +50,7 @@ namespace ApexRacing.EditorTools
             new Shape { id = "s1", folder = "S1", lamp = new Vector3(0.34f, 0.55f, 2f), exhaust = new Vector3(-0.52f, 0.24f, -2f) },
             new Shape { id = "ae86", folder = "AE86", lamp = new Vector3(0.6f, 0.72f, 1.95f), exhaust = new Vector3(-0.5f, 0.24f, -2.12f) },
             new Shape { id = "rx7", folder = "RX7", lamp = new Vector3(0.68f, 0.6f, 1.85f), exhaust = new Vector3(-0.52f, 0.3f, -2.18f) },
-            new Shape { id = "r35", folder = "R35", lamp = new Vector3(0.68f, 0.7f, 1.8f), exhaust = new Vector3(-0.56f, 0.33f, -2.42f), twin = true, leather = new Color(0.045f, 0.04f, 0.04f) },
+            new Shape { id = "r35", folder = "R35", lamp = new Vector3(0.72f, 0.72f, 1.88f), exhaust = new Vector3(-0.56f, 0.3f, -2.34f), twin = true },
             new Shape { id = "m5f90", folder = "M5F90", lamp = new Vector3(0.72f, 0.7f, 2.05f), exhaust = new Vector3(-0.58f, 0.36f, -2.52f), twin = true, leather = new Color(0.16f, 0.05f, 0.02f) },
             new Shape { id = "vaz2107", folder = "VAZ", lamp = new Vector3(0.56f, 0.68f, 1.78f), exhaust = new Vector3(-0.4f, 0.22f, -2.2f) },
             new Shape { id = "gt500", folder = "GT500", lamp = new Vector3(0.72f, 0.72f, 1.95f), exhaust = new Vector3(-0.58f, 0.3f, -2.38f), twin = true },
@@ -85,6 +85,7 @@ namespace ApexRacing.EditorTools
             car.AddComponent<TireMarks>().material = ProvingGroundBuilder.Transparent("TireMarks", ProvingGroundBuilder.MarkPath, false);
             AddSound(car);
             car.GetComponent<CarAudio>().distant = rival;
+            if (!rival) car.GetComponent<CarAudio>().hornSound = Sound("Loops/horn");
             car.AddComponent<CarEffects>().Set(ProvingGroundBuilder.Additive("GlowAdd", "Assets/Art/Effects/Glow.png"), ProvingGroundBuilder.GetMaterial("Chips", "Universal Render Pipeline/Particles/Simple Lit"));
 
             var models = new List<CarModel> { BuildSilvia(car.transform, rival) };
@@ -447,8 +448,8 @@ namespace ApexRacing.EditorTools
             lamp.transform.localPosition = place;
             lamp.transform.localRotation = Quaternion.Euler(0.6f, place.x > 0f ? 1.5f : -1.5f, 0f);
             lamp.type = LightType.Spot;
-            lamp.color = new Color(1f, 0.95f, 0.86f);
-            lamp.intensity = 2600f;
+            lamp.color = new Color(1f, 0.86f, 0.66f);
+            lamp.intensity = 2100f;
             lamp.range = 120f;
             lamp.spotAngle = 78f;
             lamp.innerSpotAngle = 70f;

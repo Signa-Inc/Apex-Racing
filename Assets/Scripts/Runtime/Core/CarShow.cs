@@ -30,6 +30,7 @@ namespace ApexRacing
         };
 
         private int shotIndex;
+        private static int firstShot = -1;
         private float shotTime, freeLeft;
         private CarModel measured;
         private Vector3 half = new Vector3(0.95f, 0.65f, 2.2f);   // половины ширины, высоты и длины кузова
@@ -41,7 +42,9 @@ namespace ApexRacing
 
         public void RestartShow()
         {
-            shotIndex = 0;
+            // Каждый раз с другого плана: подряд один и тот же не выпадет.
+            shotIndex = (firstShot + Shots.Length + Random.Range(1, Shots.Length)) % Shots.Length;
+            firstShot = shotIndex;
             shotTime = freeLeft = 0f;
         }
 

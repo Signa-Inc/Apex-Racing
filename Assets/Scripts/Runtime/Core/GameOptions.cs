@@ -24,7 +24,7 @@ namespace ApexRacing
     // Все параметры графики и экрана. Экран параметров строится по этому списку сам.
     public static class GameOptions
     {
-        public const string Picture = "Картинка", Effects = "Эффекты", Display = "Экран", Control = "Управление";
+        public const string Game = "Игра", Picture = "Картинка", Effects = "Эффекты", Display = "Экран", Control = "Управление";
         public static readonly string[] LevelNames = { "Низко", "Средне", "Высоко", "Ультра" };
 
         // Уровень, которому соответствуют все параметры сразу. −1 — игрок подобрал своё.
@@ -48,6 +48,15 @@ namespace ApexRacing
         public static float SteeringHelp { get; private set; } = 1.25f;
         public static float DriftSteering { get; private set; } = 1f;
         public static bool Arcade { get; private set; }
+        public static int Difficulty { get; private set; } = 1;       // 0 — лёгкая, 3 — профи
+        public static int DayPart { get; private set; } = 1;          // день, закат, ночь
+        public static bool ManualGearbox { get; private set; }
+        public static bool StartHelp { get; private set; } = true;    // без пробуксовки с места
+        public static int AbsMode { get; private set; }               // 0 — как в настройке машины, 1 — включено, 2 — выключено
+        public static int TractionMode { get; private set; }
+        public static int StabilityMode { get; private set; }
+        public static bool Telemetry { get; private set; }
+        private static readonly string[] OwnOnOff = { "Как у машины", "Включено", "Выключено" };
         public const int DetailLayer = 10;                  // мелочь, которую вдали не рисуем
         public const int PoleLayer = 11;                    // фонари и светофоры: видны издалека, но тоже сбиваются
         public const int PropMask = 1 << DetailLayer | 1 << PoleLayer;
@@ -78,6 +87,24 @@ namespace ApexRacing
 
         public static readonly GameOption[] All =
         {
+            new GameOption { id = "driving", group = Game, title = "Вождение", hint = "Аркада — машина цепкая и послушная, дрифт лёгкий и долгий. Реализм — настоящие шины, ошибок не прощает",
+                names = new[] { "Аркада", "Реализм" }, standard = DemoRun.Realism ? 1 : 0, apply = i => Arcade = i == 0 },
+            new GameOption { id = "level", group = Game, title = "Сложность", hint = "Мастерство соперников в гонке и в драге. Машины у них под стать твоей",
+                names = new[] { "Лёгкая", "Средняя", "Сложная", "Профи" }, standard = 1, apply = i => Difficulty = i },
+            new GameOption { id = "time", group = Game, title = "Время суток", hint = "Ночью и на закате горят фонари, витрины и фары",
+                names = new[] { "День", "Закат", "Ночь" }, standard = 1, apply = i => DayPart = i },
+            new GameOption { id = "gearbox", group = Game, title = "Коробка передач", hint = "С ручной передачи переключаешь сам: E выше, Q ниже",
+                names = new[] { "Автомат", "Ручная" }, apply = i => ManualGearbox = i == 1 },
+            new GameOption { id = "traffic", group = Game, title = "Поток в городе", hint = "Сколько машин ездит вокруг. Нагружает и процессор, и видеокарту",
+                names = new[] { "Нет", "Редкий", "Обычный", "Плотный" }, standard = 2, apply = i => TrafficCount = new[] { 0, 10, 20, 32 }[i] },
+            new GameOption { id = "garage", group = Game, title = "Камера в гараже", hint = "Ролик — наезды и крупные планы. Поведёшь мышью, и машину можно крутить самому",
+                names = new[] { "Стоит", "Кружит", "Ролик" }, standard = 2, apply = i => GarageCamera = i },
+
+            new GameOption { id = "start", group = Control, title = "Старт без пробуксовки", hint = "Есть — машина сама дозирует газ на старте. Нет — колёса срываются с места, дымят и теряют время",
+                names = new[] { "Нет", "Есть" }, standard = 1, apply = i => StartHelp = i == 1 },
+            new GameOption { id = "abs", group = Control, title = "ABS", hint = "Не даёт колёсам заблокироваться на торможении", names = OwnOnOff, apply = i => AbsMode = i },
+            new GameOption { id = "traction", group = Control, title = "Контроль тяги", hint = "Убирает газ, когда ведущие колёса буксуют на ходу", names = OwnOnOff, apply = i => TractionMode = i },
+            new GameOption { id = "stability", group = Control, title = "Помощь в заносе", hint = "Подтормаживает колесо, когда машину начинает разворачивать", names = OwnOnOff, apply = i => StabilityMode = i },
             new GameOption { id = "scale", group = Picture, title = "Масштаб картинки", hint = "Сильнее всего влияет на FPS. Больше 100% — чётче, чем экран",
                 names = Scales.Select(s => $"{s * 100f:0}%").ToArray(), levels = new[] { 1, 3, 5, 5 }, apply = i => pipeline.renderScale = Scales[i] },
             new GameOption { id = "upscale", group = Picture, title = "Увеличение картинки", hint = "Как растянуть картинку, если масштаб меньше 100%. STP сам сглаживает края",
@@ -138,8 +165,6 @@ namespace ApexRacing
                 names = new[] { "Нет", "Раз в секунду", "Всегда" }, levels = new[] { 0, 1, 2, 2 }, apply = i => Mirror = i },
             new GameOption { id = "wet", group = Effects, title = "Отражения в асфальте", hint = "Ночью и на закате дорога влажная, в ней видны огни, витрины и машины",
                 names = new[] { "Нет", "Простые", "Чёткие", "Ультра" }, levels = new[] { 0, 1, 2, 3 }, apply = i => RoadMirror = i },
-            new GameOption { id = "traffic", group = Effects, title = "Поток в городе", hint = "Сколько машин ездит вокруг. Нагружает и процессор, и видеокарту",
-                names = new[] { "Нет", "Редкий", "Обычный", "Плотный" }, standard = 2, apply = i => TrafficCount = new[] { 0, 10, 20, 32 }[i] },
 
             new GameOption { id = "vsync", group = Display, title = "Вертикальная синхронизация", hint = "Кадр не рвётся, но FPS не выше частоты монитора",
                 names = new[] { "Выключена", "Включена", "Через кадр" }, standard = 1, apply = i => QualitySettings.vSyncCount = i },
@@ -148,16 +173,16 @@ namespace ApexRacing
                 apply = i => Application.targetFrameRate = Limits[i] },
             new GameOption { id = "map", group = Display, title = "Миникарта", hint = "Дорога вокруг, соперники и поток",
                 names = new[] { "Скрыта", "Показана" }, standard = 1, apply = i => ShowMap = i == 1 },
-            new GameOption { id = "clean", group = Display, title = "Чистый экран", hint = "Прячет всё: спидометр, карту, счёт и подсказки. Остаются машина и дорога, удобно для видео. На ходу включается клавишей",
+            new GameOption { id = "clean", group = Display, title = "Чистый экран", hint = "Прячет всё: спидометр, карту, счёт и подсказки. Остаются машина и дорога, удобно для видео",
                 names = new[] { "Нет", "Да" }, apply = i => Clean = i == 1 },
             new GameOption { id = "timing", group = Display, title = "Замер разгона", hint = "Панель слева вверху: конфиг, время до 100 км/ч и на 402 метрах",
                 names = new[] { "Скрыт", "Показан" }, apply = i => ShowTiming = i == 1 },
             new GameOption { id = "driftPoints", group = Display, title = "Очки дрифта", hint = "«На дрифте» — на дрифт-трассе или когда выбран конфиг для дрифта",
                 names = new[] { "Скрыты", "На дрифте", "Везде" }, standard = 1, apply = i => DriftPoints = i },
-            new GameOption { id = "assists", group = Display, title = "Значки помощников", hint = "ABS, тяга, занос и launch control внизу слева",
+            new GameOption { id = "assists", group = Display, title = "Значки помощников", hint = "ABS, тяга, занос и азот внизу слева",
                 names = new[] { "Скрыты", "В работе", "Всегда" }, standard = 2, apply = i => AssistIcons = i },
-            new GameOption { id = "garage", group = Display, title = "Камера в гараже", hint = "Ролик — наезды и крупные планы. Поведёшь мышью, и машину можно крутить самому",
-                names = new[] { "Стоит", "Кружит", "Ролик" }, standard = 2, apply = i => GarageCamera = i },
+            new GameOption { id = "telemetry", group = Display, title = "Телеметрия", hint = "Температура и прижим каждой шины, перегрузка и угол заноса",
+                names = new[] { "Скрыта", "Показана" }, apply = i => Telemetry = i == 1 },
             new GameOption { id = "fps", group = Display, title = "Счётчик FPS", hint = "Цифры в углу экрана",
                 names = new[] { "Скрыт", "Показан" }, apply = i => ShowFps = i == 1 },
             new GameOption { id = "view", group = Display, title = "Угол обзора", hint = "Шире — больше видно и сильнее чувство скорости",
@@ -165,8 +190,6 @@ namespace ApexRacing
             new GameOption { id = "brightness", group = Display, title = "Яркость", hint = "Если ночь слишком тёмная или день слепит",
                 names = new[] { "−3", "−2", "−1", "0", "+1", "+2", "+3" }, standard = 3, apply = i => Brightness = (i - 3) * 0.2f },
 
-            new GameOption { id = "driving", group = Control, title = "Режим вождения", hint = "Аркада — машина цепкая и послушная, дрифт лёгкий и долгий. Реализм — настоящие шины, ошибок не прощает",
-                names = new[] { "Аркада", "Реализм" }, standard = DemoRun.Realism ? 1 : 0, apply = i => Arcade = i == 0 },
             new GameOption { id = "help", group = Control, title = "Помощь в управлении", hint = "Полная — машина сама ловит занос и держит угол. Без помощи клавиша просто крутит колёса",
                 names = new[] { "Нет", "Половина", "Полная" }, standard = 2, works = () => Get("driving") == 1, apply = i => SteeringHelp = new[] { 0f, 0.6f, 1.25f }[i] },
             new GameOption { id = "steering", group = Control, title = "Скорость руля", hint = "Как быстро поворачиваются колёса, когда держишь клавишу",
@@ -220,14 +243,6 @@ namespace ApexRacing
             foreach (GameOption option in All)
                 if (option.levels != null) PlayerPrefs.DeleteKey(Prefix + option.id);
             PlayerPrefs.Save();
-        }
-
-        // Свой набор клавишей не сбиваем: его долго подбирать заново.
-        public static bool NextLevel()
-        {
-            if (Level < 0) return false;
-            SetLevel((Level + 1) % LevelNames.Length);
-            return true;
         }
 
         private static void ApplyAll()

@@ -50,7 +50,7 @@ namespace ApexRacing
                     case "go": session.GoTo(Enum.Parse<Area>(words[1], true)); yield return new WaitForSecondsRealtime(0.6f); break;
                     case "road":            // road Rally точка скорость_м_с — поставить на дорогу этой карты
                     {
-                        TrackPath road = words[1] == "Rally" ? session.rally.path : words[1] == "City" ? session.city.circuit : words[1] == "Drift" ? session.driftCourse.Path : session.path;
+                        TrackPath road = words[1] == "Drift" ? session.driftCourse.Path : System.Linq.Enumerable.First(session.courses, c => c.id == (words[1] == "Ground" ? "track" : words[1].ToLowerInvariant())).path;
                         int at = (int)Number(2);
                         session.car.PlaceRolling(road.Point(at) + Vector3.up * 0.1f, Quaternion.LookRotation(road.Direction(at)), Number(3));
                         session.AfterPlacing();

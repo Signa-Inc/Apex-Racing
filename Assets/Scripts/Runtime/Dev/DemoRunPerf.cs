@@ -53,7 +53,7 @@ namespace ApexRacing
                 control.RivalCount.Value = control.RivalCount.names.Length - 1;
                 control.StartCircuit();
             }
-            else session.GoTo(city ? Area.City : place.StartsWith("rally") ? Area.Rally : place.StartsWith("drift") ? Area.Drift : Area.Ground);
+            else session.GoTo(city ? Area.City : place.StartsWith("rally") ? Area.Rally : place.StartsWith("drift") ? Area.Drift : place.StartsWith("pass") ? Area.Pass : place.StartsWith("forest") ? Area.Forest : Area.Ground);
             session.dayTime.Choose(place.EndsWith("night") ? 2 : 0, false);
             yield return new WaitForSeconds(race ? 7.5f : 1.5f);
 
@@ -92,6 +92,9 @@ namespace ApexRacing
                 if (was == 0) continue;
                 yield return Cost(option.title, () => GameOptions.Set(option, 0), () => GameOptions.Set(option, was));
             }
+            // Отсечение того, что закрыто домами и холмами: без него кадр должен стать дольше, поэтому здесь выигрыш показан со знаком минус.
+            var pipeline = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+            yield return Cost("без отсечения закрытого", () => pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras = false, () => pipeline.gpuResidentDrawerEnableOcclusionCullingInCameras = true);
             IEnumerator Hide(string name, Predicate<Renderer> which)
             {
                 Renderer[] parts = Array.FindAll(FindObjectsByType<Renderer>(FindObjectsSortMode.None), r => r.enabled && which(r));

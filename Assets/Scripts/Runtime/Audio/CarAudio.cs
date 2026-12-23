@@ -91,7 +91,8 @@ namespace ApexRacing
         private Voice voice;
         private float[] engineRpm;
         private AudioSource[] on, off;
-        private AudioSource squealLoop, scrubLoop, grassLoop, rollLoop, windLoop, turboLoop, nitroLoop, scrapeLoop, shots, blasts;
+        private AudioSource squealLoop, scrubLoop, grassLoop, rollLoop, windLoop, turboLoop, nitroLoop, scrapeLoop, hornLoop, shots, blasts;
+        public AudioClip hornSound;                 // только у машины игрока
         private Temper temper;
         private float load, lastThrottle, highestBoost, popsUntil, nextPop, bangAt, scrapeSpeed, wander, wanderTo, wanderTime;
         private int lastGear = 1, nextHit;
@@ -119,10 +120,25 @@ namespace ApexRacing
             nitroLoop = Loop(nitro);
             scrapeLoop = Loop(scrape);
             roadLoops = new HashSet<AudioSource> { squealLoop, scrubLoop, grassLoop, rollLoop, windLoop, scrapeLoop };
+            if (hornSound != null) hornLoop = Loop(hornSound);
+            TuneHorn();
             shots = Single();
             blasts = Single();
             hitSources = new[] { Single(), Single(), Single() };
         }
+
+        // Сигнал звучит, пока держат клавишу.
+        private bool honking;
+        public void Hold(bool on) => honking = on;
+        // У каждой машины свой тон: у маленькой выше, у большой ниже.
+        private void TuneHorn()
+        {
+            if (hornLoop == null) return;
+            int seed = 0;
+            foreach (char letter in voice.id) seed = seed * 31 + letter;
+            hornLoop.pitch = 0.86f + Mathf.Abs(seed % 9) * 0.035f;
+        }
+        public float HornLevel => hornLoop == null ? 0f : hornLoop.volume;
 
         private AudioSource Single()
         {
@@ -138,6 +154,7 @@ namespace ApexRacing
             Voice next = System.Array.Find(voices, v => v.id == id) ?? voices[0];
             if (next == voice) return;
             voice = next;
+            TuneHorn();
             temper = Tempers[voice.id];
             engineRpm = voice.rpm;
             for (int i = 0; i < engineRpm.Length; i++)
@@ -192,6 +209,7 @@ namespace ApexRacing
             float dt = Time.deltaTime;
             UpdateEngine(dt);
             UpdateTires(dt);
+            if (hornLoop != null) hornLoop.volume = Mathf.MoveTowards(hornLoop.volume, honking ? 0.6f * loudness : 0f, dt * 14f);
         }
 
         private void UpdateEngine(float dt)

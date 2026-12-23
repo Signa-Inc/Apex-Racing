@@ -29,9 +29,9 @@ namespace ApexRacing
             eye.transform.SetParent(transform, false);
             eye.enabled = false;                    // снимает только по команде
             eye.nearClipPlane = 0.3f;
-            eye.farClipPlane = 130f;
+            eye.farClipPlane = 110f;
             eye.clearFlags = CameraClearFlags.Skybox;
-            eye.cullingMask = ~(1 << session.room.carLayer | 1 << session.room.garageLayer | 1 << GameOptions.DetailLayer | 1 << 5);
+            eye.cullingMask = ~(1 << session.room.carLayer | 1 << session.room.garageLayer | 1 << GameOptions.DetailLayer | 1 << GameOptions.PoleLayer | 1 << 5);
             UniversalAdditionalCameraData settings = eye.GetUniversalAdditionalCameraData();
             settings.renderShadows = false;
             settings.renderPostProcessing = false;
@@ -43,6 +43,7 @@ namespace ApexRacing
         private void LateUpdate()
         {
             Vector3 place = session.car.transform.position + Vector3.up * 1.3f;
+            session.rally.HideGrass(session.city.Contains(place, -60f) && !session.room.Shown);
             bool on = GameOptions.Mirror > 0 && session.city.Contains(place, 40f) && !session.room.Shown;
             if (!on)
             {
@@ -56,7 +57,7 @@ namespace ApexRacing
             wait -= Time.unscaledDeltaTime;
             if (fresh || wait <= 0f)
             {
-                wait = GameOptions.Mirror == 2 ? 0.024f : 0.2f;   // 40 снимков в секунду глазу хватает, а кадр выходит легче
+                wait = GameOptions.Mirror == 2 ? 0.033f : 0.2f;   // 30 снимков в секунду глазу хватает, а кадр выходит легче
                 transform.position = place;
                 look = session.dayTime.Current;
                 RenderSettings.customReflectionTexture = session.dayTime.Reflection;    // сам снимок делаем с обычным небом

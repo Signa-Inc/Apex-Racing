@@ -109,23 +109,51 @@ namespace ApexRacing
         }
     }
 
+    // Кнопка-табличка: киноварная — главное действие, приглушённая — остальные.
+    public class PlateButton : Button
+    {
+        private readonly Color calm, bright;
+        private bool over;
+
+        public PlateButton(string text, System.Action click, bool main, float height = 64f) : base(click)
+        {
+            this.text = text;
+            focusable = false;                       // Enter обрабатывает сам экран
+            foreach (string old in new System.Collections.Generic.List<string>(GetClasses())) RemoveFromClassList(old);
+            AddToClassList("plate");
+            calm = main ? UiKit.Accent : new Color(0.925f, 0.914f, 0.886f, 0.12f);
+            bright = main ? new Color(1f, 0.46f, 0.28f) : new Color(0.925f, 0.914f, 0.886f, 0.26f);
+            style.height = height;
+            style.fontSize = Mathf.Round(height * 0.58f);
+            style.paddingLeft = style.paddingRight = Mathf.Round(height * 0.5f);
+            style.color = main ? UiKit.Ink : UiKit.Paper;
+            if (UiKit.Heading != null) style.unityFontDefinition = FontDefinition.FromFont(UiKit.Heading);
+            RegisterCallback<PointerEnterEvent>(_ => { over = true; MarkDirtyRepaint(); });
+            RegisterCallback<PointerLeaveEvent>(_ => { over = false; MarkDirtyRepaint(); });
+            // Табличку рисуем раньше надписи: иначе она закрашивает собственный текст.
+            generateVisualContent = (System.Action<MeshGenerationContext>)(context => Plate.Draw(context.painter2D, new Vector2(layout.width, layout.height), over ? bright : calm)) + generateVisualContent;
+        }
+    }
+
     // Крупная строка меню: выбранная лежит на бумажной табличке.
     public class BigRow : VisualElement
     {
         private readonly Plate back;
         private readonly Button button;
 
-        public BigRow(string text, System.Action click, System.Action hover)
+        public BigRow(string text, System.Action click, System.Action hover, float size = 54f)
         {
             pickingMode = PickingMode.Ignore;
             style.alignSelf = Align.FlexStart;
-            back = new Plate("", 0f, 56f, 10f, null);
+            back = new Plate("", 0f, size + 2f, 10f, null);
             back.style.width = StyleKeyword.Auto;
             UiKit.Place(back, left: 12f, right: 0f, top: 4f);
             Add(back);
             button = new Button(click) { text = text, focusable = false };
             foreach (string old in new System.Collections.Generic.List<string>(button.GetClasses())) button.RemoveFromClassList(old);
             button.AddToClassList("mode");
+            button.style.fontSize = size;
+            button.style.height = size + 10f;
             if (UiKit.Heading != null) button.style.unityFontDefinition = FontDefinition.FromFont(UiKit.Heading);
             // Только настоящее движение: список, открытый под неподвижной мышью, выбор не меняет.
             button.RegisterCallback<PointerMoveEvent>(e => { if (e.deltaPosition.sqrMagnitude > 0f && !button.ClassListContains("mode--on")) hover(); });

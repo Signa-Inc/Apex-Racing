@@ -26,12 +26,11 @@ namespace ApexRacing
             public BigRow row;
         }
 
-        private VisualElement flash, screen, card, names, stage, cover, leftShade, bottomShade, topBar, carBox, info;
+        private VisualElement flash, screen, card, names, stage, cover, leftShade, rightShade, bottomShade, topBar, carBox, info;
         private Label carName, carFacts, infoTitle, infoText, infoSize;
         private readonly Label[] figures = new Label[3];
         private Plate bigNumber;
         private TrackSketch sketch;
-        private Button[] styles, times;
         private Plate[] numbers;
         private Label pointed;
         private Mode[] modes;
@@ -87,10 +86,20 @@ namespace ApexRacing
             Time.timeScale = 1f;
         }
 
-        private void Drive(Area area)
+        public void Drive(Area area)
         {
+            session.SuitCar(area == Area.Rally);
+            session.SuitSetup(area);
             Close(true);
             session.GoTo(area);
+        }
+
+        private void StartDrag()
+        {
+            session.SuitCar(false);
+            session.SuitSetup(Area.Ground);
+            Close(true);
+            session.race.StartDrag();
         }
 
         private void Build()
@@ -120,6 +129,9 @@ namespace ApexRacing
             leftShade = Scrim(true, false, 0.86f);
             Place(leftShade, left: 0f, top: 0f, bottom: 0f);
             screen.Add(leftShade);
+            rightShade = Scrim(true, true, 0.8f);       // под описанием режима: на светлом кузове его не прочесть
+            Place(rightShade, right: 0f, top: 0f, bottom: 0f);
+            screen.Add(rightShade);
             bottomShade = Scrim(false, false, 0.88f);   // у текстуры первая строка внизу
             Place(bottomShade, left: 0f, right: 0f, bottom: 0f);
             screen.Add(bottomShade);
@@ -160,28 +172,10 @@ namespace ApexRacing
             strip.style.backgroundColor = SolidPanel;
             Padding(strip, 6f, 6f);
             Round(strip, 3f);
-            GameOption driving = GameOptions.Find("driving");
-            styles = new Button[driving.names.Length];
-            for (int i = 0; i < styles.Length; i++)
+            foreach ((string text, System.Action action) in new (string, System.Action)[] { ("Настройки", session.OpenOptions), ("Авторы", session.OpenCredits), ("Выйти", Application.Quit) })
             {
-                int index = i;
-                styles[i] = MakeButton(driving.names[i], () => { GameOptions.Set(driving, index); Refresh(); }, "btn--small");
-                styles[i].tooltip = driving.hint;
-                styles[i].style.marginRight = i < styles.Length - 1 ? 4f : 24f;
-                strip.Add(styles[i]);
-            }
-            times = new Button[session.dayTime.looks.Length];
-            for (int i = 0; i < times.Length; i++)
-            {
-                int index = i;
-                times[i] = MakeButton(session.dayTime.looks[i].name, () => { session.dayTime.Choose(index); Refresh(); }, "btn--small");
-                times[i].style.marginRight = i < times.Length - 1 ? 4f : 24f;
-                strip.Add(times[i]);
-            }
-            foreach ((string text, System.Action action) in new (string, System.Action)[] { ("Параметры", session.OpenOptions), ("Авторы", session.OpenCredits), ("Выйти", Application.Quit) })
-            {
-                Button button = MakeButton(text, action, "btn--small");
-                button.AddToClassList("btn--quiet");
+                Button button = MakeButton(text, action, "btn--quiet");
+                button.style.fontSize = 21f;
                 strip.Add(button);
             }
         }
@@ -193,14 +187,12 @@ namespace ApexRacing
             screen.Add(card);
             modes = new[]
             {
-                new Mode { title = "Гонка", about = "Против соперников: на автодроме, в городе или на ралли. Круги и уровень выберешь перед стартом", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
+                new Mode { title = "Гонка", about = "Против соперников. Трассу, число машин и круги выберешь перед стартом", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
                 new Mode { title = "На время", about = "Один на трассе. Рядом едет призрак твоего лучшего круга", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Trial) },
-                new Mode { title = "Ралли", about = "Гравий, холмы и трамплины. По умолчанию — раллийная Audi S1, другую машину выбери стрелками", track = () => session.rally.path, go = () => Drive(Area.Rally) },
+                new Mode { title = "Драг", about = "Четверть мили по прямой. Соперник каждый раз новый, а силы равны. Держи газ и ручник, на зелёный отпусти ручник", go = StartDrag },
                 new Mode { title = "Дрифт", about = "Очки за угол и скорость. Чем дольше занос, тем больше множитель", track = () => session.driftCourse.Path, go = () => Drive(Area.Drift) },
-                new Mode { title = "Драг", about = "Четверть мили по прямой против соперника. Уехал раньше зелёного — фальстарт", go = () => session.OpenRacePanel(RaceKind.Drag) },
-                new Mode { title = "Город", about = "Свободная езда по улицам среди машин", track = () => session.city.circuit, go = () => Drive(Area.City) },
-                new Mode { title = "Полигон", about = "Пустой автодром: проверить настройку и замерить разгон", track = () => session.path, go = () => Drive(Area.Ground) },
-                new Mode { title = "Настройка машины", about = "Мотор, коробка, подвеска, шины и внешний вид. Испытания считаются сразу", go = session.OpenTuning }
+                new Mode { title = "Свободная езда", about = "Город с машинами, горный перевал, лес, ралли или пустой автодром", track = () => session.CourseIn(RaceControl.FreeAreas[session.race.FreePlace.Value]).path, go = () => session.OpenRacePanel(RaceKind.None) },
+                new Mode { title = "Тюнинг", about = "Мотор, коробка, подвеска, шины и внешний вид. Испытания считаются сразу", go = session.OpenTuning }
             };
             for (int i = 0; i < modes.Length; i++)
             {
@@ -287,11 +279,22 @@ namespace ApexRacing
             strip.style.flexWrap = Wrap.NoWrap;
             carBox.Add(strip);
             strip.Add(CarArrow("‹", -1));
-            var row = new VisualElement { pickingMode = PickingMode.Ignore };      // на узком экране номера встают в два-три ряда
+            // Видно не больше одиннадцати машин, остальные — дальше по ленте. Колесо мыши листает её, не меняя машину.
+            window = new VisualElement();
+            window.style.overflow = Overflow.Hidden;
+            window.style.flexShrink = 0f;
+            window.RegisterCallback<WheelEvent>(e =>
+            {
+                Scroll(firstShown + (e.delta.y > 0f ? 1 : -1));
+                e.StopPropagation();
+            });
+            strip.Add(window);
+            var row = tape = new VisualElement();
             row.style.flexDirection = FlexDirection.Row;
-            row.style.flexWrap = Wrap.Wrap;
-            row.style.flexShrink = 1f;
-            strip.Add(row);
+            row.style.transitionProperty = new System.Collections.Generic.List<StylePropertyName> { "translate" };
+            row.style.transitionDuration = new System.Collections.Generic.List<TimeValue> { new TimeValue(0.18f) };
+            row.style.transitionTimingFunction = new System.Collections.Generic.List<EasingFunction> { EasingMode.EaseOut };
+            window.Add(row);
             numbers = new Plate[CarLibrary.All.Length];
             for (int i = 0; i < numbers.Length; i++)
             {
@@ -300,6 +303,7 @@ namespace ApexRacing
                 var button = new Button(() => { session.ChooseCar(one); Refresh(); }) { name = "car-" + one.id, tooltip = one.title, focusable = false };
                 foreach (string old in new System.Collections.Generic.List<string>(button.GetClasses())) button.RemoveFromClassList(old);
                 button.AddToClassList("number");
+                button.style.flexShrink = 0f;             // лента длиннее окна: лишнее прокручивается, а не сжимается
                 button.Add(numbers[i]);
                 Plate plate = numbers[i];
                 button.RegisterCallback<PointerEnterEvent>(e =>
@@ -312,16 +316,34 @@ namespace ApexRacing
                     PaintNumber(plate, session.Info == one);
                     pointed.text = "";
                 });
-                button.style.marginBottom = 4f;
                 row.Add(button);
             }
             strip.Add(CarArrow("›", 1));
+            place = Text("", 19f, Soft);                   // какая по счёту
+            place.style.marginLeft = 16f;
+            place.style.flexShrink = 0f;
+            strip.Add(place);
             pointed = Text("", 20f, Paper);                 // какая машина под мышкой
-            pointed.style.marginLeft = 20f;
+            pointed.style.marginLeft = 24f;
             pointed.style.flexShrink = 0f;
             Shade(pointed);
             strip.Add(pointed);
         }
+
+        private const int MostShown = 11;
+        private VisualElement window, tape;
+        private Label place;
+        private int firstShown, shown = MostShown;
+        private float plateStep = 66f;
+
+        private void Scroll(int first)
+        {
+            firstShown = Mathf.Clamp(first, 0, Mathf.Max(0, numbers.Length - shown));
+            tape.style.translate = new Translate(-firstShown * plateStep, 0f);
+        }
+
+        // Выбранная машина держится посередине ленты.
+        private void ShowChosen() => Scroll(System.Array.IndexOf(CarLibrary.All, session.Info) - shown / 2);
 
         private static void PaintNumber(Plate plate, bool on)
         {
@@ -344,7 +366,6 @@ namespace ApexRacing
         private void Choose(int index)
         {
             index = (index + modes.Length) % modes.Length;
-            if (index != chosen && index < modes.Length - 1) SuitLater(index);
             chosen = index;
             for (int i = 0; i < modes.Length; i++) modes[i].row.Mark(i == chosen);
             Mode mode = modes[chosen];
@@ -354,21 +375,8 @@ namespace ApexRacing
             sketch.Show(track);
             infoTitle.text = mode.title;
             infoSize.style.display = tuning ? DisplayStyle.None : DisplayStyle.Flex;
-            infoSize.text = track == null ? "402 м" : $"{track.points.Length * track.spacing / 1000f:0.0} км, ширина {track.width:0} м".Replace('.', ',');
+            infoSize.text = track == null ? "402 м" : $"{track.points.Length * track.spacing / 1000f:0.0} км".Replace('.', ',');
             infoText.text = mode.about;
-        }
-
-        // Остановились на «Ралли» — в гараже уже стоит раллийная машина. Пробегаем мимо — ничего не меняем.
-        private void SuitLater(int index)
-        {
-            bool rally = modes[index].title == "Ралли";
-            if (rally != session.InRallySeat)
-                screen.schedule.Execute(() =>
-                {
-                    if (!IsOpen || chosen != index) return;
-                    session.SuitCar(rally);
-                    Refresh();
-                }).StartingIn(350);
         }
 
         // Меню слушается и клавиш: вверх-вниз — куда ехать, влево-вправо — на чём.
@@ -401,7 +409,8 @@ namespace ApexRacing
                 card.style.bottom = StyleKeyword.Auto;
                 info.style.top = 128f;
                 info.style.bottom = StyleKeyword.Auto;
-                leftShade.style.display = DisplayStyle.Flex;
+                leftShade.style.display = rightShade.style.display = DisplayStyle.Flex;
+                rightShade.style.width = Mathf.Min(620f, size.x * 0.34f);
                 leftShade.style.width = Mathf.Min(900f, size.x * 0.5f);
                 bottomShade.style.height = 420f;
             }
@@ -411,13 +420,17 @@ namespace ApexRacing
                 card.style.bottom = carHeight + 64f;
                 info.style.top = StyleKeyword.Auto;
                 info.style.bottom = carHeight + 72f;
-                leftShade.style.display = DisplayStyle.None;
+                leftShade.style.display = rightShade.style.display = DisplayStyle.None;
                 bottomShade.style.height = size.y * 0.72f;
             }
             info.style.right = Edge;
             names.style.width = wide ? 640f : size.x - Edge * 2f - 180f;
             pointed.style.display = wide ? DisplayStyle.Flex : DisplayStyle.None;
-            foreach (Plate number in numbers) number.style.width = wide ? 62f : 54f;
+            plateStep = 66f;
+            shown = Mathf.Clamp(Mathf.FloorToInt((size.x - Edge * 2f - 190f) / plateStep), 3, MostShown);
+            window.style.width = shown * plateStep;
+            foreach (Plate number in numbers) number.style.width = 62f;
+            ShowChosen();
             session.chaseCamera.SetShowroomArea(wide
                 ? Rect.MinMaxRect(Mathf.Min(0.3f, 520f / size.x), 0.1f, 1f - 420f / size.x, 1f - 210f / size.y)
                 : new Rect(0.04f, 0.07f, 0.92f, 0.36f));
@@ -442,9 +455,9 @@ namespace ApexRacing
             figures[1].text = $"{spec.engine.PeakTorque():0}";
             figures[2].text = $"{spec.body.mass:0}";
             for (int i = 0; i < numbers.Length; i++) PaintNumber(numbers[i], CarLibrary.All[i] == session.Info);
+            place.text = $"{System.Array.IndexOf(CarLibrary.All, session.Info) + 1} из {numbers.Length}";
+            ShowChosen();
             Choose(chosen);
-            for (int i = 0; i < styles.Length; i++) styles[i].EnableInClassList("btn--on", GameOptions.Find("driving").Value == i);
-            for (int i = 0; i < times.Length; i++) times[i].EnableInClassList("btn--on", session.dayTime.Current == i);
         }
 
         private static void Stretch(VisualElement element)

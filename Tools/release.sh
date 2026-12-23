@@ -17,5 +17,9 @@ with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as
             if name == 'benchmark.txt': continue
             path = os.path.join(root, name)
             z.write(path, os.path.join('ApexRacing', os.path.relpath(path, 'Builds/Windows')))
+    # Авторы моделей и звуков просят указывать их рядом с игрой, поэтому список и тексты лицензий лежат в архиве.
+    z.write('CREDITS.md', 'ApexRacing/CREDITS.md')
+    for path, name in (('Tools/Audio/EngineLab/Responses/LICENSE', 'engine-sim.txt'), ('Tools/Audio/Recordings/LICENSE', 'engine-audio.txt'), ('Tools/Licenses/OFL.txt', 'fonts-OFL.txt')):
+        z.write(path, 'ApexRacing/Licenses/' + name)
 P
 "$gh" release create "v$version" "$zip" --repo Signa-Inc/Apex-Racing --target "$(git rev-parse HEAD)" --title "Версия $version" --notes-file "$notes"

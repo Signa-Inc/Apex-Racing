@@ -63,6 +63,7 @@ namespace ApexRacing
         {
             DriftHud drift = GetComponent<DriftHud>();
             RaceHud race = GetComponent<RaceHud>();
+            drift.PlaceRun(session.hud.MeterBottom > 1f ? session.hud.MeterBottom + 12f : 32f);
             float top = 32f;
             if (root.layout.width < 1500f) top = Mathf.Max(top, Mathf.Max(session.hud.PanelsBottom, Mathf.Max(drift.PanelsBottom, race.PanelsBottom)) + 16f);
             area.style.top = top;

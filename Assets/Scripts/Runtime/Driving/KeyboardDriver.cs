@@ -30,7 +30,15 @@ namespace ApexRacing
         private bool reversing;
         private float driftSide;
 
-        private void Awake() => vehicle = GetComponent<Vehicle>();
+        private CarVisual visual;
+        private CarAudio horn;
+
+        private void Awake()
+        {
+            vehicle = GetComponent<Vehicle>();
+            visual = GetComponent<CarVisual>();
+            horn = GetComponent<CarAudio>();
+        }
 
         // Стоим на старте: машина на ручнике, газ можно держать заранее.
         public bool Held { get; set; }
@@ -45,6 +53,7 @@ namespace ApexRacing
         {
             UpdatePedals(dt, gas, stop && !Held, pullHandbrake || Held);
             vehicle.arcade = Arcade;
+            UseAssists();
             if (Arcade)
             {
                 DriveArcade(dt, turn);
@@ -55,6 +64,21 @@ namespace ApexRacing
             WatchDrift(dt, gas, stop, pullHandbrake && !Held, help);
             Steer(dt, help);
             LimitGas(dt, help);
+        }
+
+        // Помощники: выбор в параметрах важнее того, что записано в настройке машины. Проверкам без игры это не нужно.
+        public bool FollowOptions { get; set; }
+
+        private void UseAssists()
+        {
+            if (!FollowOptions) return;
+            AssistSpec own = vehicle.Spec.assists;
+            DriverAssists now = vehicle.Assists;
+            now.abs = Pick(GameOptions.AbsMode, own.abs);
+            now.tractionControl = Pick(GameOptions.TractionMode, own.tractionControl);
+            now.stability = Pick(GameOptions.StabilityMode, own.stability);
+            now.startHelp = GameOptions.StartHelp;
+            static bool Pick(int mode, bool own) => mode == 0 ? own : mode == 1;
         }
 
         // «Аркада»: клавиша просит поворот или угол заноса, остальное считает ArcadeTires.
@@ -88,11 +112,11 @@ namespace ApexRacing
             bool easing = Mathf.Abs(turn) < Mathf.Abs(stick) || turn * stick < 0f;
             stick = Mathf.MoveTowards(stick, turn, (easing ? 7f : 4.5f) * GameOptions.SteeringSpeed * dt);
             vehicle.arcadeStick = stick;
-            // Конфиг для дрифта: дифференциал заварен. Или игрок сам выключил помощь клавишей 3.
+            // Конфиг для дрифта: дифференциал заварен. Или игрок сам выключил помощь в заносе.
             vehicle.arcadeLoose = !vehicle.Assists.stability && (vehicle.Spec.driveline.rearDiff.welded || vehicle.Spec.assists.stability);
             StandUp(dt);
             // Конфиг выключил контроль тяги (дрифт, ралли), но игрок просто стартует или едет прямо — не буксуем.
-            vehicle.Assists.guardLaunch = !vehicle.Spec.assists.tractionControl && vehicle.handbrake < 0.3f
+            vehicle.Assists.guardLaunch = vehicle.Assists.startHelp && !vehicle.Assists.tractionControl && !(FollowOptions && GameOptions.TractionMode == 2) && vehicle.handbrake < 0.3f
                 && (Mathf.Abs(stick) < 0.3f || vehicle.ForwardSpeed < 9f || !vehicle.arcadeLoose) && Mathf.Abs(Angle) < 9f;
             vehicle.helpTorque = 0f;
             vehicle.helpForce = Vector3.zero;
@@ -100,7 +124,7 @@ namespace ApexRacing
             wantedAngle = Angle;
             LimitGas(dt, 1f);
             vehicle.Assists.driverHolds = true;       // электронике подруливать не нужно
-            vehicle.Assists.drifting = Drifting;
+            vehicle.Assists.drifting = Drifting && vehicle.SlideWanted;
         }
 
         // Физика идёт 100 раз в секунду, водитель вместе с ней: управление не зависит от FPS.
@@ -115,13 +139,12 @@ namespace ApexRacing
         private void Update()
         {
             if (Keyboard.current == null || Time.timeScale == 0f) return;
-            if (Controls.Pressed(Act.Gearbox)) vehicle.AutoGearbox.enabled = !vehicle.AutoGearbox.enabled;
-            if (Controls.Pressed(Act.ShiftUp)) ShiftManually(1);
-            if (Controls.Pressed(Act.ShiftDown)) ShiftManually(-1);
-            if (Controls.Pressed(Act.Abs)) vehicle.Assists.abs = !vehicle.Assists.abs;
-            if (Controls.Pressed(Act.Traction)) vehicle.Assists.tractionControl = !vehicle.Assists.tractionControl;
-            if (Controls.Pressed(Act.Stability)) vehicle.Assists.stability = !vehicle.Assists.stability;
-            if (Controls.Pressed(Act.Launch)) vehicle.Assists.launchControl = !vehicle.Assists.launchControl;
+            vehicle.AutoGearbox.enabled = !GameOptions.ManualGearbox;
+            // Передачи с клавиш слушаем только на ручной коробке: её включают в настройках.
+            if (GameOptions.ManualGearbox && Controls.Pressed(Act.ShiftUp)) ShiftManually(1);
+            if (GameOptions.ManualGearbox && Controls.Pressed(Act.ShiftDown)) ShiftManually(-1);
+            if (Controls.Pressed(Act.Headlights)) visual.ToggleLights();
+            if (horn != null) horn.Hold(Controls.Held(Act.Horn));
         }
 
         public void ShiftManually(int step)

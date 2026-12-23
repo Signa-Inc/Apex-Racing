@@ -27,7 +27,7 @@ namespace ApexRacing
         private readonly System.Collections.Generic.List<System.Action> pauseActions = new System.Collections.Generic.List<System.Action>();
         private int pauseChosen;
         private Label speedLabel, modeLabel, to100Label, quarterLabel, fpsLabel, graphicsLabel, motionLabel;
-        private AssistIcon absChip, tractionChip, stabilityChip, launchChip, nitroChip;
+        private AssistIcon absChip, tractionChip, stabilityChip, nitroChip;
         private Label setupLabel;
         private VisualElement telemetry, pause, pauseBox, gaugeBox, meterBox, root;
         private readonly System.Collections.Generic.List<Label> rpmMarks = new System.Collections.Generic.List<Label>();
@@ -157,7 +157,6 @@ namespace ApexRacing
             row.Add(absChip = new AssistIcon("abs"));
             row.Add(tractionChip = new AssistIcon("traction"));
             row.Add(stabilityChip = new AssistIcon("slide"));
-            row.Add(launchChip = new AssistIcon("launch"));
             row.Add(nitroChip = new AssistIcon("nitro"));
         }
 
@@ -226,7 +225,7 @@ namespace ApexRacing
             foreach ((string text, System.Action action) in new (string, System.Action)[]
             {
                 ("Дальше", () => SetPaused(false)), ("Повтор", session.OpenReplay), ("Фоторежим", session.OpenPhoto),
-                ("Настройка машины", session.OpenTuning), ("Параметры", session.OpenOptions), ("Главное меню", session.OpenMenu)
+                ("Тюнинг", session.OpenTuning), ("Настройки", session.OpenOptions), ("Главное меню", session.OpenMenu)
             })
             {
                 int index = pauseRows.Count;
@@ -270,10 +269,8 @@ namespace ApexRacing
         // Пока поверх паузы открыто другое окно, её карточка скрыта.
         public void ShowPauseCard(bool on) => pause.style.display = on && Paused ? DisplayStyle.Flex : DisplayStyle.None;
 
-        public void ToggleTelemetry() =>
-            telemetry.style.display = telemetry.resolvedStyle.display == DisplayStyle.None ? DisplayStyle.Flex : DisplayStyle.None;
-
-        public void ShowTelemetry() => telemetry.style.display = DisplayStyle.Flex;
+        // Замер разгона стоит в том же углу, что и счёт дрифта: счёт встаёт под ним.
+        public float MeterBottom => meterBox.resolvedStyle.display == DisplayStyle.None ? 0f : meterBox.layout.yMax;
 
         private void LateUpdate()
         {
@@ -294,6 +291,7 @@ namespace ApexRacing
             }
             if (gaugeBox.resolvedStyle.display == DisplayStyle.None) { ShowCornerFps(); return; }
             map?.Refresh();
+            telemetry.style.display = GameOptions.Telemetry ? DisplayStyle.Flex : DisplayStyle.None;
             RaceKind kind = session == null ? RaceKind.None : session.race.Kind;
             // В заезде свои часы: два разных времени рядом только путают.
             meterBox.style.display = GameOptions.ShowTiming && kind == RaceKind.None && (meter.Running || meter.TimeTo100 > 0f) ? DisplayStyle.Flex : DisplayStyle.None;
@@ -308,7 +306,6 @@ namespace ApexRacing
             absChip.Show(assists.abs, assists.AbsActive);
             tractionChip.Show(assists.tractionControl, assists.TractionActive);
             stabilityChip.Show(assists.stability, assists.StabilityActive);
-            launchChip.Show(assists.launchControl, assists.LaunchActive);
             nitroChip.Show(powertrain.NitroLeft > 0f, powertrain.NitroActive, powertrain.NitroLeft, vehicle.Spec.nitro.power > 0f);
 
             // Цифры в панелях меняем 10 раз в секунду, чтобы их можно было прочитать.

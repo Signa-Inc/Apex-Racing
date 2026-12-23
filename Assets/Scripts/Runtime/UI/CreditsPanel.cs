@@ -14,11 +14,14 @@ namespace ApexRacing
         {
             this.session = session;
             name = "credits";
-            VisualElement sheet = PanelSheet.Create(this, 1160);
+            VisualElement sheet = PanelSheet.Create(this);
             PanelSheet.Heading(sheet, "Авторы");
             list = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             list.style.minHeight = 0;
             list.style.flexShrink = 1;
+            list.style.flexGrow = 1;
+            list.style.marginLeft = PanelSheet.Inset;
+            list.style.maxWidth = 1240;
             list.contentContainer.style.paddingRight = 16;
             sheet.Add(list);
 
@@ -30,13 +33,12 @@ namespace ApexRacing
             Credit("Porsche 911 Carrera 4S", "Karol Miklas", "CC BY-SA 4.0");
             Credit("Toyota AE86 Trueno", "Martin Trafas", "CC BY 4.0");
             Credit("Mazda RX-7 VeilSide", "Ddiaz Design", "CC BY-NC-SA 4.0");
-            Credit("Nissan GT-R R35", "Автор не указан в файле");
+            Credit("Nissan GT-R R35", "Ddiaz Design", "CC BY-NC-SA 4.0");
             Credit("BMW M5 F90", "RES1N", "CC BY 4.0");
             Credit("ВАЗ-2107", "Aslan", "CC BY 4.0");
             Credit("Ford Mustang Shelby GT500", "Jiaxing", "CC BY 4.0");
             Credit("Porsche 911 GT3", "Ddiaz Design", "CC BY 4.0");
             Credit("Ferrari F40", "Ddiaz Design", "CC BY 4.0");
-            Credit("Apex Vanta", "Построена кодом для этой игры, GPT 6.3 Astra");
             Credit("Bugatti Chiron", "ALIEEEN", "CC BY 4.0");
             Credit("Ferrari LaFerrari", "Ddiaz Design", "CC BY 4.0");
             Credit("Lamborghini Revuelto", "ALIEEEN", "CC BY 4.0");
@@ -47,40 +49,27 @@ namespace ApexRacing
             Credit("BMW M2 в потоке", "Outlaw Games", "CC BY-NC 4.0");
             Credit("Mercedes G63 в потоке", "Ddiaz Design", "CC BY-NC-SA 4.0");
 
-            Section("Город, трасса и гараж");
-            Credit("Небо, предметы и часть текстур", "Poly Haven", "CC0");
-            Credit("Фасады, асфальт, плитка и листва", "ambientCG", "CC0");
-            Credit("Витрины, реклама, комнаты за окнами и наклейки", "Нарисованы в Gemini");
-
             Section("Звук");
             Credit("Записи моторов", "markeasting, engine-audio", "MIT");
-            Credit("Удары по предметам", "Kenney", "CC0");
+            Credit("Отклики выхлопа", "Ange Yaghi, engine-sim", "MIT");
             Credit("Удары машин", "Stunt Rally 3 и авторы freesound", "CC BY");
-            Credit("Шины, ветер, турбины и сигналы", "Синтезированы для игры");
-            Credit("Отклики выхлопа", "engine-sim, © 2022 Ange Yaghi", "MIT");
-
-            Section("Шрифты");
-            Credit("Sofia Sans и Russo One", "SIL Open Font License");
-            Section("Движок");
-            Credit("Unity 6", "Universal Render Pipeline");
 
             VisualElement footer = PanelSheet.Line(sheet);
             footer.AddToClassList("sheet-footer");
-            Label note = Text("Игра сделана для себя и портфолио. Часть моделей нельзя использовать в коммерческих проектах.", 17, Soft);
+            Label note = Text("Игра бесплатная: часть моделей разрешена только в некоммерческих проектах. Полные тексты лицензий лежат рядом с игрой, в файле CREDITS.md", 18, Soft);
             note.style.whiteSpace = WhiteSpace.Normal;
             note.style.flexShrink = 1;
             note.style.flexGrow = 1;
-            note.style.marginRight = 32;
-            footer.Add(note);
-            Button back = MakeButton("Назад (Esc)", Close, "btn--main");
-            back.style.width = 196;
+            note.style.marginLeft = 32;
+            var back = new PlateButton("Назад", Close, true);
             back.style.flexShrink = 0;
             footer.Add(back);
+            footer.Add(note);
         }
 
         private void Section(string title)
         {
-            Label label = Big(title, 30, Paper);
+            Label label = Big(title, 40, Paper);
             if (list.contentContainer.childCount > 0) label.style.marginTop = 20;
             label.style.marginBottom = 4;
             list.Add(label);

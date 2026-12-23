@@ -190,7 +190,7 @@ namespace ApexRacing
             .With("rearWelded", 1)
             .With("frontSpring", 60).With("frontBump", 3000).With("frontRebound", 5200).With("frontBar", 22).With("frontHeight", -35)
             .With("rearSpring", 44).With("rearBump", 2500).With("rearRebound", 4400).With("rearBar", 8).With("rearHeight", -30)
-            .With("steer", 65).With("ackermann", 20).With("caster", 8)
+            .With("steer", 72).With("ackermann", 20).With("caster", 8)
             .With("frontCamber", -4).With("frontToe", -0.15f).With("frontTrack", 1510).With("rearCamber", -1).With("rearToe", 0.15f)
             .With("frontCompound", 2).With("frontWidth", 225).With("frontPressure", 2.2f)
             .With("rearCompound", 0).With("rearWidth", 225).With("rearPressure", 2.4f)

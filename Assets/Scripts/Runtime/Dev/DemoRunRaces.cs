@@ -38,6 +38,8 @@ namespace ApexRacing
             else if (part == "rallyviews") yield return RallyViews(ui);
             else if (part == "rally") yield return RallyTrial(ui);
             else if (part == "rallyrace") yield return RallyRace(ui);
+            else if (part == "pass" || part == "forest" || part == "cityring") yield return CourseRun(ui, part);
+            else if (part.StartsWith("wheels")) yield return WheelsRun(ui, part[6] - '0');
             else if (part.StartsWith("race")) yield return CircuitRun(ui, part[4] - '0');
             else yield return DragFromMenu(ui, root);
             Debug.Log($"[KEYS] ошибок: {failures}");
@@ -100,13 +102,14 @@ namespace ApexRacing
             yield return Shot(ui, "a1_menu");
             yield return Click(ButtonNamed(root, "Гонка"));
             yield return Shot(ui, "a2_race_panel");
-            yield return Click(ButtonNamed(root, "Назад (Esc)"));
+            yield return Click(ButtonNamed(root, "Назад"));
             yield return Click(ButtonNamed(root, "На время"));
             yield return Shot(ui, "a3_trial_panel");
-            yield return Click(ButtonNamed(root, "Назад (Esc)"));
+            yield return Click(ButtonNamed(root, "Назад"));
+            yield return Click(ButtonNamed(root, "Свободная езда"));
+            yield return Shot(ui, "a4_free_panel");
+            yield return Click(ButtonNamed(root, "Назад"));
             yield return Click(ButtonNamed(root, "Драг"));
-            yield return Shot(ui, "a4_drag_panel");
-            yield return Click(root.Q<Button>("race-start"));
             Check("драг начался из меню", race.Drag != null && !session.menu.IsOpen && Time.timeScale == 1f, 0f);
             yield return DragRun(ui);
         }
@@ -148,15 +151,18 @@ namespace ApexRacing
             Check("второй фальстарт: штраф", Mathf.Approximately(race.Drag.Player.penalty, 0.5f), race.Drag.Player.penalty);
             Time.timeScale = 4f;
             // Разные машины и уровни. На равных силах соперник не должен улететь или безнадёжно отстать.
-            int[] cars = { 0, 0, 0, 3, 7, CarLibrary.All.Length, 2, 1 }, powers = { 0, 0, 0, 0, 0, 0, 1, 2 }, levels = { 0, 1, 3, 2, 2, 2, 1, 3 };
+            int[] cars = { 0, 0, 0, 3, 7, CarLibrary.All.Length, 2, 0 }, levels = { 0, 1, 3, 2, 2, 2, 1, 3 };       // 0 — случайная
+            CarInfo before = null;
             for (int i = 0; i < cars.Length; i++)
             {
-                race.DragRival.Value = cars[i];
-                race.DragPower.Value = powers[i];
-                race.DragLevel.Value = levels[i];
+                race.ForcedRival = cars[i] == 0 ? null : CarLibrary.All[cars[i] - 1];
+                GameOptions.Set(GameOptions.Find("level"), levels[i]);
                 race.StartDrag();
+                CarInfo met = race.InfoOf(race.rivals[0]);
+                if (cars[i] == 0) Check($"случайный соперник новый: {met.title}", met != before && met != session.Info, 0f);
+                before = met;
                 while (race.Drag.State != DragRace.Phase.Finished) yield return null;
-                Debug.Log($"[RACE] драг, силы {powers[i]}, уровень {levels[i]}, реакция {race.Drag.Rival.reaction:0.00}, соперник «{race.Drag.Rival.name}»: {race.Drag.Rival.splits[4]:0.00} с, {race.Drag.Rival.finishSpeed:0} км/ч");
+                Debug.Log($"[RACE] драг, уровень {levels[i]}, реакция {race.Drag.Rival.reaction:0.00}, соперник «{race.Drag.Rival.name}»: {race.Drag.Rival.splits[4]:0.00} с, {race.Drag.Rival.finishSpeed:0} км/ч");
                 Check("соперник финишировал", race.Drag.Rival.Finished, race.Drag.Rival.splits[4]);
             }
             Time.timeScale = 1f;
@@ -251,7 +257,7 @@ namespace ApexRacing
             race.RivalCount.Value = 4;
             race.Laps.Value = level == 1 ? 1 : 0;
             {
-                race.Level.Value = level;
+                GameOptions.Set(GameOptions.Find("level"), level);
                 race.StartCircuit();
                 Substitute(0.93f, race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => r.car).ToArray());
                 race.Circuit.Tick += tick => { if (tick == 0) stand.Go = true; };

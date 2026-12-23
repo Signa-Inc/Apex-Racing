@@ -42,8 +42,8 @@ namespace ApexRacing
             },
             new CarInfo
             {
-                id = "r35", number = 35, title = "Nissan GT-R R35 Liberty Walk", facts = "Полный привод, битурбо V6 3.8", build = GtrR35, presets = SetupLibrary.ForAllWheel,
-                eye = new Vector3(-0.37f, 1.07f, -0.36f), hood = new Vector3(0f, 1.14f, 0.9f),
+                id = "r35", number = 35, title = "Nissan GT-R R35", facts = "Полный привод, битурбо V6 3.8", build = GtrR35, presets = SetupLibrary.ForAllWheel,
+                eye = new Vector3(-0.37f, 1.09f, -0.3f), hood = new Vector3(0f, 1.14f, 0.9f),
                 look = () => new CarLook { paint = new Color(0.1f, 0.018f, 0.26f), livery = 0, rims = new Color(0.72f, 0.73f, 0.75f), calipers = new Color(0.85f, 0.5f, 0.01f) }
             },
             new CarInfo
@@ -307,7 +307,7 @@ namespace ApexRacing
                 axle.bumpTravel = 0.17f;
                 axle.rideHeightOffset = 0.03f;
             }
-            car.steering.maxAngle = 48f;
+            car.steering.maxAngle = 54f;
             car.assists.stability = false;
             return Finish(car, 6400f, 0.6f, 4200f, 0.86f);
         }
@@ -365,14 +365,14 @@ namespace ApexRacing
             return Finish(car, 7000f, 0.62f, 3500f, 0.7f);
         }
 
-        // Nissan GT-R R35 в обвесе Liberty Walk: 600 л.с. / 6800, 680 Н·м, база 2780, 1740 кг.
+        // Nissan GT-R R35, слегка доработанный: 600 л.с. / 6800, 680 Н·м, база 2780, 1740 кг.
         public static CarSpec GtrR35()
         {
-            CarSpec car = Hyper("Nissan GT-R R35 Liberty Walk", 1815f, 0.53f, 0.46f, 2.78f);
+            CarSpec car = Hyper("Nissan GT-R R35", 1815f, 0.53f, 0.46f, 2.78f);
             Engine(car, new[] { 1000f, 2000f, 3000f, 3600f, 4500f, 5800f, 6800f, 7100f }, new[] { 280f, 430f, 620f, 680f, 680f, 680f, 620f, 540f }, 7100f, 0.15f, 0.45f);
             Gears(car, 3.78f, 0.12f, 4000f, 3.3f, 2.2f, 1.6f, 1.25f, 1f, 0.8f);
             AllWheels(car, 0.35f);
-            Corners(car, 1.676f, 1.739f, Tire(0.265f, 0.361f, 1.7f, 2), Tire(0.305f, 0.361f, 1.95f, 2), 0.2f, 0.4f);
+            Corners(car, 1.594f, 1.6f, Tire(0.265f, 0.355f, 1.7f, 2), Tire(0.295f, 0.355f, 1.95f, 2), 0.2f, 0.4f);
             return Finish(car, 9800f, 0.62f, 4600f, 0.82f);
         }
 
@@ -432,9 +432,9 @@ namespace ApexRacing
         {
             CarSpec car = Hyper("Apex Vanta", 1500f, 0.45f, 0.39f, 2.7f);
             Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7200f, 8600f, 9200f }, new[] { 720f, 900f, 990f, 1040f, 1070f, 1085f, 1060f, 964f, 850f }, 9200f, 0.1f, 0f);
-            Gears(car, 4.05f, 0.06f, 4200f, 2.95f, 2.05f, 1.57f, 1.24f, 0.99f, 0.79f);
+            Gears(car, 4.25f, 0.06f, 4200f, 2.95f, 2.05f, 1.57f, 1.24f, 0.99f, 0.79f);
             AllWheels(car, 0.47f);
-            Corners(car, 1.64f, 1.6f, Tire(0.265f, 0.345f, 1.5f, 3), Tire(0.335f, 0.355f, 2f, 3), 0.45f, 0.85f);
+            Corners(car, 1.64f, 1.6f, Tire(0.265f, 0.362f, 1.5f, 3), Tire(0.335f, 0.373f, 2f, 3), 0.45f, 0.85f);
             return Finish(car, 10400f, 0.6f, 4300f, 1.0f);
         }
 

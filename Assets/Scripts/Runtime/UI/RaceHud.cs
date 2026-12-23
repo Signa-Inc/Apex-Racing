@@ -117,16 +117,16 @@ namespace ApexRacing
         {
             results = new VisualElement { name = "race-results", pickingMode = PickingMode.Ignore };
             Place(results, left: 0f, right: 0f, top: 0f, bottom: 0f);
-            results.style.alignItems = Align.Center;
+            results.style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 0.7f);
             results.style.justifyContent = Justify.Center;
             root.Insert(root.childCount - 1, results);
-            VisualElement box = Card();
-            box.style.width = 780f;
+            // Как пауза: без рамки, слева, дорога видна за таблицей.
+            var box = new VisualElement();
+            box.style.width = 920f;
             box.style.maxWidth = Length.Percent(92f);
-            box.style.backgroundColor = SolidPanel;
-            Padding(box, 36f, 28f);
+            Padding(box, 72f, 0f);
             results.Add(box);
-            resultTitle = Big("", 72f, Paper);
+            resultTitle = Big("", 96f, Paper);
             box.Add(resultTitle);
             resultNote = Text("", 19f, Soft);
             resultNote.style.whiteSpace = WhiteSpace.Normal;
@@ -137,21 +137,14 @@ namespace ApexRacing
             box.Add(resultRows);
             var buttons = new VisualElement();
             buttons.style.flexDirection = FlexDirection.Row;
-            buttons.style.marginTop = 22f;
+            buttons.style.marginTop = 28f;
+            buttons.style.marginLeft = -12f;
             box.Add(buttons);
-            void Add(string text, Action action, string look, float grow)
-            {
-                Button button = MakeButton(text, action, look);
-                button.focusable = false;          // иначе Enter нажмёт ещё и последнюю кнопку
-                button.style.flexGrow = grow;
-                button.style.height = 50f;
-                button.style.marginRight = buttons.childCount < 3 ? 10f : 0f;
-                buttons.Add(button);
-            }
-            Add("Ещё раз (Enter)", () => { if (session.hud.Paused) session.hud.SetPaused(false); race.Restart(); }, "btn--main", 2f);
-            Add("Повтор (O)", session.OpenReplay, null, 1f);
-            Add("Настройка", session.OpenTuning, null, 1f);
-            Add("Меню", session.OpenMenu, null, 1f);
+            void Add(string text, Action action, bool main = false) => buttons.Add(new PlateButton(text, action, main));
+            Add("Ещё раз", () => { if (session.hud.Paused) session.hud.SetPaused(false); race.Restart(); }, true);
+            Add("Повтор", session.OpenReplay);
+            Add("Тюнинг", session.OpenTuning);
+            Add("Меню", session.OpenMenu);
         }
 
         // Начался новый заезд: подписываемся на его события.
@@ -250,7 +243,7 @@ namespace ApexRacing
                 bulbs[i].style.backgroundColor = !on ? Dim : bulb == DragTree.Green ? new Color(0.2f, 1f, 0.35f) : bulb == DragTree.Red ? new Color(1f, 0.15f, 0.12f) : new Color(1f, 0.75f, 0.1f);
             }
             DragRace.Runner player = drag.Player;
-            row = Line(row, "Соперник", drag.Rival.name);
+            row = Line(row, "Соперник", session.race.InfoOf(drag.Rival.car).title);
             row = Line(row, "Реакция", player.elapsed <= 0f && !player.foul ? (drag.Clock > 0f ? "жми газ" : "жди зелёный") : player.foul ? "фальстарт" : Seconds(player.reaction), player.foul ? Bad : Paper);
             row = Line(row, "18 м", player.splits[0] > 0f ? Seconds(player.splits[0]) : "");
             row = Line(row, "201 м", player.splits[2] > 0f ? Seconds(player.splits[2]) : "");
@@ -369,7 +362,7 @@ namespace ApexRacing
             float margin = Mathf.Abs(player.Total - rival.Total);
             resultNote.text = player.Finished && rival.Finished ? $"Разница на финише {Seconds(margin)}. Побеждает тот, кто первым пересёк линию, поэтому реакция тоже важна." : "Один из вас не доехал до финиша.";
             resultRows.Clear();
-            Row(true, "", player.name, rival.name);
+            Row(true, "", player.name, race.InfoOf(race.rivals[0]).title);
             Row(false, "Реакция", player.elapsed < 0f ? "нет" : Seconds(player.reaction), rival.elapsed < 0f ? "нет" : Seconds(rival.reaction));
             for (int i = 0; i < DragRace.Marks.Length; i++)
                 Row(false, DragRace.MarkNames[i], player.splits[i] > 0f ? Seconds(player.splits[i]) : "нет", rival.splits[i] > 0f ? Seconds(rival.splits[i]) : "нет");
@@ -384,7 +377,7 @@ namespace ApexRacing
             int place = circuit.Player.place;
             resultTitle.text = place == 1 ? "Победа" : $"{place}-е место";
             resultTitle.style.color = place == 1 ? Good : Paper;
-            resultNote.text = $"{session.race.Level.names[session.race.Level.Value]} уровень соперников";
+            resultNote.text = $"{race.Course.title}. Сложность: {GameOptions.Find("level").ValueName.ToLower()}";
             resultRows.Clear();
             Row(true, "Гонщик", "Время", "Лучший круг");
             float first = circuit.racers[0].finishTime;

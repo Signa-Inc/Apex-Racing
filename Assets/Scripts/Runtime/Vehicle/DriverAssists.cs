@@ -11,6 +11,7 @@ namespace ApexRacing
         public bool launchControl = true;
 
         public bool driverHolds;     // машину держит помощь с клавиатурой, тормозить колесо не нужно
+        public bool startHelp = true; // не даём буксовать с места. Выключили — с места жжём резину даже с контролем тяги
         public bool guardLaunch;     // аркада: беречь колёса, хотя контроль тяги выключен конфигом
         public bool drifting;        // едем боком нарочно: буксовать можно
 
@@ -88,7 +89,8 @@ namespace ApexRacing
         {
             // В аркаде с места и на прямой колёса не жжём даже там, где конфиг просит скользить: боком едут по желанию, а не случайно.
             bool arcade = vehicle.arcade, guard = arcade && guardLaunch;
-            if (!tractionControl && !guard || drifting)
+            bool starting = !startHelp && Mathf.Abs(vehicle.ForwardSpeed) < 14f;
+            if (!tractionControl && !guard || drifting || starting)
             {
                 tractionFactor = tractionLevel = 1f;
                 TractionActive = false;

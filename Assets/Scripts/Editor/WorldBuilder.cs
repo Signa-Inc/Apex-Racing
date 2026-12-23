@@ -33,7 +33,7 @@ namespace ApexRacing.EditorTools
             return rally;
         }
 
-        private static T[] Read<T>(string name) where T : struct
+        public static T[] Read<T>(string name) where T : struct
         {
             byte[] bytes = File.ReadAllBytes(Data + name + ".bytes");
             var values = new T[bytes.Length / System.Runtime.InteropServices.Marshal.SizeOf<T>()];

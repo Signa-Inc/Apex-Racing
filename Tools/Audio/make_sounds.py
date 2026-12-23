@@ -100,6 +100,11 @@ def horn():                                       # два тона, как у �
     x = sum(np.tanh(3 * np.sin(2 * np.pi * f * t)) + .4 * np.sin(4 * np.pi * f * t) for f in (415, 520))
     return end(sos(x, 300, 3200) * np.clip(t / .015, 0, 1), .06)
 
+def horn_loop():                                  # сигнал игрока: ровно секунда целых колебаний, шва не слышно
+    n = RATE; t = np.arange(n * 3) / RATE
+    x = sum(np.tanh(3 * np.sin(2 * np.pi * f * t)) + .4 * np.sin(4 * np.pi * f * t) for f in (415, 520))
+    return sos(x, 300, 3200)[n:2 * n]
+
 def scrape():
     n = RATE * 2
     return noise(n, 700, 5200) * np.clip(1 + .6 * noise(n, 15, 90), 0, 3) + noise(n, 1900, 2300) * .8
@@ -118,4 +123,5 @@ for name, x in dict(blowoff=blowoff(), shift=shift(), crash_small=crash(.2), cra
                     clip=notes([(0, 1318, 1), (.07, 1760, 1)], .45), bank=notes([(0, 784, 1), (.09, 988, 1), (.18, 1318, 1)], .7),
                     lost=notes([(0, 294, 1), (.13, 220, 1)], .6), countdown=notes([(0, 880, 1)], .3), go=notes([(0, 1320, 1), (0, 660, .5)], .7)).items():
     save("Shots/" + name, x, .85)
+save("Loops/horn", horn_loop(), .8)
 print("sounds ready")

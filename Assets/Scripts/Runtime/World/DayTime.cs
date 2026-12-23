@@ -49,7 +49,6 @@ namespace ApexRacing
         public bool Night => looks[Current].lamps;
         public string CurrentName => looks[Current].name;
 
-        private const string Key = "day-time";
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
         private static readonly int ExposureId = Shader.PropertyToID("_Exposure");
         private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
@@ -64,20 +63,25 @@ namespace ApexRacing
         {
             sky = new Material(skybox);
             RenderSettings.skybox = sky;
-            Current = Mathf.Clamp(DemoRun.Active ? 1 : PlayerPrefs.GetInt(Key, 1), 0, looks.Length - 1);
+            Current = asked = GameOptions.DayPart;
             Apply();
-            GameOptions.Changed += Apply;
+            GameOptions.Changed += Follow;
         }
 
         // keep = false — на время, без записи в настройки: для фоторежима.
         public void Choose(int index, bool keep = true)
         {
             Current = (index + looks.Length) % looks.Length;
-            if (keep && !DemoRun.Active)
-            {
-                PlayerPrefs.SetInt(Key, Current);
-                PlayerPrefs.Save();
-            }
+            if (keep) GameOptions.Set(GameOptions.Find("time"), Current);
+            else Apply();
+        }
+
+        // Время сменили в настройках. Временный выбор фоторежима другие параметры не сбивают.
+        private int asked;
+        private void Follow()
+        {
+            if (asked != GameOptions.DayPart) Current = GameOptions.DayPart;
+            asked = GameOptions.DayPart;
             Apply();
         }
 
@@ -97,6 +101,8 @@ namespace ApexRacing
             inGarage = on;
             Apply();
         }
+
+        private Look litFor;
 
         private void Apply()
         {
@@ -132,8 +138,13 @@ namespace ApexRacing
             Shader.SetGlobalFloat(WetStepsId, new[] { 1f, 16f, 28f, 44f }[GameOptions.RoadMirror]);
             foreach (Renderer road in wetRoads) road.enabled = wet > 0f;
             SmokeLight = look.smoke;
-            car.LightsOn = look.lamps;
-            foreach (CarVisual other in otherCars) other.LightsOn = look.lamps;
+            // Игрок мог переключить фары сам: трогаем их, только когда сменилось само освещение.
+            if (litFor != look)
+            {
+                litFor = look;
+                car.LightsOn = look.lamps;
+                foreach (CarVisual other in otherCars) other.LightsOn = look.lamps;
+            }
             lampMaterial.SetColor(EmissionId, new Color(9f, 7.6f, 5.6f) * (looks[Current].lamps ? 1f : looks[Current].lampGlow));
             foreach (Material wall in windowMaterials) wall.SetColor(EmissionId, Color.white * looks[Current].windows);
             lampTimer = 0f;
@@ -154,7 +165,7 @@ namespace ApexRacing
 
         private void OnDestroy()
         {
-            GameOptions.Changed -= Apply;
+            GameOptions.Changed -= Follow;
             if (sky != null) Destroy(sky);
         }
     }

@@ -85,7 +85,7 @@ Shader "ApexRacing/WetRoad"
                 // Лужи в низинах, между ними просто влажно.
                 float low = Noise(ground * 0.11) * 0.62 + Noise(ground * 0.43 + 7) * 0.38;
                 float puddle = smoothstep(0.50, 0.68, low);
-                float wet = lerp(0.42, 1, puddle);
+                float wet = lerp(0.3, 1, puddle);
 
                 // Зернистость асфальта дробит отражение, в луже поверхность ровная.
                 float grain = lerp(0.055, 0.006, puddle) * saturate(1.3 - away / 90);
@@ -125,7 +125,7 @@ Shader "ApexRacing/WetRoad"
                         color += Picture(uv + float2(0, smear)) * 0.2 + Picture(uv - float2(0, smear)) * 0.2;
                         color += Picture(uv + float2(0, smear * 2.2)) * 0.1 + Picture(uv - float2(0, smear * 2.2)) * 0.1;
                         float2 edge = smoothstep(0, 0.08, uv) * smoothstep(0, 0.08, 1 - uv);
-                        seen = lerp(sky, min(color, 12), edge.x * edge.y);
+                        seen = lerp(sky, min(color, 3), edge.x * edge.y);
                         break;
                     }
                     before = reach;

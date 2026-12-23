@@ -314,40 +314,42 @@ namespace ApexRacing.EditorTools
         }
 
         // kind: 0 — «стоянка», 1 — «осторожно», 2 — «въезд запрещён».
+        public const int SignCount = 6;
+        private static readonly int[] SignCorners = { 4, 28, 4, 4, 28, 4 };        // форма щитка: квадрат, круг, ромб
+
+        // Знак 70 см на столбе. Рисунки лежат в signs_diff.png, их рисует Tools/World/make_signs.py. Лицо смотрит по +Z.
         public static void RoadSign(Transform parent, Vector3 foot, Quaternion turn, int kind)
         {
+            Material face = ProvingGroundBuilder.Paint("RoadSigns", Color.white, 0.45f);
+            face.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/City/signs_diff.png"));
+            face.SetFloat("_AlphaClip", 1f);
+            face.SetFloat("_Cutoff", 0.45f);
+            face.EnableKeyword("_ALPHATEST_ON");
+            face.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
             Mesh mesh = Get("RoadSign" + kind, m =>
             {
-                Lathe(m, Vector3.zero, new[] { 0.035f, 0.035f }, new[] { 0f, 2.7f }, new[] { 0 }, 8);
-                int corners = kind == 0 ? 4 : kind == 1 ? 3 : 20;
-                float radius = kind == 0 ? 0.44f : 0.4f, start = kind == 0 ? 45f : 90f;
-                void Plate(float r, float z, int part)
+                const float half = 0.35f, high = 2.55f;
+                Lathe(m, Vector3.zero, new[] { 0.032f, 0.032f, 0f }, new[] { 0f, high + 0.3f, high + 0.305f }, new[] { 0, 0 }, 10);
+                // Лицо с рисунком.
+                var c = new Vector3(0f, high, 0.052f);
+                float u = kind % 4 * 0.25f, v = kind < 4 ? 0.5f : 0f;
+                Vector3 x = Vector3.right * half, y = Vector3.up * half;
+                m.Quad(c + x - y, c + x + y, c - x + y, c - x - y, new Vector2(u, v), new Vector2(u, v + 0.5f), new Vector2(u + 0.25f, v + 0.5f), new Vector2(u + 0.25f, v), 1);
+                // Щиток с толщиной: сзади серый металл, как у настоящего.
+                int corners = SignCorners[kind];
+                float radius = corners == 28 ? half * 0.9f : kind == 3 ? half * 0.92f : half * 0.93f * 1.32f, start = corners == 28 || kind == 3 ? 0f : 45f;
+                Vector3 At(int k, float z) => new Vector3(0f, high, z) + Quaternion.Euler(0f, 0f, start + k * 360f / corners) * Vector3.right * radius;
+                for (int k = 0; k < corners; k++)
                 {
-                    Vector3 c = new Vector3(0f, 2.4f, z);
-                    Vector3 At(int k) => c + Quaternion.Euler(0f, 0f, start + k * 360f / corners) * Vector3.right * r;
-                    for (int k = 0; k < corners; k++)
-                    {
-                        Vector3 a = At(k), b = At(k + 1);
-                        if (z > 0f) m.Quad(c, b, a, c, Vector2.zero, Vector2.up, Vector2.one, Vector2.zero, part);
-                        else m.Quad(c, a, b, c, Vector2.zero, Vector2.up, Vector2.one, Vector2.zero, part);
-                    }
+                    m.Quad(At(k, 0.034f), At(k + 1, 0.034f), new Vector3(0f, high, 0.034f), At(k, 0.034f), Vector2.zero, Vector2.up, Vector2.one, Vector2.zero, 0);
+                    m.Quad(At(k, 0.05f), At(k + 1, 0.05f), At(k + 1, 0.034f), At(k, 0.034f), Vector2.zero, Vector2.up, Vector2.one, Vector2.right, 0);
                 }
-                Plate(radius, 0.04f, 1);
-                Plate(radius, 0.038f - 0.076f, 0);
-                if (kind == 1) Plate(radius * 0.72f, 0.043f, 2);
-                if (kind == 0)
-                {
-                    Box(m, new Vector3(0.1f, 2.4f, 0.043f), new Vector3(0.07f, 0.42f, 0.006f), Quaternion.identity, 2);
-                    Box(m, new Vector3(-0.02f, 2.57f, 0.043f), new Vector3(0.2f, 0.07f, 0.006f), Quaternion.identity, 2);
-                    Box(m, new Vector3(-0.02f, 2.4f, 0.043f), new Vector3(0.2f, 0.07f, 0.006f), Quaternion.identity, 2);
-                    Box(m, new Vector3(-0.12f, 2.485f, 0.043f), new Vector3(0.07f, 0.2f, 0.006f), Quaternion.identity, 2);
-                }
-                if (kind == 2) Box(m, new Vector3(0f, 2.4f, 0.043f), new Vector3(0.52f, 0.12f, 0.006f), Quaternion.identity, 2);
+                foreach (float at in new[] { -0.16f, 0.16f }) Box(m, new Vector3(0f, high + at, 0.02f), new Vector3(0.12f, 0.035f, 0.05f), Quaternion.identity, 0);
             });
-            GameObject item = Shape(parent, "Road Sign", mesh, foot, turn, Steel, kind == 0 ? Blue : Red, kind == 1 ? Yellow : White);
+            GameObject item = Shape(parent, "Road Sign", mesh, foot, turn, Steel, face);
             var post = item.AddComponent<CapsuleCollider>();
-            post.center = Vector3.up * 1.35f;
-            post.height = 2.7f;
+            post.center = Vector3.up * 1.4f;
+            post.height = 2.8f;
             post.radius = 0.06f;
             Breakable(item, Matter.Metal, 22f, 2f, true);
         }

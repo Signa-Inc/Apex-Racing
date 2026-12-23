@@ -28,9 +28,9 @@ namespace ApexRacing
                 session.dayTime.Choose(i);
                 yield return new WaitForSeconds(0.5f);
                 yield return Shot(ui, "e1_drive_" + times[i]);
-                yield return ViewShot(ui, "e2_above_" + times[i], new Vector3(610f, 95f, 40f), new Vector3(900f, 0f, 330f));
-                yield return ViewShot(ui, "e3_street_" + times[i], city.Node(2, 2) + new Vector3(5f, 2.2f, -40f), city.Node(2, 3) + Vector3.up * 14f);
-                yield return ViewShot(ui, "e4_park_" + times[i], city.Node(1, 2) + new Vector3(9.5f, 1.8f, 60f), city.Node(2, 3) + new Vector3(-30f, 4f, -20f));
+                yield return ViewShot(ui, "e2_above_" + times[i], new Vector3(560f, 190f, -40f), new Vector3(1200f, 0f, 240f));
+                yield return ViewShot(ui, "e3_street_" + times[i], city.Node(4, 2) + new Vector3(5f, 2.2f, -40f), city.Node(4, 3) + Vector3.up * 14f);
+                yield return ViewShot(ui, "e4_park_" + times[i], city.Node(1, 4) + new Vector3(9.5f, 1.8f, 60f), city.Node(2, 5) + new Vector3(-30f, 4f, -20f));
             }
             session.dayTime.Choose(0);
             yield return ViewShot(ui, "e5_link", new Vector3(500f, 14f, 420f), new Vector3(690f, 5f, 450f));
@@ -132,7 +132,7 @@ namespace ApexRacing
             race.Place.Value = 1;
             race.RivalCount.Value = 4;
             race.Laps.Value = 1;
-            race.Level.Value = 1;
+            GameOptions.Set(GameOptions.Find("level"), 1);
             race.StartCircuit();
             Substitute(0.88f, race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => r.car).ToArray());
             race.Circuit.Tick += tick => { if (tick == 0) stand.Go = true; };

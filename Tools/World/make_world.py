@@ -1,4 +1,4 @@
-# Холмы вокруг полигона, раллийная дорога, лес, трава и камни. Результат читает WorldBuilder.cs.
+# Холмы вокруг полигона, раллийная дорога, перевал, лесное кольцо, деревья, трава и камни. Результат читает WorldBuilder.cs.
 # Запуск из корня проекта: python -P Tools/World/make_world.py [картинка для просмотра]
 import re, sys
 import numpy as np
@@ -70,7 +70,8 @@ roads = flat.copy()
 block(-180, -5, -20, 140); block(-314, -179, -7, 7); block(0, 45, -30, 115); block(-570, -520, -70, -20)
 block(470, 675, 440, 460)
 paved = nd.distance_transform_edt(flat).astype(np.float32) * STEP      # до асфальта полигона
-block(655, 1303, 47, 633)
+CITY = (640, 1853, -212, 633)                # x от и до, z от и до: те же числа, что в CityBuilder
+block(*CITY)
 away = nd.distance_transform_edt(flat).astype(np.float32) * STEP       # до любой постройки
 GARAGE = 60
 
@@ -134,6 +135,105 @@ target = roadUp[nearest].astype(np.float32)
 pull = 1 - smooth(ROAD + 2.2, 60, np.where(np.isinf(far), 1e3, far))
 side = np.clip(land - target, -14, 14)                            # выемки и насыпи не глубже 14 м
 land = np.where(pull > 0, target - 0.12 * smooth(ROAD + 7, ROAD + 2, far) + side * (1 - pull) + (land - target - side) * smooth(0.55, 0, pull), land)
+
+# --- Асфальтовые дороги: горный перевал и лесное кольцо ---
+def rounded(corners, step):
+    """Ломаная со скруглёнными углами: (x, z, радиус). Шпилька — два угла подряд на расстоянии двух радиусов."""
+    dense, n = [], len(corners)
+    P = np.array([c[:2] for c in corners], float)
+    for i in range(n):
+        a, b, c = P[i - 1], P[i], P[(i + 1) % n]
+        u, v = (a - b), (c - b)
+        lu, lv = np.linalg.norm(u), np.linalg.norm(v); u /= lu; v /= lv
+        half = np.arccos(np.clip(u @ v, -1, 1)) / 2
+        cut = min(corners[i][2] / np.tan(half), lu * .5, lv * .5)          # сколько срезать от угла
+        radius = cut * np.tan(half)
+        middle = b + (u + v) / np.linalg.norm(u + v) * radius / np.sin(half)
+        from_, to = b + u * cut - middle, b + v * cut - middle
+        a0 = np.arctan2(from_[1], from_[0]); da = (np.arctan2(to[1], to[0]) - a0 + np.pi) % (2 * np.pi) - np.pi
+        for q in np.linspace(0, 1, max(3, int(abs(da) * radius / 1.0))): dense.append(middle + radius * np.array([np.cos(a0 + da * q), np.sin(a0 + da * q)]))
+    def even(line, gap):
+        ring = np.vstack([line, line[:1]]); way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ring, axis=0), axis=1))]
+        count = int(round(way[-1] / gap)); at = np.arange(count) * way[-1] / count
+        return np.stack([np.interp(at, way, ring[:, k]) for k in (0, 1)], 1), way[-1] / count
+    fine, gap = even(np.array(dense), 1.0)
+    fine = nd.gaussian_filter1d(fine, 7, axis=0, mode='wrap')               # руль поворачивается плавно, а не рывком
+    return even(fine, step)
+
+def bends(line, step):
+    a, b = np.roll(line, 3, 0), np.roll(line, -3, 0)
+    u, v = line - a, b - line
+    return np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(1)) / (3 * step)
+
+PASS = [(-150, -560, 60), (360, -545, 70), (600, -600, 60), (680, -700, 45),
+    (390, -745, 17), (384, -780, 17), (690, -815, 17), (694, -851, 17), (420, -900, 17), (416, -935, 17), (730, -965, 18), (734, -1002, 18),
+    (560, -1050, 50), (430, -1025, 40), (300, -1110, 40), (370, -1230, 35), (250, -1330, 45), (120, -1270, 35), (30, -1375, 40), (-110, -1385, 50),
+    (-210, -1300, 30), (-120, -1200, 22), (-160, -1165, 22), (-390, -1250, 17), (-415, -1222, 17), (-190, -1100, 17), (-212, -1068, 17), (-450, -1130, 18),
+    (-478, -1100, 18), (-265, -965, 17), (-285, -932, 17), (-500, -960, 40), (-560, -840, 40), (-420, -790, 30), (-440, -690, 35), (-330, -580, 45)]
+FOREST = [(-1020, 640, 60), (-1020, 250, 45), (-930, 150, 30), (-1010, 60, 28), (-930, -60, 40), (-960, -250, 60), (-870, -390, 45), (-930, -520, 24), (-1050, -470, 22),
+    (-1120, -560, 32), (-1290, -540, 45), (-1330, -390, 18), (-1230, -330, 18), (-1260, -215, 26), (-1400, -200, 40), (-1480, -60, 60), (-1360, 40, 24), (-1420, 150, 24),
+    (-1300, 230, 30), (-1200, 130, 26), (-1130, 230, 30), (-1210, 380, 35), (-1420, 380, 30), (-1470, 500, 24), (-1360, 570, 24), (-1340, 720, 45), (-1150, 800, 60)]
+
+def grade(up, step, most):
+    """Профиль без подъёмов круче most."""
+    n = len(up); gap = np.abs(np.arange(n)[:, None] - np.arange(n)[None]); gap = np.minimum(gap, n - gap) * step * most
+    return ((up[None] + gap).min(1) + (up[None] - gap).max(1)) / 2
+
+def carve(land, line, up, half, reach):
+    """Подгоняет холм под дорогу: рядом земля вровень с полотном, дальше склон без ступенек между соседними витками."""
+    lo, hi = line.min(0) - reach - 40, line.max(0) + reach + 40
+    a, b = cell(lo[0], lo[1]), cell(hi[0], hi[1])
+    part = (slice(a[0], b[0] + 1), slice(a[1], b[1] + 1))
+    x, z = X[part], Z[part]
+    coarse = (slice(None, None, 4), slice(None, None, 4))
+    spots = np.stack([x[coarse].ravel(), z[coarse].ravel()], 1)
+    base = np.empty(len(spots))
+    for k in range(0, len(spots), 4000):
+        d2 = ((spots[k:k + 4000, None] - line[None]) ** 2).sum(-1) + 60
+        w = d2 ** -2.0
+        base[k:k + 4000] = (w * up).sum(1) / w.sum(1)
+    shape = x[coarse].shape
+    base = nd.map_coordinates(base.reshape(shape), [np.arange(x.shape[0])[:, None] / 4 * np.ones(x.shape), np.arange(x.shape[1])[None] / 4 * np.ones(x.shape)], order=1, mode='nearest')
+    ring = np.vstack([line, line[:1]]); n = len(line); at = np.arange(0, n, 0.25)
+    road = np.stack([np.interp(at, np.arange(n + 1), ring[:, k]) for k in (0, 1)], 1); tall = np.interp(at, np.arange(n + 1), np.r_[up, up[0]])
+    d, i = cKDTree(road).query(np.stack([x.ravel(), z.ravel()], 1), workers=2)
+    d = d.reshape(x.shape).astype(np.float32); target = tall[i].reshape(x.shape)
+    old = land[part]
+    rough = (old - nd.gaussian_filter(old, 25)) * smooth(18, 120, d)            # мелкий рельеф старых холмов остаётся
+    hill = base + np.clip(rough, -14, 22) + noise(150, 3)[part] * 9 * smooth(14, 80, d)
+    hill = old + (hill - old) * smooth(reach, reach * 0.3, d)
+    hill += (target - hill) * smooth(half + 13, half + 4, d)
+    hill -= 0.14 * smooth(half + 9, half + 3, d)
+    land[part] = hill
+    whole = np.full(land.shape, 1e3, np.float32); whole[part] = d
+    return whole
+
+paths = {}
+soft = nd.gaussian_filter(land, 18)
+def natural(line): return nd.map_coordinates(soft, [(line[:, 1] - Z0) / STEP, (line[:, 0] - X0) / STEP], order=1)
+for name, corners, half, most, reach in (('pass', PASS, 4.6, 0.10, 330), ('forest', FOREST, 5.6, 0.07, 190)):
+    line, gap = rounded(corners, 4.0)
+    if name == 'pass':
+        # Подъём задаём сами: от старта в долине до вершины и обратно.
+        meters = np.arange(len(line)) * gap
+        def spot(x, z): return float(meters[np.argmin(((line - (x, z)) ** 2).sum(1))])
+        keys = [(-150, -560, 6), (360, -545, 8), (680, -700, 22), (694, -835, 66), (416, -915, 90), (734, -985, 118), (430, -1025, 148), (300, -1110, 160), (250, -1330, 186), (30, -1375, 196),
+                (-210, -1300, 190), (-140, -1180, 178), (-400, -1236, 152), (-200, -1084, 128), (-465, -1115, 100), (-275, -950, 74), (-560, -840, 44), (-440, -690, 22), (-330, -580, 10)]
+        s = np.array([spot(x, z) for x, z, _ in keys]); h = np.array([k[2] for k in keys], float); order = np.argsort(s); s, h = s[order], h[order]
+        total = len(line) * gap
+        tall = np.interp(meters, np.r_[s[-1] - total, s, s[0] + total], np.r_[h[-1], h, h[0]])
+    else: tall = np.minimum(natural(line) * 0.8 + 4, 70)
+    tall = nd.gaussian_filter1d(grade(nd.gaussian_filter1d(tall, 8, mode='wrap'), gap, most), 9, mode='wrap')
+    near0 = np.exp(-(((np.arange(len(line)) - 6 + len(line) // 2) % len(line) - len(line) // 2) * gap / 45.0) ** 2)
+    tall = tall * (1 - near0) + tall[6] * near0
+    k = bends(line, gap)
+    paths[name] = (line, tall, half, carve(land, line, tall, half, reach))
+    print(f'{name}: {len(line) * gap:.0f} m, height {tall.min():.0f}..{tall.max():.0f} m, steepest {100 * abs(np.diff(tall)).max() / gap:.1f}%, tightest R {1 / abs(k).max():.1f} m, bends tighter than 40 m: {nd.label(abs(k) > 1 / 40)[1]}')
+# Общее расстояние до ближайшей дороги, приведённое к ширине раллийной: ниже им пользуются лес, трава и камни.
+tarmac = np.full((N, N), 1e3, np.float32)
+for line, tall, half, d in paths.values(): tarmac = np.minimum(tarmac, d - half + ROAD)
+pull = np.maximum(pull, smooth(26, 9, tarmac))
+
 # Склоны не круче 36 градусов: на отвесных скалах картинка земли растягивается в полосы. Возле дороги ничего не трогаем.
 gentle, tilt = land.copy(), 0.72 * STEP
 for _ in range(220):
@@ -156,9 +256,11 @@ slope = np.hypot(*np.gradient(nd.gaussian_filter(height, 0.7), STEP))
 # --- Слои земли: трава, лесная подстилка, скала, грунт ---
 patch, wood = noise(140, 3), noise(330, 4)
 far = np.where(np.isinf(far), 1e3, far)
+gravel = far
+far = np.minimum(far, tarmac)
 forest = smooth(0.50, 0.60, wood) * smooth(40, 110, away) * smooth(0.75, 0.55, slope)
 rock = smooth(0.46, 0.72, slope + (patch - .5) * .3)
-dirt = np.maximum(smooth(ROAD + 7 + patch * 6, ROAD + 1, far), smooth(0.70, 0.82, patch) * 0.6)
+dirt = np.maximum(np.maximum(smooth(ROAD + 7 + patch * 6, ROAD + 1, gravel), smooth(ROAD + 2 + patch * 3, ROAD + 1, tarmac)), smooth(0.70, 0.82, patch) * 0.6)
 dirt = np.maximum(dirt, smooth(12, 7, np.where(away < 40, nd.distance_transform_edt(roads) * STEP, 99)) * 0.35)
 layers = np.stack([np.ones_like(rock), forest * 0.95, rock, dirt], -1)
 for top in (3, 2, 1):                                             # верхний слой забирает своё у нижних
@@ -169,7 +271,7 @@ half = layers[:2048, :2048].reshape(1024, 2, 1024, 2, 4).mean((1, 3))
 # --- Трава: сколько кустиков на клетке 2×2 м ---
 open_ = smooth(7.5, 11, paved) * smooth(ROAD + 1.2, ROAD + 3.2, far) * (away > 0) * smooth(0.6, 0.4, slope) * (1 - 0.75 * forest) * (1 - 0.8 * smooth(.3, .8, layers[..., 3]))
 grass = np.round(np.clip(open_ * (0.45 + 0.9 * noise(26, 2)) * 4, 0, 6)).astype(np.uint8)[:2048, :2048]
-grass[(X[:2048, :2048] > 655) & (X[:2048, :2048] < 1303) & (Z[:2048, :2048] > 47) & (Z[:2048, :2048] < 633)] = 0
+grass[(X[:2048, :2048] > CITY[0]) & (X[:2048, :2048] < CITY[1]) & (Z[:2048, :2048] > CITY[2]) & (Z[:2048, :2048] < CITY[3])] = 0
 
 # --- Деревья и камни ---
 def scatter(amount, chance, gap):
@@ -202,11 +304,14 @@ items = np.concatenate([np.stack([trees[0], trees[1], kinds], 1), np.stack([rock
 items.astype('<f4').tofile(OUT + 'items.bytes')
 np.concatenate([np.stack([way[:, 0], up + GROUND + 0.02, way[:, 1]], 1).ravel(), np.array(jumps + [len(jumps)], float)]).astype('<f4').tofile(OUT + 'rally.bytes')
 
+for name, (line, tall, half, _) in paths.items():
+    np.stack([line[:, 0], tall + GROUND + 0.02, line[:, 1]], 1).astype('<f4').tofile(OUT + name + '.bytes')
+
 if len(sys.argv) > 1:
     light = np.clip(0.55 + 0.9 * (np.gradient(height, STEP)[1] - np.gradient(height, STEP)[0]), 0.1, 1.2)
     tone = layers @ np.array([[.42, .55, .28], [.25, .33, .18], [.55, .53, .5], [.6, .45, .3]])
     picture = np.clip(tone * light[..., None] * 255, 0, 255).astype(np.uint8)
-    picture[paved < 8] = (40, 40, 45); picture[far < ROAD] = (230, 190, 120)
+    picture[paved < 8] = (40, 40, 45); picture[gravel < ROAD] = (230, 190, 120); picture[tarmac < ROAD] = (250, 250, 255)
     picture[cell(trees[0], trees[1])] = (20, 60, 20)
     for j in jumps: picture[cell(*(way[j] + rng.normal(0, 6, (60, 2))).T)] = (255, 0, 0)
     Image.fromarray(picture[::-1]).resize((1200, 1200)).save(sys.argv[1])

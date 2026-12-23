@@ -167,11 +167,11 @@ def panel(name,rows,mat='Paint',g=.004,l=2,mirror=True):
 # Station data measured at the outer shut line. Centreline overhang is
 # introduced progressively so the front and rear elevations bow in plan.
 def width(y):
-    return smooth([(-2.04,.89),(-1.83,.95),(-1.36,.98),(-.98,.961),(-.62,.923),(.09,.907),(.56,.952),(1.26,1.005),(1.68,1.002),(2.14,.953)],y)
+    return smooth([(-2.04,.89),(-1.83,.95),(-1.36,.985),(-.98,.965),(-.62,.925),(.09,.907),(.56,.957),(1.26,1.02),(1.68,1.015),(2.14,.955)],y)
 def crown(y):
-    return smooth([(-2.04,.482),(-1.78,.553),(-1.3,.615),(-.81,.68),(-.5,.709),(.3,.732),(.9,.755),(1.46,.756),(1.91,.762),(2.14,.795)],y)
+    return smooth([(-2.04,.44),(-1.78,.52),(-1.3,.602),(-.81,.68),(-.5,.709),(.3,.732),(.9,.772),(1.4,.785),(1.91,.775),(2.14,.795)],y)
 def shoulder(y):
-    return smooth([(-2.04,.495),(-1.86,.612),(-1.63,.713),(-1.34,.777),(-1.07,.75),(-.74,.695),(-.23,.675),(.27,.699),(.8,.775),(1.34,.83),(1.76,.81),(2.14,.77)],y)
+    return smooth([(-2.04,.455),(-1.86,.588),(-1.63,.728),(-1.34,.812),(-1.07,.768),(-.74,.692),(-.23,.662),(.27,.69),(.8,.782),(1.34,.866),(1.76,.835),(2.14,.775)],y)
 def warp(y,u):
     return y-.235*ease((-1.36-y)/.68)*(1-u**2.5)+.113*ease((y-1.6)/.54)*(1-u**3)
 def seam(y):
@@ -204,7 +204,7 @@ def side_x(y,z):
 def flank(y,z):return V((side_x(y,z),y,z))
 def sidecol(y,bottom=.142):
     return [flank(y,mix(shoulder(y),bottom,t)) for t in [0,.058,.222,.51,.81,1]]
-for i,(y0,R) in enumerate([(-1.35,.345),(1.35,.355)]):
+for i,(y0,R) in enumerate([(-1.35,0.3622),(1.35,0.3728)]):
     a=R+.032
     curve=[(y0-a,.142),(y0-a,.247)]+[(y0-a*cos(t),R+a*sin(t)) for t in seq(0,pi,18)]+[(y0+a,.247),(y0+a,.142)]
     arch=[]
@@ -220,18 +220,18 @@ for i,(y0,R) in enumerate([(-1.35,.345),(1.35,.355)]):
         x=width(y)-.006
         lip.append([(x+.001,y,z+.001),(x-.007,y,z),(x-.022,y,z),(x-.043,y,z)])
     panel('Rolled arch return',lip,g=.003,l=2)
-    panel('Wheel tub',[[(width(y)-.04,y,z+.002),(.736,y,z+.002),(.668 if not i else .59,y,z-.013)] for y,z in curve],'Black',.009,2)
+    panel('Wheel tub',[[(width(y)-.04,y,z+.002),(.715 if not i else .66,y,z-.004),(.672 if not i else .60,y,z-(.05 if z>.3 else .013))] for y,z in curve],'Black',.009,2)
 def plain_flank(a,b,n,name):
     rows=[sidecol(y) for y in seq(a,b,n)]
     for row in [rows[0],rows[-1]]:
         y=row[0].y
-        if min(abs(abs(y-c)-r) for c,r in [(-1.35,.377),(1.35,.387)])<.001:
+        if min(abs(abs(y-c)-r) for c,r in [(-1.35,0.3942),(1.35,0.4048)])<.001:
             for j,p in enumerate(row):
-                p.x=mix(p.x,width(y)-.006,clamp((shoulder(y)-p.z)/(shoulder(y)-(.345 if y<0 else .355)))**3)
+                p.x=mix(p.x,width(y)-.006,clamp((shoulder(y)-p.z)/(shoulder(y)-(0.3622 if y<0 else 0.3728)))**3)
     panel(name,rows)
-plain_flank(-2.04,-1.727,5,'Front cheek')
+plain_flank(-2.04,-1.7442,5,'Front cheek')
 
-plain_flank(1.737,2.14,6,'Rear quarter')
+plain_flank(1.7548,2.14,6,'Rear quarter')
 def door_edge(t):
     return smooth([(0,.717),(.17,.697),(.38,.586),(.72,.338),(.9,.274),(1,.206)],t)
 def doorpoint(t,u):
@@ -241,20 +241,20 @@ def doorpoint(t,u):
     return V((side_x(y,z)+.035*u**4*sin(t*pi)+crease,y,z))
 ts=[0,.035,.105,.18,.282,.346,.421,.49,.66,.8,.925,1]
 def quarter_point(t,u):
-    y=mix(-.973,-.872,u)
+    y=mix(-0.9558,-.872,u)
     z=mix(shoulder(y),.176,t)
-    x=mix(side_x(y,z),width(y)-.006,(1-u)**2*clamp((shoulder(y)-z)/(shoulder(y)-.345))**3)
+    x=mix(side_x(y,z),width(y)-.006,(1-u)**2*clamp((shoulder(y)-z)/(shoulder(y)-0.3622))**3)
     return (x,y,z)
 panel('Front quarter',[[quarter_point(t,u) for u in [0,.5,1]] for t in ts],l=2)
 panel('Door',[ [doorpoint(t,u) for u in [0,.035,.155,.31,.51,.69,.83,.94,.985,1]] for t in ts])
 for u in [0,1]:
     tube('Door seal',[doorpoint(t,u)-V((.003,.002 if not u else 0,0)) for t in seq(0,1,44)],.0035,'Black',True,6)
-panel('Induction recess',[[mix(doorpoint(t,1),flank(.963,mix(shoulder(.963),.176,t)),u)-V((.009+.065*sin(pi*u)*sin(t*pi),0,0)) for u in seq(0,1,7)] for t in ts],'Black')
+panel('Induction recess',[[mix(doorpoint(t,1),flank(.9452,mix(shoulder(.9452),.176,t)),u)-V((.009+.065*sin(pi*u)*sin(t*pi),0,0)) for u in seq(0,1,7)] for t in ts],'Black')
 def intake(t,u):
-    y=mix(door_edge(t)+.002+(.312*sin(pi*t)**.85),.963,u)
+    y=mix(door_edge(t)+.002+(.312*sin(pi*t)**.85),.9452,u)
     z=mix(shoulder(y),.176,t)
     x=side_x(y,z)+.035*(1-u)**2*sin(pi*t)
-    x=mix(x,width(y)-.006,u**4*clamp((shoulder(y)-z)/(shoulder(y)-.355))**3)
+    x=mix(x,width(y)-.006,u**4*clamp((shoulder(y)-z)/(shoulder(y)-0.3728))**3)
     return V((x,y,z))
 panel('Rear haunch blade',[[intake(t,u) for u in [0,.041,.14,.38,.72,.92,1]] for t in ts])
 panel('Air scoop wall',[[intake(t,0)-V((d,0,0)) for d in [0,.009,.065,.148]] for t in ts],'Black')
@@ -269,22 +269,22 @@ box('Undertray',(0,0,.12),(1.4,4.14,.079),'Black',.029)
 # The greenhouse has corresponding rings at the belt and cant rail.
 # Each tuple is a sill point and its partner on the roof.
 rails=[
-((0,-1.065,.651),(0,-.339,1.119)),
-((.213,-1.032,.655),(.19,-.325,1.117)),
-((.435,-.953,.663),(.367,-.288,1.103)),
-((.602,-.842,.676),(.493,-.232,1.076)),
-((.709,-.738,.703),(.549,-.18,1.052)),
-((.747,-.679,.707),(.572,-.138,1.047)),
-((.775,-.603,.709),(.587,-.071,1.05)),
-((.789,-.411,.705),(.597,.065,1.059)),
-((.796,-.112,.703),(.6,.254,1.059)),
-((.784,.277,.727),(.589,.435,1.047)),
-((.735,.644,.759),(.566,.584,1.025)),
-((.687,.895,.782),(.534,.671,1.008)),
-((.594,1.155,.791),(.463,.741,1.005)),
-((.49,1.347,.78),(.386,.786,1.017)),
-((.307,1.506,.766),(.264,.834,1.034)),
-((0,1.573,.756),(0,.86,1.041))]
+((0,-1.205,.634),(0,-.40,1.105)),
+((.23,-1.17,.638),(.205,-.385,1.103)),
+((.47,-1.08,.65),(.40,-.345,1.09)),
+((.64,-.95,.668),(.535,-.28,1.066)),
+((.745,-.815,.69),(.597,-.215,1.042)),
+((.775,-.735,.697),(.62,-.165,1.036)),
+((.798,-.64,.70),(.635,-.09,1.038)),
+((.81,-.42,.70),(.645,.06,1.043)),
+((.815,-.112,.70),(.645,.27,1.036)),
+((.80,.30,.722),(.63,.48,1.014)),
+((.75,.68,.757),(.602,.66,.982)),
+((.70,.93,.79),(.565,.77,.959)),
+((.605,1.18,.803),(.49,.86,.952)),
+((.50,1.37,.80),(.41,.915,.959)),
+((.312,1.53,.79),(.28,.97,.972)),
+((0,1.60,.782),(0,1.0,.977))]
 def canopy(i,t):
     a,b=map(V,rails[i])
     p=mix(a,b,t)
@@ -304,7 +304,7 @@ panel('Belt fairing',[[canopy(i,0)+V((0,0,.001)),canopy(i,0)+V((.004 if i not in
 roof=[]
 for i in range(5,12):
     e=canopy(i,1)
-    roof.append([V((u*e.x,e.y+mix(-.19,.171,(i-5)/6)*(1-u**2),e.z+(.091-.011*((i-8)/3)**2)*(1-u**2.5))) for u in [0,.28,.59,.79,.92,.975,1]])
+    roof.append([V((u*e.x,e.y+mix(-.19,.171,(i-5)/6)*(1-u**2),e.z+(.074-.011*((i-8)/3)**2)*(1-u**2.5))) for u in [0,.28,.59,.79,.92,.975,1]])
 roof.insert(0,[canopy(i,1) for i in [0,1,2,3,4]]+[mix(canopy(4,1),canopy(5,1),.43),canopy(5,1)])
 roof[-1]=[canopy(i,1) for i in [15,14,13,12]]+[mix(canopy(12,1),canopy(11,1),t) for t in [.36,.77,1]]
 panel('Canopy roof',roof,'Paint',.009)
@@ -341,7 +341,8 @@ for rear in (False,True):
 # multi-material local mesh per corner. The calipers stay on the chassis.
 def wheel(front,sgn):
     x,y,R,w=(.82,-1.35,.345,.255) if front else (.80,1.35,.355,.335)
-    center=V((sgn*x,y,R))
+    grow=1.05
+    center=V((sgn*x,y,R*grow))
     h=w/2
     vs=[]; fs=[]; ids=[]
     mats=['Tire','RimDark','Rim','Black','Disc','Chrome','Caliper']
@@ -436,7 +437,7 @@ def wheel(front,sgn):
     disk(h-.021,0,0,.026,.004,'Black',36)
     points([[(a,b,c) for b,c in [(-.016,-.009),(0,.017),(.016,-.009),(0,.004)]] for a in [h-.0215,h-.02]],'Rim')
     name='Wheel_'+('F' if front else 'R')+('L' if sgn>0 else 'R')
-    o=mesh(name,vs,fs,'Tire')
+    o=mesh(name,[(a,b*grow,c*grow) for a,b,c in vs],fs,'Tire')
     for m in mats[1:]:o.data.materials.append(M[m])
     o.data.polygons.foreach_set('material_index',ids)
     o.location=center
@@ -487,8 +488,8 @@ solid('Mirror glass',[[V(pod(t,.86))+V((0,d,0)) for t in seq(0,2*pi,24)[:-1]] fo
 tube('Mirror seal',[pod(t,.91) for t in seq(0,2*pi,32)[:-1]],.005,'Black',True,6,True)
 tube('Turn repeater',spline([(.995,-.537,.819),(1.054,-.51,.825),(1.101,-.469,.831),(1.119,-.42,.833)]),.004,'GlassLight',True)
 # Front and rear arch closures, hidden inboard of the rotating assembly.
-for cy,rad in [(-1.35,.345),(1.35,.355)]:
-    axis_cyl('Wheelhouse liner',(.581,cy,rad-.005),(1,0,0),rad-.093,.034,'Black',56,True)
+for cy,rad in [(-1.35,0.3622),(1.35,0.3728)]:
+    axis_cyl('Wheelhouse liner',(.581,cy,rad-.03),(1,0,0),rad-.105,.034,'Black',56,True)
     box('Inner wheel well',(.57,cy,.283),(.043,2*rad+.086,.397),'Black',.015,True)
     for sign in [-1,1]:
         box('Splash shield',(.752,cy+sign*(rad+.048),.245),(.303,.016,.234),'Black',.007,True)
@@ -790,7 +791,7 @@ def bake():
     print('TRIANGLES',total,flush=True)
     assert 150000<=total<=350000, 'Triangle budget exceeded'
     assert len(M)==15
-    for axle,track,cy,radius,width_m in [('F',.82,-1.35,.345,.255),('R',.80,1.35,.355,.335)]:
+    for axle,track,cy,radius,width_m in [('F',.82,-1.35,.345*1.05,.255),('R',.80,1.35,.355*1.05,.335)]:
         for side,sign in [('L',1),('R',-1)]:
             obj=sc.objects['Wheel_'+axle+side]
             assert (obj.location-V((track*sign,cy,radius))).length<1e-5

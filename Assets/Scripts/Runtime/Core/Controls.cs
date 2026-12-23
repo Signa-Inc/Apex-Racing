@@ -6,12 +6,11 @@ namespace ApexRacing
 {
     public enum Act
     {
-        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Gearbox, Abs, Traction, Stability, Launch,
-        Camera, Return, Place, Tuning, Replay, Photo, DayTime, Clean, Telemetry, Graphics, Quieter, Louder
+        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Headlights, Horn, Camera, Return, Tuning, Replay, Photo
     }
 
-    // Все клавиши игры в одном месте. Игрок меняет их в параметрах, а остальной код спрашивает только действие.
-    // Esc, Enter и F1–F6 не меняются: без них можно запереть себя в меню.
+    // Все клавиши игры в одном месте. Игрок меняет их в настройках, а остальной код спрашивает только действие.
+    // Всё, что не нужно на ходу, живёт в настройках без клавиш. Esc и Enter не меняются: без них можно запереть себя в меню.
     public static class Controls
     {
         public class Bind
@@ -27,12 +26,10 @@ namespace ApexRacing
             New(Act.Gas, "Газ", Key.W, Key.UpArrow), New(Act.Stop, "Тормоз и задний ход", Key.S, Key.DownArrow),
             New(Act.Left, "Налево", Key.A, Key.LeftArrow), New(Act.Right, "Направо", Key.D, Key.RightArrow),
             New(Act.Handbrake, "Ручник", Key.Space), New(Act.Nitro, "Закись азота", Key.F),
-            New(Act.ShiftUp, "Передача выше", Key.E), New(Act.ShiftDown, "Передача ниже", Key.Q), New(Act.Gearbox, "Автомат или ручная коробка", Key.M),
-            New(Act.Abs, "ABS", Key.Digit1), New(Act.Traction, "Контроль тяги", Key.Digit2), New(Act.Stability, "Помощь в заносе", Key.Digit3), New(Act.Launch, "Launch control", Key.Digit4),
-            New(Act.Camera, "Сменить камеру", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R), New(Act.Place, "Другое место", Key.N),
-            New(Act.Tuning, "Настройка машины", Key.Tab), New(Act.Replay, "Повтор", Key.O), New(Act.Photo, "Фоторежим", Key.P),
-            New(Act.DayTime, "День, закат, ночь", Key.L), New(Act.Clean, "Чистый экран", Key.H), New(Act.Telemetry, "Телеметрия", Key.T),
-            New(Act.Graphics, "Качество графики", Key.G), New(Act.Quieter, "Тише", Key.Minus), New(Act.Louder, "Громче", Key.Equals)
+            New(Act.ShiftUp, "Передача выше", Key.E), New(Act.ShiftDown, "Передача ниже", Key.Q),
+            New(Act.Headlights, "Фары", Key.H), New(Act.Horn, "Сигнал", Key.G),
+            New(Act.Camera, "Сменить камеру", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
+            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Повтор", Key.O), New(Act.Photo, "Фоторежим", Key.P)
         };
 
         private const string Prefix = "key-";

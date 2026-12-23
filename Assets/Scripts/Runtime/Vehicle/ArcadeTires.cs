@@ -13,6 +13,7 @@ namespace ApexRacing
         [System.NonSerialized] public float gripBoost = 1f;  // в аркаде цепче все, и соперники тоже
 
         public bool ArcadeDrifting { get; private set; }
+        public bool SlideWanted => asked || arcadeLoose;     // боком поехали нарочно, а не сорвались на старте
         public float RearLoose { get; private set; }         // 0..1, насколько отпустила задняя ось
 
         private const float ArcadeSideGrip = 1.5f;           // во сколько раз ось держит лучше настоящей
@@ -28,11 +29,13 @@ namespace ApexRacing
         public float Firmness(float surface) => gripBoost > 1f ? gripBoost * Mathf.Lerp(1f, surface, 0.55f) : surface;
 
         // С места в аркаде шины держат лучше, а мотор тянет сильнее: старт бодрый и без пробуксовки. Соперникам то же самое.
-        public float LaunchGrip => gripBoost > 1f ? Mathf.Lerp(1.4f, 1f, Mathf.Abs(ForwardSpeed) / 28f) : 1f;
+        // Помощь на старте выключили — колёса срываются с места, и газ приходится дозировать.
+        public float LaunchGrip => !Assists.startHelp ? Mathf.Lerp(0.82f, 1f, Mathf.Abs(ForwardSpeed) / 24f) : gripBoost > 1f ? Mathf.Lerp(1.4f, 1f, Mathf.Abs(ForwardSpeed) / 28f) : 1f;
         public float ArcadePower => gripBoost > 1f ? Mathf.Lerp(1.3f, 1.12f, Mathf.Abs(ForwardSpeed) / 35f) : 1f;
 
         // Наибольший угол колёс в аркаде: в заносе они выворачиваются дальше обычного, как на настоящей дрифт-машине.
-        private float MostTurn => Mathf.Min(70f, Spec.steering.maxAngle + 10f);
+        // Если машину боком не ставили (рывок с места, снос), прибавка меньше: лишний угол только раскачивает корму.
+        private float MostTurn => asked || arcadeLoose ? Mathf.Min(78f, Spec.steering.maxAngle + 16f) : Mathf.Min(70f, Spec.steering.maxAngle + 10f);
 
         private void ResetArcade()
         {
@@ -133,7 +136,7 @@ namespace ApexRacing
             // --- Руль: чем быстрее, тем меньше угол, а боком — больше ---
             float full = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(Spec.steering.maxAngle, 30f, Ease(run, 1.5f, 6f) * throttle * (asked ? 0f : 1f)), 7.5f, Ease(run, 2f, 46f)), MostTurn, Mathf.Clamp01((absSlip - 6f) / 28f)) * Mathf.Deg2Rad;
             float frontWay = Mathf.Atan2(sideFront, Mathf.Max(forward, 1f));
-            float counter = Mathf.Clamp(frontWay, -0.75f, 0.75f) * Ease(absSlip, 2f, 6f) * 0.95f;
+            float counter = Mathf.Clamp(frontWay, -1f, 1f) * Ease(absSlip, 2f, 6f) * 0.95f;
             float target = Mathf.Clamp(stick * full + counter, -full, full);
             // Больше, чем шина может взять, колёса не выворачиваем: лишний угол только тормозит и срывает нос.
             if (!asked && forward > 4f)
@@ -158,13 +161,14 @@ namespace ApexRacing
             if (control > 0f)
             {
                 float turn = stick * now, held = Ease(handbrakeTime, 0.45f, 0.9f);
-                float wide = loose ? 1f : dirt ? 0.8f : 0.85f;
+                float wide = loose ? 1f : dirt ? 0.8f : 0.95f;
                 // Без конфига для дрифта отпущенный руль выпрямляет машину, с ним — держит угол.
-                float rest = loose ? Mathf.Lerp(6f, 34f, Mathf.Clamp01(throttle * 1.4f)) : asked ? 4f : 0f;
-                float reach = loose ? turn > 0f ? 16f : 44f : asked ? 34f : dirt ? 17f : 9f;
+                float rest = loose ? Mathf.Lerp(6f, 34f, Mathf.Clamp01(throttle * 1.4f)) : 0f;
+                float eager = flick ? 4.5f : !loose && !hand && Mathf.Abs(stick) < 0.1f ? 3.4f : 2.2f;    // отпустил клавиши — выпрямляемся живее
+                float reach = loose ? turn > 0f ? 26f : 44f : asked ? 46f : dirt ? 17f : 9f;
                 float angle = Mathf.Lerp(Mathf.Clamp((rest + (hand ? 6f : 0f) + reach * turn) * wide, loose ? 0f : -10f, 72f), Mathf.Clamp((46f + 20f * turn) * wide, 20f, 66f), held);
                 float wanted = (flick ? flickSide * 36f * wide : -now * angle) * Mathf.Deg2Rad;
-                float wantedYaw = courseTurn - (flick ? 4.5f : 2.2f) * GameOptions.DriftSteering * (wanted - slip * Mathf.Deg2Rad);
+                float wantedYaw = courseTurn - eager * GameOptions.DriftSteering * (wanted - slip * Mathf.Deg2Rad);
                 float most = flick ? 11f : 7f;
                 float spin = Mathf.Clamp((flick ? 8f : 5f) * (wantedYaw - yaw), -most, most);
                 float need = (inertia * spin + toRear * forceRear) / toFront;
