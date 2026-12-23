@@ -1,0 +1,7 @@
+# Байты не трогаем: Unity сам следит за переводами строк, а картинки, модели и звук менять нельзя.
+* -text
+*.unity linguist-generated
+*.asset linguist-generated
+*.glb binary
+*.fbx binary
+*.hdr binary

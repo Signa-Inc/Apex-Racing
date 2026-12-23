@@ -1,0 +1,281 @@
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace ApexRacing.Tests
+{
+    public class RaceTests
+    {
+        private readonly List<GameObject> made = new List<GameObject>();
+
+        [TearDown]
+        public void Clean()
+        {
+            foreach (GameObject item in made) Object.DestroyImmediate(item);
+            made.Clear();
+        }
+
+        // Овал: две прямые по 400 м и два разворота радиусом 60 м.
+        private TrackPath Oval()
+        {
+            var points = new List<Vector3>();
+            for (int i = 0; i < 100; i++) points.Add(new Vector3(-60f, 0f, -200f + i * 4f));
+            int steps = Mathf.RoundToInt(Mathf.PI * 60f / 4f);
+            for (int i = 0; i < steps; i++) { float a = Mathf.PI * i / steps; points.Add(new Vector3(-60f * Mathf.Cos(a), 0f, 200f + 60f * Mathf.Sin(a))); }
+            for (int i = 0; i < 100; i++) points.Add(new Vector3(60f, 0f, 200f - i * 4f));
+            for (int i = 0; i < steps; i++) { float a = Mathf.PI * i / steps; points.Add(new Vector3(60f * Mathf.Cos(a), 0f, -200f - 60f * Mathf.Sin(a))); }
+            var item = new GameObject("Oval");
+            made.Add(item);
+            var path = item.AddComponent<TrackPath>();
+            path.points = points.ToArray();
+            path.spacing = 4f;
+            return path;
+        }
+
+        // Квадрат со скруглёнными углами радиусом 40 м.
+        private TrackPath Square()
+        {
+            var points = new List<Vector3>();
+            Vector3 place = Vector3.zero;
+            float heading = 0f;
+            void Go(float turn)
+            {
+                heading += turn * 0.5f;
+                place += Quaternion.Euler(0f, heading, 0f) * Vector3.forward * 4f;
+                heading += turn * 0.5f;
+                points.Add(place);
+            }
+            for (int side = 0; side < 4; side++)
+            {
+                for (int i = 0; i < 60; i++) Go(0f);
+                for (int i = 0; i < 16; i++) Go(90f / 16f);
+            }
+            var item = new GameObject("Square");
+            made.Add(item);
+            var path = item.AddComponent<TrackPath>();
+            path.points = points.ToArray();
+            path.spacing = 4f;
+            return path;
+        }
+
+        [Test]
+        public void RacingLineIsWiderThanTheRoadCenter()
+        {
+            TrackPath path = Square();
+            var line = new RacingLine(path);
+            float worst = 0f, widest = 0f;
+            for (int i = 0; i < line.Count; i++)
+            {
+                worst = Mathf.Max(worst, Mathf.Abs(line.curvature[i]));
+                widest = Mathf.Max(widest, Mathf.Abs(line.offset[i]));
+            }
+            Assert.Less(widest, path.width * 0.5f - 1.6f, "траектория вылезла за край");
+            Assert.Greater(1f / worst, 48f, "повороты не стали шире");
+            Assert.Greater(widest, 3f, "ширина дороги не используется");
+        }
+
+        [Test]
+        public void LapIsTimedToTheThousandth()
+        {
+            TrackPath path = Oval();
+            var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f));
+            float length = path.points.Length * 4f, speed = 50f, place = 30f * 4f; // едем от точки 30, линия на точке 50
+            laps.Reset(At(path, place));
+            var done = new List<float>();
+            laps.LapDone += (time, clean) => { done.Add(time); Assert.IsTrue(clean); };
+            for (int i = 0; i < 6000 && done.Count < 2; i++)
+            {
+                place += speed * 0.01f;
+                laps.Step(0.01f, At(path, place), false);
+            }
+            Assert.AreEqual(2, done.Count);
+            Assert.AreEqual(length / speed, done[1], 0.02f);
+            Assert.AreEqual(done[1], laps.sectorTimes[0] + laps.sectorTimes[1] + laps.sectorTimes[2], 0.001f, "сектора складываются в круг");
+        }
+
+        [Test]
+        public void CuttingAndTurningBackDoNotGiveALap()
+        {
+            TrackPath path = Oval();
+            var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f));
+            laps.Reset(At(path, 190f));
+            int counted = 0;
+            laps.LapDone += (_, clean) => { if (clean) counted++; };
+            float place = 190f;
+            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place += 0.5f), false);  // пересекли линию
+            Assert.AreEqual(1, laps.Lap);
+            for (int i = 0; i < 200; i++) laps.Step(0.01f, At(path, place -= 0.5f), false);  // вернулись за неё
+            Assert.IsTrue(laps.WrongWay);
+            for (int i = 0; i < 200; i++) laps.Step(0.01f, At(path, place += 0.5f), false);  // и снова пересекли
+            Assert.AreEqual(1, laps.Lap, "туда-обратно через линию — не круг");
+            Assert.AreEqual(0, counted);
+            laps.Step(0.01f, At(path, place), true);
+            Assert.IsFalse(laps.Clean, "выезд портит круг");
+        }
+
+        [Test]
+        public void ReturnAcrossTheLineStillCountsTheLap()
+        {
+            TrackPath path = Oval();
+            var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f));
+            float length = path.points.Length * 4f, place = 190f;
+            laps.Reset(At(path, place));
+            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place += 0.5f), false);
+            Assert.AreEqual(1, laps.Lap);
+            Assert.AreEqual(place - 200f, laps.InLap, 0.1f);
+            // Сдали назад за линию: это всё ещё самое начало круга, а не его конец.
+            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place -= 0.5f), false);
+            Assert.AreEqual(0f, laps.InLap);
+            while (place < 200f + length - 1f) laps.Step(0.01f, At(path, place += 0.5f), false);
+            Assert.AreEqual(1, laps.Lap);
+            bool clean = true;
+            laps.LapDone += (_, good) => clean = good;
+            laps.Moved(At(path, place += 2f));       // клавиша R поставила машину сразу за линией
+            Assert.AreEqual(2, laps.Lap, "гонка не закончилась бы никогда");
+            Assert.IsFalse(clean);
+            Assert.IsFalse(laps.Clean);
+        }
+
+        [Test]
+        public void SkillMakesTheLapFaster()
+        {
+            TrackPath path = null;
+            var times = new List<float>();
+            foreach (float skill in new[] { 0.78f, 0.86f, 0.94f })
+            {
+                using var lab = new CarLab(CarLibrary.SilviaS15());
+                path = Square();
+                lab.car.Place(path.Point(10) + Vector3.up * 0.05f, Quaternion.LookRotation(path.Direction(10)));
+                Physics.SyncTransforms();
+                var brain = lab.car.gameObject.AddComponent<RivalDriver>();
+                brain.others = new Vehicle[0];
+                brain.Begin(new RacingLine(path), skill);
+                brain.Go = true;
+                var laps = new LapCounter(path, path.Point(20));
+                laps.Reset(lab.car.transform.position);
+                for (int tick = 0; tick < 12000 && laps.Lap < 3; tick++)
+                {
+                    brain.Drive(CarLab.Dt);
+                    lab.Tick();
+                    laps.Step(CarLab.Dt, lab.car.transform.position, false);
+                }
+                times.Add(laps.LastLap);
+                Debug.Log($"[INFO] мастерство {skill:0.00}: круг {laps.LastLap:0.00} с");
+            }
+            Assert.Less(times[1], times[0] - 0.4f);
+            Assert.Less(times[2], times[1] - 0.3f);
+        }
+
+        // Быстрый гонщик стартует последним и должен обогнать медленных, никого не толкая.
+        // Настроение соперников случайное, поэтому судим по восьми заездам, а не по одному везению.
+        [Test]
+        public void FasterDriverOvertakes([Values(1, 4)] int slow)
+        {
+            int overtakes = 0;
+            float contact = 0f;
+            for (int seed = 1; seed <= 8; seed++)
+            {
+                Random.InitState(seed);
+                (int passed, float touching) = Chase(slow);
+                overtakes += passed;
+                contact += touching / 8f;
+            }
+            Debug.Log($"[INFO] против {slow}: обгонов {overtakes}, касания в среднем {contact:0.00} с");
+            Assert.GreaterOrEqual(overtakes, slow == 1 ? 7 : 3);
+            Assert.Less(contact, 0.6f, "толкается");
+        }
+
+        private (int passed, float touching) Chase(int slow)
+        {
+            using var lab = new CarLab(CarLibrary.SilviaS15());
+            TrackPath path = Square();
+            var line = new RacingLine(path);
+            var cars = new List<Vehicle> { lab.car };
+            for (int i = 0; i < slow; i++)
+            {
+                var item = new GameObject("Rival", typeof(Rigidbody));
+                cars.Add(item.AddComponent<Vehicle>());
+                cars[^1].Setup(CarLibrary.SilviaS15());
+            }
+            var brains = new List<RivalDriver>();
+            for (int i = 0; i < cars.Count; i++)
+            {
+                int index = 50 - (i == 0 ? slow : i - 1) * 2;
+                float side = i % 2 == 0 ? 2.8f : -2.8f;
+                cars[i].Place(path.Point(index) + path.Side(index) * side + Vector3.up * 0.05f, Quaternion.LookRotation(path.Direction(index)));
+                var brain = cars[i].gameObject.AddComponent<RivalDriver>();
+                brain.others = cars.ToArray();
+                brain.Begin(line, i == 0 ? 0.93f : 0.78f, side);
+                brain.Go = true;
+                brains.Add(brain);
+            }
+            Physics.SyncTransforms();
+            var counters = cars.ConvertAll(c => { var l = new LapCounter(path, path.Point(52)); l.Reset(c.transform.position); return l; });
+            float touching = 0f;
+            int passed = 0;
+            float Lead() { float best = float.MinValue; for (int i = 1; i < cars.Count; i++) best = Mathf.Max(best, counters[i].Progress); return counters[0].Progress - best; }
+            float done = 0f;
+            for (int tick = 0; tick < 15000 && done == 0f; tick++)
+            {
+                foreach (Vehicle one in cars)
+                {
+                    float best = 0f;
+                    foreach (Vehicle other in cars) if (other != one) best = Mathf.Max(best, RaceControl.Slipstream(one, other));
+                    one.slipstream = best;
+                }
+                foreach (RivalDriver brain in brains) brain.Drive(CarLab.Dt);
+                for (int i = 1; i < cars.Count; i++) cars[i].Simulate(CarLab.Dt);
+                lab.Tick();
+                for (int i = 0; i < cars.Count; i++) counters[i].Step(CarLab.Dt, cars[i].transform.position, false);
+                for (int i = 0; i < cars.Count; i++)
+                    for (int k = 0; k < i; k++)
+                    {
+                        Vector3 local = cars[i].transform.InverseTransformPoint(cars[k].transform.position);
+                        if (Mathf.Abs(local.x) < 1.75f && Mathf.Abs(local.z) < 4.4f) touching += CarLab.Dt;
+                    }
+                passed = 0;
+                for (int i = 1; i < cars.Count; i++) if (counters[0].Progress > counters[i].Progress + 5f) passed++;
+                if (Lead() > 15f) done = lab.time;
+                if (tick % 1000 == 0) Debug.Log($"[INFO] {slow}: t {lab.time:0} впереди {Lead():0.0} м, обошёл {passed}, касания {touching:0.0} с");
+            }
+            foreach (Vehicle car in cars) if (car != lab.car) made.Add(car.gameObject);
+            Debug.Log($"[INFO] обошёл {passed} из {slow} за {(done > 0f ? done : lab.time):0.0} с, касания {touching:0.00} с");
+            return (passed, touching);      // повороты одинаковые, прямые короткие: пройти всю четвёрку сразу и человеку трудно
+        }
+
+        private static Vector3 At(TrackPath path, float place)
+        {
+            float index = place / path.spacing;
+            int whole = Mathf.FloorToInt(index);
+            return Vector3.Lerp(path.Point(whole), path.Point(whole + 1), index - whole);
+        }
+
+        [Test]
+        public void RecordKeepsTheGhost()
+        {
+            string old = SetupStore.Folder;
+            SetupStore.Folder = Path.Combine(Path.GetTempPath(), "ApexRacingTests", System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var record = new TrackRecord { time = 10f, setup = "Трек" };
+                for (int i = 0; i <= 100; i++)
+                    record.points.Add(new GhostPoint { time = i * 0.1f, distance = i * 5f, position = new Vector3(0f, 0f, i * 5f), rotation = Quaternion.identity });
+                TrackRecords.Save("check", record);
+                TrackRecord loaded = TrackRecords.Load("check");
+                Assert.AreEqual("Трек", loaded.setup);
+                Assert.AreEqual(101, loaded.points.Count);
+                Assert.AreEqual(4.55f, loaded.TimeAt(227.5f), 0.001f);
+                loaded.PoseAt(4.55f, out Vector3 position, out _);
+                Assert.AreEqual(227.5f, position.z, 0.01f);
+                Assert.IsNull(TrackRecords.Load("нет такого"));
+                Assert.IsNull(TrackRecords.Load("check2"));
+            }
+            finally
+            {
+                if (Directory.Exists(SetupStore.Folder)) Directory.Delete(SetupStore.Folder, true);
+                SetupStore.Folder = old;
+            }
+        }
+    }
+}

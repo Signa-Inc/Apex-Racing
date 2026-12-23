@@ -1,0 +1,270 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace ApexRacing
+{
+    // Проверка заездов: меню мышью, драг клавишами, круги и гонку за игрока едет компьютер.
+    public partial class DemoRun
+    {
+        private RivalDriver stand;    // едет вместо игрока
+
+        private IEnumerator RaceTest()
+        {
+            Directory.CreateDirectory(captureFolder);
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            Application.runInBackground = true;
+            Application.targetFrameRate = 60;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            keyboard.MakeCurrent();
+            GameOptions.SetLevel(2);
+            RenderTexture ui = UseScreen(1600, 900, null);
+            VisualElement root = document.rootVisualElement;
+            yield return new WaitForSeconds(1f);
+
+            // Части независимы, поэтому их можно запускать одновременно: cars, drag, trial, race0, race1, race2, city, citytraffic, cityrace.
+            string part = Path.GetFileName(captureFolder);
+            if (part == "cars") yield return CarsRun(ui, root);
+            else if (part == "replay") yield return ReplayTest(ui);
+            else if (part == "city") yield return CityViews(ui);
+            else if (part == "citytraffic") yield return CityTraffic(ui);
+            else if (part == "cityrace") yield return CityRace(ui);
+            else if (part == "trial") yield return Trial(ui);
+            else if (part == "rallyviews") yield return RallyViews(ui);
+            else if (part == "rally") yield return RallyTrial(ui);
+            else if (part == "rallyrace") yield return RallyRace(ui);
+            else if (part.StartsWith("race")) yield return CircuitRun(ui, part[4] - '0');
+            else yield return DragFromMenu(ui, root);
+            Debug.Log($"[KEYS] ошибок: {failures}");
+            Application.Quit();
+        }
+
+        // Все машины по очереди: меню, сзади, на ходу, из салона.
+        private IEnumerator CarsRun(RenderTexture ui, VisualElement root)
+        {
+            var stand = session.car.gameObject.AddComponent<AutoPilot>();
+            stand.path = session.path;
+            stand.enabled = false;
+            foreach (CarInfo info in CarLibrary.All)
+            {
+                session.OpenMenu();
+                yield return new WaitForSecondsRealtime(0.2f);
+                if (info != session.Info) yield return Click(root.Q<Button>("car-next"));
+                Check($"выбрана {info.title}", session.Info == info && session.car.Spec.displayName == info.Stock.displayName, session.car.Spec.body.mass);
+                session.chaseCamera.AutoTurn = 0f;
+                yield return Shot(ui, info.id + "_a_menu");
+                session.chaseCamera.Orbit(150f, 0f, 0f);
+                yield return Shot(ui, info.id + "_b_back");
+                session.chaseCamera.Orbit(-150f, 0f, 0f);
+                session.menu.Close(true);
+                session.GoTo(Area.Ground);
+                session.driver.enabled = false;
+                stand.enabled = true;
+                yield return new WaitForSeconds(4f);
+                yield return Shot(ui, info.id + "_c_drive");
+                if (info.HasCockpit)
+                {
+                    for (int i = 0; i < 3; i++) session.chaseCamera.NextView();
+                    yield return Shot(ui, info.id + "_d_cockpit");
+                    session.chaseCamera.NextView();
+                }
+                session.dayTime.Choose(2);
+                stand.enabled = false;
+                session.car.throttle = session.car.steer = 0f;
+                session.car.brake = 1f;
+                yield return new WaitForSeconds(0.3f);
+                yield return Shot(ui, info.id + "_e_night");
+                session.dayTime.Choose(0);
+                session.driver.enabled = true;
+                Check("стоит на колёсах", session.car.GroundedWheels == 4, session.car.GroundedWheels);
+            }
+            string saved = SetupStore.Folder;
+            session.ChooseCar(CarLibrary.Find("supra"));
+            session.UsePreset(session.Presets[3]);
+            session.ChooseCar(CarLibrary.Find("s15"));
+            Check("у Silvia свой конфиг", session.Setup.name == "Заводская", 0f);
+            session.ChooseCar(CarLibrary.Find("supra"));
+            Check("Supra помнит свой", session.Setup.name == "Трек" && File.Exists(Path.Combine(saved, "supra", "_last.json")), 0f);
+        }
+
+        private IEnumerator DragFromMenu(RenderTexture ui, VisualElement root)
+        {
+            RaceControl race = session.race;
+            session.menu.Open();
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Shot(ui, "a1_menu");
+            yield return Click(ButtonNamed(root, "Гонка"));
+            yield return Shot(ui, "a2_race_panel");
+            yield return Click(ButtonNamed(root, "Назад (Esc)"));
+            yield return Click(ButtonNamed(root, "На время"));
+            yield return Shot(ui, "a3_trial_panel");
+            yield return Click(ButtonNamed(root, "Назад (Esc)"));
+            yield return Click(ButtonNamed(root, "Драг"));
+            yield return Shot(ui, "a4_drag_panel");
+            yield return Click(root.Q<Button>("race-start"));
+            Check("драг начался из меню", race.Drag != null && !session.menu.IsOpen && Time.timeScale == 1f, 0f);
+            yield return DragRun(ui);
+        }
+
+        private IEnumerator DragRun(RenderTexture ui)
+        {
+            RaceControl race = session.race;
+            Press(Key.W, Key.Space);
+            while (race.Drag.State == DragRace.Phase.Staging) yield return null;
+            yield return new WaitForSeconds(0.6f);
+            yield return Shot(ui, "b1_drag_lights");
+            while (race.Drag.Clock < 0.2f) yield return null;
+            Press(Key.W);
+            Check("на старте стоял", race.Drag.Player.elapsed < 0f && session.car.SpeedKmh < 1f, session.car.SpeedKmh);
+            yield return new WaitForSeconds(1.2f);
+            yield return Shot(ui, "b2_drag_launch");
+            while (race.Drag.State != DragRace.Phase.Finished) yield return null;
+            Press(Key.S);
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot(ui, "b3_drag_result");
+            DragRace.Runner player = race.Drag.Player, rival = race.Drag.Rival;
+            Debug.Log($"[RACE] драг: ты {player.reaction:0.000} + {player.splits[4]:0.000} с, {player.finishSpeed:0} км/ч; соперник {rival.reaction:0.000} + {rival.splits[4]:0.000} с; победа {race.Drag.PlayerWon}");
+            Check("четверть мили как в паспорте", player.splits[4] > 12f && player.splits[4] < 16f, player.splits[4]);
+            Check("соперник доехал", rival.Finished && !rival.foul, rival.splits[4]);
+
+            // Фальстарт и победители на разных машинах.
+            Press();
+            yield return Hold(0.1f, Key.Enter);
+            Check("Enter: новый заезд", race.Drag.State == DragRace.Phase.Staging && !race.ShowResults, 0f);
+            yield return Hold(2.2f, Key.W);
+            Check("рано тронулся: фальстарт", race.Drag.Player.foul, race.Drag.Player.reaction);
+            yield return Shot(ui, "b4_drag_foul");
+            Press();
+            yield return new WaitForSeconds(2.3f);
+            Check("после фальстарта старт повторяется", race.Drag != null && !race.Drag.Player.foul && race.Drag.State == DragRace.Phase.Staging && !session.driver.Held, race.Drag.Player.penalty);
+            yield return Hold(1.5f, Key.W);
+            Press();
+            yield return new WaitForSeconds(2.3f);
+            Check("второй фальстарт: штраф", Mathf.Approximately(race.Drag.Player.penalty, 0.5f), race.Drag.Player.penalty);
+            Time.timeScale = 4f;
+            for (int i = 1; i < 4; i++)
+            {
+                race.DragRival.Value = i;
+                race.StartDrag();
+                while (race.Drag.State != DragRace.Phase.Finished) yield return null;
+                Debug.Log($"[RACE] драг, соперник «{race.Drag.Rival.name}»: {race.Drag.Rival.splits[4]:0.00} с, {race.Drag.Rival.finishSpeed:0} км/ч");
+                Check("соперник финишировал", race.Drag.Rival.Finished, race.Drag.Rival.splits[4]);
+            }
+            Time.timeScale = 1f;
+        }
+
+        // Компьютер садится за руль машины игрока.
+        private void Substitute(float skill, Vehicle[] others)
+        {
+            session.driver.enabled = false;
+            if (stand == null) stand = session.car.gameObject.AddComponent<RivalDriver>();
+            stand.others = others;
+            stand.Begin(session.race.LineOf(session.race.Path), skill);
+        }
+
+        private IEnumerator Trial(RenderTexture ui)
+        {
+            RaceControl race = session.race;
+            race.StartTrial();
+            Substitute(0.9f, new Vehicle[0]);
+            stand.Go = true;
+            Time.timeScale = 4f;
+            float limit = Time.time + 330f;
+            while (race.Trial.laps.Lap < 2 && Time.time < limit) yield return null;
+            Check("первый круг, рекорд сохранён", race.Trial.Record != null, race.Trial.laps.LastLap);
+            Check("рекорд читается с диска", TrackRecords.Load(race.RecordName)?.points.Count > 500, TrackRecords.Load(race.RecordName)?.time ?? 0f);
+            stand.Begin(race.LineOf(race.Path), 0.82f);    // второй круг медленнее: призрак уедет вперёд
+            stand.Go = true;
+            yield return new WaitForSeconds(9f);
+            Time.timeScale = 1f;
+            yield return Shot(ui, "c1_trial_ghost");
+            Time.timeScale = 4f;
+            yield return new WaitForSeconds(60f);
+            Time.timeScale = 1f;
+            yield return Shot(ui, "c2_trial_sectors");
+            Check("отстаём от призрака", race.Trial.Difference > 0f, race.Trial.Difference);
+            Time.timeScale = 4f;
+            while (race.Trial.laps.Lap < 3 && Time.time < limit) yield return null;
+            Debug.Log($"[RACE] круги на время: рекорд {race.Trial.Record.time:0.00}, второй {race.Trial.laps.LastLap:0.00}, сектора {string.Join(" ", race.Trial.laps.sectorTimes.Select(s => s.ToString("0.0")))}");
+            Time.timeScale = 1f;
+            race.Stop();
+        }
+
+        // Короткая строка о том, что машина делает прямо сейчас: по ней видно, где теряется время.
+        private void Note(CircuitRace.Racer racer)
+        {
+            RivalDriver brain = racer.car.GetComponent<RivalDriver>();
+            TrackPath path = racer.laps.path;
+            Debug.Log($"[NOTE] {session.race.Circuit.Clock:0.0} {racer.name} место {racer.place} точка {racer.laps.Index} поперёк {path.Across(racer.car.transform.position, racer.laps.Index):0.0} " +
+                $"скорость {racer.car.ForwardSpeed:0} план {brain.Planned:0} пускают {Mathf.Min(99f, brain.Allowed):0} обгон {(brain.Passing == null ? "-" : brain.Passing.name)} занос {racer.car.SlipAngle:0}{(CircuitRace.OffRoad(racer.car) ? " ТРАВА" : "")}");
+        }
+
+        private IEnumerator CircuitRun(RenderTexture ui, int level)
+        {
+            RaceControl race = session.race;
+            race.RivalCount.Value = 4;
+            race.Laps.Value = level == 1 ? 1 : 0;
+            {
+                race.Level.Value = level;
+                race.StartCircuit();
+                Substitute(0.93f, race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => r.car).ToArray());
+                race.Circuit.Tick += tick => { if (tick == 0) stand.Go = true; };
+                if (level == 1)
+                {
+                    yield return new WaitForSeconds(1.5f);
+                    yield return Shot(ui, "d1_grid");
+                    yield return new WaitForSeconds(5.5f);
+                    yield return Shot(ui, "d2_start");
+                    yield return new WaitForSeconds(14f);
+                    yield return Shot(ui, "d3_first_corner");
+                }
+                Time.timeScale = 3f;
+                float limit = Time.time + 420f, work = Time.realtimeSinceStartup, from = Time.time;
+                bool half = false;
+                float nextNote = 0f;
+                while (race.Circuit.State != CircuitRace.Phase.Finished && Time.time < limit)
+                {
+                    yield return null;
+                    if (Time.time > nextNote)
+                    {
+                        nextNote = Time.time + 1.5f;
+                        Note(race.Circuit.Player);
+                        foreach (CircuitRace.Racer racer in race.Circuit.racers)
+                            if (!racer.IsPlayer && (racer.car.ForwardSpeed < racer.brain.Planned - 15f || CircuitRace.OffRoad(racer.car))) Note(racer);
+                    }
+                    if (level != 1 || half || race.Circuit.Player.laps.Progress < race.Circuit.Player.laps.length * 1.2f) continue;
+                    half = true;
+                    session.dayTime.Choose(2);
+                    Time.timeScale = 1f;
+                    yield return new WaitForSeconds(0.5f);
+                    yield return Shot(ui, "d4_race_night");
+                    session.dayTime.Choose(1);
+                    Time.timeScale = 3f;
+                }
+                Time.timeScale = 1f;
+                Debug.Log($"[RACE] гонка, уровень {level}: прошло {Time.time - from:0} с игры за {Time.realtimeSinceStartup - work:0} с");
+                foreach (CircuitRace.Racer racer in race.Circuit.racers)
+                    Debug.Log($"[RACE]   {racer.place}. {racer.name} {racer.finishTime:0.0}{(racer.estimated ? "~" : "")} лучший {racer.laps.BestLap:0.00}, возвратов {racer.car.GetComponent<RivalDriver>().Returns}");
+                Check("гонка закончилась", race.Circuit.State == CircuitRace.Phase.Finished && race.ShowResults, race.Circuit.Player.finishTime);
+                Check("за гонку не больше одного возврата на трассу", race.Circuit.racers.Sum(r => r.car.GetComponent<RivalDriver>().Returns) <= 1, race.Circuit.racers.Sum(r => r.car.GetComponent<RivalDriver>().Returns));   // после столкновения разворот возможен и в жизни
+                if (level == 1)
+                {
+                    yield return new WaitForSeconds(0.5f);
+                    yield return Shot(ui, "d5_results");
+                    ui = UseScreen(1080, 1920, ui);
+                    yield return Shot(ui, "d6_results_portrait");
+                    ui = UseScreen(1600, 900, ui);
+                }
+            }
+            if (level != 1) yield break;
+            race.Restart();
+            ui = UseScreen(1080, 1920, ui);
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot(ui, "d7_grid_portrait");
+        }
+    }
+}

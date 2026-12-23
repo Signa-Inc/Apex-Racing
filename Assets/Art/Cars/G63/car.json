@@ -1,0 +1,33 @@
+{
+ "id": "G63",
+ "wheelRadius": 0.3949279245972699,
+ "tireWidth": 0.31422123745303043,
+ "wheelbase": 2.89,
+ "frontTrack": 1.6657163500785828,
+ "rearTrack": 1.6659877300262451,
+ "low": {
+  "x": -1.088432788848877,
+  "y": 0.14092467725276947,
+  "z": -2.5062437057495117
+ },
+ "high": {
+  "x": 1.08843195438385,
+  "y": 1.928734302520752,
+  "z": 2.3647568225860596
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TexMMAT_Details_EXT1",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexMMAT_Details_EXT1_diff",
+   "cut": false
+  }
+ ]
+}

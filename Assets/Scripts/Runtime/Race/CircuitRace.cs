@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace ApexRacing
+{
+    // Гонка по кругу: стартовая решётка, отсчёт, места и финиш.
+    public class CircuitRace
+    {
+        public enum Phase { Countdown, Running, Finished }
+
+        public class Racer
+        {
+            public Vehicle car;
+            public RivalDriver brain;               // у игрока — null
+            public string name;
+            public LapCounter laps;
+            public float finishTime;                // 0 — ещё едет
+            public float bestLap;                   // лучший круг самой гонки: круги после финиша не в счёт
+            public int place;
+            public bool estimated;                  // финиш посчитан по отставанию, когда игрок уже закончил
+            public bool IsPlayer => brain == null;
+
+            // Когда машина впервые проехала каждые десять метров пути: по этому считаем отставание.
+            private const float Mark = 10f, Before = 200f;
+            private readonly List<float> passed = new List<float>();
+
+            internal void Note(float clock)
+            {
+                while ((passed.Count * Mark) - Before <= laps.Progress) passed.Add(clock);
+            }
+
+            internal float TimeAt(float progress)
+            {
+                float place = Mathf.Clamp((progress + Before) / Mark, 0f, passed.Count - 1);
+                int k = Mathf.Min((int)place, Mathf.Max(0, passed.Count - 2));
+                return passed.Count < 2 ? 0f : Mathf.Lerp(passed[k], passed[k + 1], place - k);
+            }
+        }
+
+        public const float CountdownTime = 4f;
+
+        public Phase State { get; private set; }
+        public readonly List<Racer> racers = new List<Racer>();
+        public Racer Player { get; private set; }
+        public int Laps { get; private set; }
+        public float Clock { get; private set; } = -CountdownTime;
+        public event Action<int> Tick;              // 3, 2, 1, 0 — старт
+        public event Action Finished;
+
+        private int lastTick = 4;
+
+        public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill)
+        {
+            Laps = laps;
+            int count = rivals.Count + 1;
+            int startIndex = path.NearestIndex(start);
+            Vehicle[] all = rivals.Append(player).ToArray();
+            for (int i = 0; i < count; i++)
+            {
+                bool isPlayer = i == count - 1;
+                Vehicle car = isPlayer ? player : rivals[i];
+                // Решётка в два ряда, игрок последний: обгонять интереснее.
+                float back = 5f + i * 7.5f, side = (i % 2 == 0 ? -1f : 1f) * Mathf.Min(2.8f, path.width * 0.25f);
+                int index = startIndex - Mathf.FloorToInt(back / path.spacing);
+                Vector3 along = path.Direction(index);
+                Vector3 spot = path.Point(index) - along * (back % path.spacing) + path.Side(index) * side + Vector3.up * 0.05f;
+                car.Place(spot, Quaternion.LookRotation(along, Vector3.up));
+
+                var racer = new Racer { car = car, name = isPlayer ? "Ты" : names[i], laps = new LapCounter(path, start), place = i + 1 };
+                racer.laps.Reset(spot);
+                if (isPlayer) Player = racer;
+                else
+                {
+                    racer.brain = car.GetComponent<RivalDriver>();
+                    racer.brain.others = all;
+                    // Первые в решётке чуть сильнее: гонка не превращается в паровоз.
+                    racer.brain.Begin(line, skill * (1f - i * 0.012f), side);
+                }
+                racers.Add(racer);
+            }
+        }
+
+        public void Update(float dt)
+        {
+            Clock += dt;
+            int tick = Mathf.Max(0, Mathf.CeilToInt(-Clock));
+            if (tick < lastTick)
+            {
+                lastTick = tick;
+                Tick?.Invoke(tick);
+                if (tick == 0)
+                {
+                    State = Phase.Running;
+                    foreach (Racer racer in racers) if (racer.brain != null) racer.brain.Go = true;
+                }
+            }
+            if (State == Phase.Countdown) return;
+
+            foreach (Racer racer in racers)
+            {
+                racer.laps.Step(dt, racer.car.transform.position, OffRoad(racer.car));
+                racer.Note(Clock);
+                if (racer.finishTime <= 0f) racer.bestLap = racer.laps.BestLap;
+                if (racer.laps.Lap <= Laps) continue;
+                if (racer.brain != null) racer.brain.Calm = true;
+                if (racer.finishTime <= 0f) racer.finishTime = Clock - racer.laps.LapTime;
+            }
+            Sort();
+            if (State != Phase.Running || Player.finishTime <= 0f) return;
+
+            // Игрок финишировал: остальным время считаем по тому, сколько им осталось.
+            State = Phase.Finished;
+            foreach (Racer racer in racers)
+            {
+                if (racer.finishTime > 0f) continue;
+                float whole = Laps * racer.laps.length, done = Mathf.Max(1f, racer.laps.Progress);
+                racer.finishTime = Mathf.Max(Player.finishTime + 0.01f, Clock * whole / done);
+                racer.estimated = true;
+            }
+            Sort();
+            Finished?.Invoke();
+        }
+
+        private void Sort()
+        {
+            racers.Sort((a, b) => a.finishTime > 0f && b.finishTime > 0f ? a.finishTime.CompareTo(b.finishTime)
+                : a.finishTime > 0f ? -1 : b.finishTime > 0f ? 1 : b.laps.Progress.CompareTo(a.laps.Progress));
+            for (int i = 0; i < racers.Count; i++) racers[i].place = i + 1;
+        }
+
+        // Отставание соперника от игрока в секундах: плюс — соперник впереди.
+        // Это время, за которое отставший доехал или доедет до того же места, а не расстояние, делённое на скорость.
+        public float Gap(Racer other) => other.laps.Progress > Player.laps.Progress
+            ? Mathf.Max(0f, Clock - other.TimeAt(Player.laps.Progress)) : -Mathf.Max(0f, Clock - Player.TimeAt(other.laps.Progress));
+
+        public static bool OffRoad(Vehicle car)
+        {
+            int outside = 0;
+            foreach (Wheel wheel in car.Wheels) if (!wheel.grounded || wheel.surfaceGrip < 0.7f) outside++;
+            return outside == 4 && car.GroundedWheels > 1;    // одно колесо в траве при прыжке ещё не срезка
+        }
+    }
+}

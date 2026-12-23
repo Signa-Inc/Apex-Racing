@@ -1,0 +1,127 @@
+{
+ "id": "Supra",
+ "wheelRadius": 0.36145977985838484,
+ "tireWidth": 0.35994999853854415,
+ "wheelbase": 2.55,
+ "frontTrack": 1.4781972765922546,
+ "rearTrack": 1.4781972765922546,
+ "steering": {
+  "x": -0.3475876823067665,
+  "y": 0.802056074142456,
+  "z": 0.10353215876966715
+ },
+ "steeringAxis": {
+  "x": 0.00042258621701214954,
+  "y": 0.32646620119495817,
+  "z": -0.9452087816446811
+ },
+ "low": {
+  "x": -1.008270263671875,
+  "y": 0.1259942501783371,
+  "z": -2.296050548553467
+ },
+ "high": {
+  "x": 1.008270263671875,
+  "y": 1.285175085067749,
+  "z": 2.259634494781494
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "Texesta80_carbon",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texesta80_carbon_diff",
+   "cut": false
+  },
+  {
+   "name": "Texsdd_mk4_gauges",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texsdd_mk4_gauges_diff",
+   "cut": false
+  },
+  {
+   "name": "Texesta80_mats",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texesta80_mats_diff",
+   "cut": false
+  },
+  {
+   "name": "Texsdd_mk4_symbols",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texsdd_mk4_symbols_diff",
+   "cut": true
+  },
+  {
+   "name": "Flat000",
+   "color": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "texture": "",
+   "cut": false
+  },
+  {
+   "name": "Flat666",
+   "color": [
+    0.75,
+    0.75,
+    0.75
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "texture": "",
+   "cut": false
+  },
+  {
+   "name": "Texesta80_signal_R",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texesta80_signal_R_diff",
+   "cut": false
+  },
+  {
+   "name": "Texsdd_mk4_symbols2",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texsdd_mk4_symbols2_diff",
+   "cut": false
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "id": "M2",
+ "wheelRadius": 0.3387766804254225,
+ "tireWidth": 0.3021473379000121,
+ "wheelbase": 2.747,
+ "frontTrack": 1.582567036151886,
+ "rearTrack": 1.5738376379013062,
+ "low": {
+  "x": -1.03864586353302,
+  "y": 0.11637750267982483,
+  "z": -2.3503687381744385
+ },
+ "high": {
+  "x": 1.0387924909591675,
+  "y": 1.4183754920959473,
+  "z": 2.222836971282959
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TexewardRecycled_2023BadgeA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexewardRecycled_2023BadgeA_diff",
+   "cut": false
+  },
+  {
+   "name": "TexardRecycled_2023Coloured",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexardRecycled_2023Coloured_diff",
+   "cut": false
+  },
+  {
+   "name": "Texd_2023ManufacturerPlateA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texd_2023ManufacturerPlateA_diff",
+   "cut": true
+  },
+  {
+   "name": "Tex023_Wheel1A_3D_3DWheel1A",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex023_Wheel1A_3D_3DWheel1A_diff",
+   "cut": false
+  }
+ ]
+}

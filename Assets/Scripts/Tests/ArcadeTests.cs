@@ -1,0 +1,185 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace ApexRacing.Tests
+{
+    // «Аркада»: машина не срывается сама, занос начинается по желанию, держится ровно и колёса в нём не дёргаются.
+    public class ArcadeTests
+    {
+        private static readonly string[] Cars = System.Array.ConvertAll(CarLibrary.All, c => c.id);
+
+        private sealed class Run
+        {
+            public CarLab lab;
+            public KeyboardDriver driver;
+            public float worst, turns, wheelRate, roll;       // худший угол, сколько раз колёса дёрнулись туда-сюда, наибольшая скорость поворота колёс
+            private float lastSteer, lastRate;
+            public readonly List<float> trace = new List<float>();
+            private float next;
+
+            public Run(string car, int preset, float grip = 1f)
+            {
+                CarInfo info = CarLibrary.Find(car);
+                lab = new CarLab(info.Presets[preset].Build(info.Stock));
+                lab.car.gripBoost = 1.3f;
+                if (grip < 1f) GameObject.Find("Cube").AddComponent<Surface>().grip = grip;
+                driver = lab.car.gameObject.AddComponent<KeyboardDriver>();
+                driver.Attach(lab.car);
+                driver.Arcade = true;
+            }
+
+            public void Speed(float kmh)
+            {
+                lab.car.PlaceRolling(lab.car.transform.position, Quaternion.identity, kmh / 3.6f);
+                Keys(0.5f, true, false, 0f, false);
+                Clear();
+            }
+
+            public void Clear() { worst = turns = wheelRate = roll = 0f; trace.Clear(); next = 0f; lab.time = 0f; }
+
+            public void Keys(float seconds, bool gas, bool stop, float turn, bool hand) => lab.Run(seconds, () =>
+            {
+                driver.Drive(CarLab.Dt, gas, stop, turn, hand);
+                float angle = -lab.car.SlipAngle, rate = (lab.car.steer - lastSteer) / CarLab.Dt;
+                lastSteer = lab.car.steer;
+                if (Mathf.Abs(rate) > 90f)
+                {
+                    if (rate * lastRate < 0f) turns++;
+                    lastRate = rate;
+                }
+                wheelRate = Mathf.Max(wheelRate, Mathf.Abs(rate));
+                worst = Mathf.Max(worst, Mathf.Abs(angle));
+                roll = Mathf.Max(roll, Vector3.Angle(lab.car.transform.up, Vector3.up));
+                if (lab.time >= next) { trace.Add(angle); next += 0.25f; }
+            });
+
+            public string Trace => string.Join(" ", trace.ConvertAll(a => a.ToString("0")));
+            public float Angle => -lab.car.SlipAngle;
+        }
+
+        // Полный руль на газу: машина поворачивает, но боком сама не уходит.
+        [Test]
+        public void TurnsWithoutSliding([ValueSource(nameof(Cars))] string car, [Values(60f, 120f, 200f)] float kmh)
+        {
+            var run = new Run(car, 0);
+            using CarLab lab = run.lab;
+            run.Speed(kmh);
+            float side = 0f, yaw = 0f, early = 0f;
+            Vector3 before = lab.car.Body.linearVelocity;
+            for (int i = 0; i < 25; i++)
+            {
+                run.Keys(0.1f, true, false, 1f, false);
+                Vector3 now = lab.car.Body.linearVelocity;
+                float pull = Vector3.Angle(before, now) * Mathf.Deg2Rad / 0.1f * now.magnitude / 9.81f;
+                before = now;
+                side = Mathf.Max(side, pull);
+                yaw = Mathf.Max(yaw, lab.car.YawRate * Mathf.Rad2Deg);
+                if (i == 3) early = pull;
+            }
+            float worst = run.worst;
+            run.Keys(0.8f, true, false, 0f, false);
+            Debug.Log($"[INFO] {car} {kmh:0}: {side:0.00} g (за 0,4 с {early:0.00}), {yaw:0} °/с, угол {worst:0.0}, крен {run.roll:0.0}, рывков {run.turns}, после отпускания {lab.car.YawRate * Mathf.Rad2Deg:0.0} °/с | {run.Trace}");
+            Assert.That(worst, Is.LessThan(11f), "сама ушла в занос");
+            Assert.That(side, Is.GreaterThan(kmh < 100f ? 0.7f : 1f), "почти не поворачивает");
+            Assert.That(run.roll, Is.LessThan(9f));
+            Assert.That(Mathf.Abs(lab.car.YawRate * Mathf.Rad2Deg), Is.LessThan(6f), "после отпускания крутится дальше");
+        }
+
+        // Конфиг «Дрифт»: ручник, потом газ и клавиша в поворот. Угол держится ровно, колёса не дёргаются.
+        [Test]
+        public void DriftIsSteady([ValueSource(nameof(Cars))] string car)
+        {
+            var run = new Run(car, 2);
+            using CarLab lab = run.lab;
+            run.Speed(80f);
+            run.Keys(0.4f, true, false, 1f, true);
+            run.Keys(1.6f, true, false, 1f, false);
+            string start = run.Trace;
+            float entry = lab.car.SpeedKmh;
+            run.Clear();
+            run.Keys(3f, true, false, 0f, false);
+            float least = 99f, most = 0f;
+            for (int i = 4; i < run.trace.Count; i++) { least = Mathf.Min(least, run.trace[i]); most = Mathf.Max(most, run.trace[i]); }
+            string hold = run.Trace;
+            float turns = run.turns, speed = lab.car.SpeedKmh;
+            run.Clear();
+            run.Keys(1.6f, true, false, -1f, false);
+            string other = run.Trace;
+            float after = run.Angle;
+            run.Clear();
+            run.Keys(1.5f, false, false, 0f, false);
+            Debug.Log($"[INFO] дрифт {car}: вход {start} | держит {hold}, рывков {turns}, {speed:0} км/ч, скорость после входа {entry:0} | другая клавиша {other} | без газа {run.Trace}, скорость колёс {run.wheelRate:0}");
+            Assert.That(least, Is.GreaterThan(18f), "занос сам кончился");
+            Assert.That(most, Is.LessThan(60f));
+            Assert.That(most - least, Is.LessThan(12f), "угол гуляет");
+            Assert.That(turns, Is.LessThan(3f), "колёса дёргаются");
+            Assert.That(after, Is.LessThan(12f), "другая клавиша не выводит");
+            Assert.That(Mathf.Abs(run.Angle), Is.LessThan(12f), "без газа не выпрямляется");
+        }
+
+        // Обычный конфиг: ручник ставит боком, но стоит отпустить клавиши — машина едет прямо.
+        [Test]
+        public void StockSlideEndsByItself([ValueSource(nameof(Cars))] string car)
+        {
+            var run = new Run(car, 0);
+            using CarLab lab = run.lab;
+            run.Speed(80f);
+            run.Keys(0.5f, true, false, 1f, true);
+            run.Keys(1.2f, true, false, 1f, false);
+            float held = run.Angle;
+            string start = run.Trace;
+            run.Clear();
+            run.Keys(1.5f, true, false, 0f, false);
+            Debug.Log($"[INFO] ручник {car}: {start} | отпустил {run.Trace}, рывков {run.turns}");
+            Assert.That(held, Is.InRange(14f, 60f));
+            Assert.That(Mathf.Abs(run.Angle), Is.LessThan(6f));
+            Assert.That(run.turns, Is.LessThan(3f));
+        }
+
+        // Перевернулась — сама встаёт на колёса и больше не висит.
+        [Test]
+        public void StandsUpAfterRoll([ValueSource(nameof(Cars))] string car, [Values(90f, -90f, 100f, 180f)] float roll)
+        {
+            var run = new Run(car, 0);
+            using CarLab lab = run.lab;
+            run.Keys(0.3f, false, false, 0f, false);
+            float height = lab.car.Body.position.y;
+            lab.car.Body.position += Vector3.up * 1.1f;
+            lab.car.Body.rotation = Quaternion.Euler(0f, 0f, roll);
+            lab.car.Body.linearVelocity = lab.car.Body.angularVelocity = Vector3.zero;
+            float up = 99f;
+            for (int i = 0; i < 40; i++)
+            {
+                run.Keys(0.1f, false, false, 0f, false);
+                if (up > 90f && lab.car.GroundedWheels == 4) up = i * 0.1f;
+            }
+            float tilt = Vector3.Angle(lab.car.transform.up, Vector3.up);
+            Debug.Log($"[INFO] переворот {car} {roll:0}: на колёсах через {up:0.0} с, наклон {tilt:0}°");
+            Assert.That(tilt, Is.LessThan(5f));
+            Assert.That(up, Is.LessThan(3f));
+            Assert.That(lab.car.Body.position.y, Is.InRange(height - 0.1f, height + 0.1f));
+        }
+
+        // Грунт: на газу и с полным рулём машина слегка выезжает кормой, но не разворачивается.
+        [Test]
+        public void GravelIsFriendly([ValueSource(nameof(Cars))] string car, [Values(70f, 120f)] float kmh)
+        {
+            var run = new Run(car, 5, 0.62f);
+            using CarLab lab = run.lab;
+            run.Speed(kmh);
+            // Считаем, как загибается путь, а не как крутится кузов: в скольжении это разное.
+            run.Keys(1f, true, false, 1f, false);
+            Vector3 before = lab.car.Body.linearVelocity;
+            run.Keys(1f, true, false, 1f, false);
+            Vector3 after = lab.car.Body.linearVelocity;
+            float side = Vector3.Angle(before, after) * Mathf.Deg2Rad * (before.magnitude + after.magnitude) * 0.5f / 9.81f;
+            run.Keys(1.2f, true, false, -1f, false);
+            run.Keys(1f, true, false, 0f, false);
+            Debug.Log($"[INFO] грунт {car} {kmh:0}: {side:0.00} g, {run.Trace}, рывков {run.turns}");
+            Assert.That(run.worst, Is.LessThan(28f));
+            Assert.That(side, Is.GreaterThan(0.6f));
+            Assert.That(Mathf.Abs(run.Angle), Is.LessThan(6f));
+        }
+    }
+}

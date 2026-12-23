@@ -1,0 +1,55 @@
+{
+ "id": "LaFerrari",
+ "wheelRadius": 0.3223119792775671,
+ "tireWidth": 0.28177944128454896,
+ "wheelbase": 2.65,
+ "frontTrack": 1.6931475400924683,
+ "rearTrack": 1.6230835914611816,
+ "steering": {
+  "x": -0.3246474117040634,
+  "y": 0.7002019584178925,
+  "z": 0.538951501250267
+ },
+ "steeringAxis": {
+  "x": -0.002120719598517866,
+  "y": 0.2697311394610771,
+  "z": -0.9629333387900814
+ },
+ "low": {
+  "x": -1.0568596124649048,
+  "y": 0.09216681867837906,
+  "z": -2.1833689212799072
+ },
+ "high": {
+  "x": 1.0568593740463257,
+  "y": 1.1183310747146606,
+  "z": 2.53825044631958
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TexDetails_MAT",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexDetails_MAT_diff",
+   "cut": false
+  },
+  {
+   "name": "TexDetails_EXT",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexDetails_EXT_diff",
+   "cut": false
+  }
+ ]
+}

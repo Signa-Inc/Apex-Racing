@@ -1,0 +1,115 @@
+{
+ "id": "Zonda",
+ "wheelRadius": 0.3259058002315697,
+ "tireWidth": 0.28727583141209617,
+ "wheelbase": 2.73,
+ "frontTrack": 1.651511311531067,
+ "rearTrack": 1.6251918077468872,
+ "steering": {
+  "x": -0.2867802791297436,
+  "y": 0.6707693636417389,
+  "z": 0.6537632942199707
+ },
+ "steeringAxis": {
+  "x": -0.004719545706357951,
+  "y": 0.3917423086786645,
+  "z": -0.920062872568737
+ },
+ "low": {
+  "x": -1.0195590257644653,
+  "y": 0.0706527829170227,
+  "z": -2.3268063068389893
+ },
+ "high": {
+  "x": 1.019981861114502,
+  "y": 1.1561360359191895,
+  "z": 2.4901235103607178
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "Tex013_Wheel1A_3D_3DWheel1A",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex013_Wheel1A_3D_3DWheel1A_diff",
+   "cut": false
+  },
+  {
+   "name": "Texucion_2013CalliperBadgeA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texucion_2013CalliperBadgeA_diff",
+   "cut": true
+  },
+  {
+   "name": "Paint",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.6,
+   "texture": "Paint_diff",
+   "cut": false
+  },
+  {
+   "name": "TexndaRevolucion_2013BadgeA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexndaRevolucion_2013BadgeA_diff",
+   "cut": true
+  },
+  {
+   "name": "TexRevolucion_2013InteriorA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexRevolucion_2013InteriorA_diff",
+   "cut": true
+  },
+  {
+   "name": "TexaRevolucion_2013Coloured",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexaRevolucion_2013Coloured_diff",
+   "cut": false
+  },
+  {
+   "name": "TexRevolucion_2013TexturedA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexRevolucion_2013TexturedA_diff",
+   "cut": false
+  }
+ ]
+}

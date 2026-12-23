@@ -1,0 +1,57 @@
+{
+ "id": "P911",
+ "wheelRadius": 0.32946727533921955,
+ "tireWidth": 0.28333603764459886,
+ "wheelbase": 2.45,
+ "frontTrack": 1.494692623615265,
+ "rearTrack": 1.5073866844177246,
+ "low": {
+  "x": -0.9935142993927002,
+  "y": 0.09434628486633301,
+  "z": -2.173552989959717
+ },
+ "high": {
+  "x": 0.9894894957542419,
+  "y": 1.260306477546692,
+  "z": 2.221855878829956
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TAILTEX",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.6,
+   "texture": "TAILTEX_diff",
+   "cut": true
+  },
+  {
+   "name": "Texlogo",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texlogo_diff",
+   "cut": true
+  },
+  {
+   "name": "Texlicense",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texlicense_diff",
+   "cut": true
+  }
+ ]
+}

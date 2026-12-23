@@ -1,0 +1,139 @@
+{
+ "id": "M5E34",
+ "wheelRadius": 0.3238209173353369,
+ "tireWidth": 0.3067709095727383,
+ "wheelbase": 2.761,
+ "frontTrack": 1.4833815693855286,
+ "rearTrack": 1.4833815693855286,
+ "steering": {
+  "x": -0.3546224310994148,
+  "y": 0.8189953565597534,
+  "z": 0.29038020968437195
+ },
+ "steeringAxis": {
+  "x": 0.0002925712052278373,
+  "y": 0.4362208564898191,
+  "z": -0.8998395850180068
+ },
+ "low": {
+  "x": -0.9127460718154907,
+  "y": 0.07167137414216995,
+  "z": -2.494457960128784
+ },
+ "high": {
+  "x": 0.9141376614570618,
+  "y": 1.3725042343139648,
+  "z": 2.2119898796081543
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TexLICENSE",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexLICENSE_diff",
+   "cut": false
+  },
+  {
+   "name": "Flat888",
+   "color": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "texture": "",
+   "cut": false
+  },
+  {
+   "name": "Texemblem",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texemblem_diff",
+   "cut": false
+  },
+  {
+   "name": "TAILTEX",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.6,
+   "texture": "TAILTEX_diff",
+   "cut": false
+  },
+  {
+   "name": "TexE34_M5_EMBLEM",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexE34_M5_EMBLEM_diff",
+   "cut": false
+  },
+  {
+   "name": "Flat111",
+   "color": [
+    0.125,
+    0.125,
+    0.125
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "texture": "",
+   "cut": false
+  },
+  {
+   "name": "TexF10_M5_FARI_F10",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexF10_M5_FARI_F10_diff",
+   "cut": false
+  },
+  {
+   "name": "Texemblem22",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texemblem22_diff",
+   "cut": false
+  },
+  {
+   "name": "Texext_rim_logo",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texext_rim_logo_diff",
+   "cut": false
+  }
+ ]
+}

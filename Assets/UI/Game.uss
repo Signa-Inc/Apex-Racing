@@ -1,0 +1,145 @@
+/* Стартовый лист: графит, бумага и киноварь. Размеры для 1920x1080, панель сама масштабируется под экран. */
+.btn {
+    height: 44px;
+    margin: 0;
+    padding: 0 16px;
+    border-width: 0;
+    border-radius: 3px;
+    background-color: rgba(236, 233, 226, 0.09);
+    color: rgb(236, 233, 226);
+    -unity-font-definition: url("project://database/Assets/Art/Fonts/SofiaSansSemiCondensed-Bold.ttf");
+    font-size: 18px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    transition-property: background-color, color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+.btn:hover { background-color: rgba(236, 233, 226, 0.2); }
+.btn:active { background-color: rgba(236, 233, 226, 0.32); }
+.btn:focus { background-color: rgba(236, 233, 226, 0.24); }
+.btn:disabled { opacity: 0.35; }
+.btn--main { background-color: rgb(255, 84, 33); color: rgb(14, 15, 17); }
+.btn--main:hover { background-color: rgb(255, 116, 72); }
+.btn--main:focus { background-color: rgb(255, 116, 72); }
+.btn--main:active { background-color: rgb(224, 66, 20); }
+.btn--on { background-color: rgb(236, 233, 226); color: rgb(14, 15, 17); }
+.btn--on:hover, .btn--on:focus { background-color: rgb(255, 255, 255); }
+.btn--left { -unity-text-align: middle-left; }
+.btn--small { height: 36px; padding: 0 12px; font-size: 17px; }
+.btn--arrow { width: 36px; height: 36px; padding: 0; font-size: 22px; }
+.btn--quiet { background-color: rgba(0, 0, 0, 0); color: rgba(236, 233, 226, 0.75); }
+.btn--quiet:hover, .btn--quiet:focus { background-color: rgba(236, 233, 226, 0.12); color: rgb(236, 233, 226); }
+
+.row { padding: 12px 0; border-bottom-width: 1px; border-bottom-color: rgba(236, 233, 226, 0.1); }
+.row--off { opacity: 0.35; }
+
+/* Строка главного меню: табличка под ней рисуется кодом. */
+.mode {
+    height: 64px;
+    margin: 0;
+    padding: 0 40px 0 28px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    align-self: flex-start;
+    color: rgba(236, 233, 226, 0.78);
+    font-size: 54px;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+    transition-property: color, translate;
+    transition-duration: 0.14s;
+    transition-timing-function: ease-out;
+}
+.mode--on { color: rgb(14, 15, 17); translate: 12px 0; }
+
+.number { margin: 0 4px 0 0; padding: 0; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+
+.unity-base-slider--horizontal { height: 24px; margin: 2px 0; }
+.unity-base-slider--horizontal .unity-base-slider__tracker {
+    height: 4px; margin-top: 0; top: 10px;
+    border-width: 0; border-radius: 0; background-color: rgba(236, 233, 226, 0.18);
+}
+.unity-base-slider--horizontal .unity-base-slider__dragger-border { opacity: 0; }
+.unity-base-slider--horizontal .unity-base-slider__dragger {
+    width: 12px; height: 24px; top: 0; margin-top: 0;
+    border-width: 0; border-radius: 2px; background-color: rgb(236, 233, 226);
+}
+.unity-base-slider--horizontal .unity-base-slider__dragger:hover { background-color: rgb(255, 255, 255); }
+.unity-base-slider__fill { background-color: rgb(255, 84, 33); }
+
+.unity-scroller--vertical { width: 8px; border-width: 0; background-color: rgba(0, 0, 0, 0); }
+.unity-scroller--vertical > .unity-scroller__low-button,
+.unity-scroller--vertical > .unity-scroller__high-button { display: none; }
+.unity-scroller--vertical > .unity-scroller__slider { margin: 0; width: 8px; height: auto; }
+.unity-scroller--vertical .unity-base-slider__tracker { width: 4px; height: auto; top: 0; left: 2px; border-radius: 0; background-color: rgba(236, 233, 226, 0.08); }
+.unity-scroller--vertical .unity-base-slider__dragger { width: 4px; left: 2px; top: auto; border-radius: 0; background-color: rgba(236, 233, 226, 0.4); }
+
+.name-field { height: 44px; margin: 0; }
+.name-field > .unity-base-text-field__input {
+    border-width: 1px; border-color: rgba(236, 233, 226, 0.24); border-radius: 3px;
+    background-color: rgba(0, 0, 0, 0.35); color: rgb(236, 233, 226); padding: 0 12px; font-size: 18px;
+}
+.name-field:focus > .unity-base-text-field__input { border-color: rgb(236, 233, 226); }
+
+.swatch { width: 44px; height: 36px; margin: 0 8px 8px 0; padding: 0; border-width: 2px; border-radius: 3px; border-color: rgba(236, 233, 226, 0.16); }
+.swatch:hover { border-color: rgba(236, 233, 226, 0.6); }
+.swatch--on { border-color: rgb(236, 233, 226); }
+
+/* Листы гонки, параметров и титров */
+.sheet {
+    max-width: 94%;
+    max-height: 92%;
+    padding: 32px 40px;
+    border-radius: 4px;
+}
+.sheet-line { flex-direction: row; align-items: center; flex-shrink: 0; }
+.sheet-footer {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top-width: 1px;
+    border-top-color: rgba(236, 233, 226, 0.12);
+    min-height: 88px;
+}
+.settings-index { width: 208px; margin-right: 32px; flex-shrink: 0; }
+.settings-index .sheet-index { height: 52px; margin-bottom: 4px; font-size: 21px; }
+.sheet-index { background-color: rgba(0, 0, 0, 0); }
+.sheet-index.btn--on { background-color: rgb(236, 233, 226); color: rgb(14, 15, 17); }
+.sheet-index.btn--on:hover, .sheet-index.btn--on:focus { background-color: rgb(255, 255, 255); }
+
+.choice-row {
+    height: 72px;
+    padding: 8px 12px;
+    border-radius: 3px;
+    transition-property: background-color;
+    transition-duration: 0.12s;
+    transition-timing-function: ease-out;
+}
+.choice-row--on { background-color: rgba(236, 233, 226, 0.08); }
+.choice-row .btn--arrow { width: 44px; height: 44px; font-size: 26px; flex-shrink: 0; }
+.choice-value { width: 196px; flex-shrink: 0; -unity-text-align: middle-center; }
+.quality-level { width: 88px; padding: 0 4px; margin-left: 4px; flex-shrink: 0; }
+.credit-line, .bench-line {
+    border-top-width: 1px;
+    border-top-color: rgba(236, 233, 226, 0.1);
+}
+.credit-line { padding: 8px 0; }
+
+/* Настройка машины */
+.tune-tab { margin: 0 4px 4px 0; padding: 0 8px; }
+.tune-row {
+    padding: 8px 0 8px 12px;
+    border-left-width: 3px;
+    border-left-color: rgba(236, 233, 226, 0);
+    flex-shrink: 0;
+}
+.tune-row--changed { border-left-color: rgb(236, 233, 226); }
+.tune-row .btn--arrow { height: 32px; width: 36px; }
+.factory-value {
+    height: 32px;
+    padding: 0 8px;
+    margin: 0 4px;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+.bench-line { height: 28px; }
+.paint-chip { width: 14.5%; height: 32px; }

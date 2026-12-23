@@ -1,0 +1,225 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ApexRacing
+{
+    // Двигает колёса и руль, управляет фарами и стоп-сигналами, красит машину.
+    [RequireComponent(typeof(Vehicle))]
+    public class CarVisual : MonoBehaviour
+    {
+        private const float SteeringRatio = 11f;               // на сколько градусов поворачивается руль за градус колеса
+
+        public CarModel[] models;      // первая — та, что видна сразу
+        public bool simpleLights;      // у соперников фары без теней: каждая тень — ещё один проход видеокарты
+        public Color brakeGlow = new Color(5f, 0.09f, 0.05f);
+
+        public CarModel Model { get; private set; }
+
+        // Фары и габариты: включает время суток.
+        public bool LightsOn { get; set; }
+        // Из салона тонировку не показываем: иначе ночью ничего не видно.
+        public static bool Frozen { get; set; }                // время стоит ради снимка или повтора: стоп-сигналы должны гореть
+        public bool InsideView { get; set; }
+        public float DiscHeat { get; private set; }            // 0..1, раскалённость передних дисков
+
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
+        private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
+        private static readonly int CoatId = Shader.PropertyToID("_ClearCoatMask");
+        private static readonly float[] TintAlpha = { 0.3f, 0.66f, 0.93f };
+
+        private readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+        private readonly Dictionary<string, List<Material>> variants = new Dictionary<string, List<Material>>();
+        private readonly List<Light> neon = new List<Light>();
+        private Vehicle vehicle;
+        private Light brakeLamp;
+        private Texture2D livery;
+        private Color32[] mask, painted;
+        private Texture2D maskOf;
+        private string liveryKey;
+        private int tint;
+
+        private void Awake()
+        {
+            vehicle = GetComponent<Vehicle>();
+            CopyMaterials();
+            foreach (CarModel model in models) model.gameObject.SetActive(false);
+            UseModel(models[0].id);
+            foreach (float along in new[] { 1.35f, 0f, -1.35f }) neon.Add(Lamp("Neon", new Vector3(0f, 0.16f, along), 2.4f));
+            brakeLamp = Lamp("Brake Lamp", new Vector3(0f, 0.6f, -3.2f), 5f);
+            brakeLamp.color = new Color(1f, 0.06f, 0.03f);
+        }
+
+        // Своя копия каждого материала: перекраска не портит файлы проекта, а четыре колеса красятся вместе.
+        private void CopyMaterials()
+        {
+            foreach (Renderer part in GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] slots = part.sharedMaterials;
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    string key = slots[i].name;
+                    if (!materials.TryGetValue(key, out Material copy))
+                        materials[key] = copy = new Material(slots[i]) { name = key };
+                    slots[i] = copy;
+                }
+                part.sharedMaterials = slots;
+            }
+        }
+
+        // Показать другую машину. Характеристики меняет тот, кто вызывает.
+        public void UseModel(string id)
+        {
+            CarModel next = System.Array.Find(models, m => m.id == id) ?? models[0];
+            if (next == Model) return;
+            if (Model != null) Model.gameObject.SetActive(false);
+            Model = next;
+            Model.gameObject.SetActive(true);
+        }
+
+        private Light Lamp(string title, Vector3 place, float range)
+        {
+            var lamp = new GameObject(title, typeof(Light)).GetComponent<Light>();
+            lamp.transform.SetParent(transform, false);
+            lamp.transform.localPosition = place;
+            lamp.type = LightType.Point;
+            lamp.range = range;
+            lamp.shadows = LightShadows.None;
+            lamp.enabled = false;
+            return lamp;
+        }
+
+        public void Apply(CarLook look)
+        {
+            if (materials.TryGetValue("CarPaint", out Material paint))
+            {
+                bool matte = look.finish == 2, stickers = look.livery > 0 && Model.liveryMask != null;
+                if (stickers) PaintLivery(look.paint, look.second);
+                paint.SetTexture(BaseMapId, stickers ? livery : null);
+                paint.SetColor(BaseColorId, stickers ? Color.white : look.paint);
+                paint.SetFloat(MetallicId, look.finish == 1 ? 0.5f : 0f);
+                paint.SetFloat(SmoothnessId, matte ? 0.32f : 0.62f);
+                paint.SetFloat(CoatId, matte ? 0f : 1f);
+            }
+            Tone("CarRim", BaseColorId, look.rims);
+            Tone("CarCaliper", BaseColorId, look.calipers);
+            tint = Mathf.Clamp(look.tint, 0, TintAlpha.Length - 1);
+            if (Model.wing != null) Model.wing.SetActive(look.wing);
+            foreach (Light lamp in neon)
+            {
+                lamp.enabled = look.neon;
+                lamp.color = look.neonColor;
+                lamp.intensity = 9f;
+            }
+        }
+
+        // Наклейки остались от модели, а цвета под ними — игрока.
+        private void PaintLivery(Color main, Color second)
+        {
+            string key = ColorUtility.ToHtmlStringRGB(main.gamma) + ColorUtility.ToHtmlStringRGB(second.gamma);
+            Texture2D liveryMask = Model.liveryMask;
+            if (key == liveryKey && maskOf == liveryMask) return;
+            liveryKey = key;
+            if (maskOf != liveryMask)
+            {
+                maskOf = liveryMask;
+                if (livery != null) Destroy(livery);
+                mask = liveryMask.GetPixels32();
+                painted = new Color32[mask.Length];
+                livery = new Texture2D(liveryMask.width, liveryMask.height, TextureFormat.RGBA32, true) { name = "Livery", anisoLevel = 8 };
+            }
+            Color a = main.gamma, b = second.gamma;
+            for (int i = 0; i < mask.Length; i++)
+            {
+                Color32 m = mask[i];
+                painted[i] = new Color32((byte)Mathf.Min(255f, m.r * a.r + m.g * b.r + m.b), (byte)Mathf.Min(255f, m.r * a.g + m.g * b.g + m.b),
+                    (byte)Mathf.Min(255f, m.r * a.b + m.g * b.b + m.b), 255);
+            }
+            livery.SetPixels32(painted);
+            livery.Apply(true);
+        }
+
+        // Красит материал и его варианты: у разных моделей они называются «Taillight», «Taillight Plain» и так далее.
+        private void Tone(string material, int property, Color color)
+        {
+            if (!variants.TryGetValue(material, out List<Material> found))
+            {
+                variants[material] = found = new List<Material>();
+                foreach (KeyValuePair<string, Material> pair in materials)
+                    if (pair.Key == material || pair.Key.StartsWith(material + " ")) found.Add(pair.Value);
+            }
+            foreach (Material one in found) one.SetColor(property, color);
+        }
+
+        public bool Parked { get; set; }          // стоит в гараже: подвеска в покое, колёса прямо
+
+        private void LateUpdate()
+        {
+            // На паузе показываем посадку сразу, чтобы изменения клиренса и развала были видны.
+            bool frozen = Time.timeScale == 0f;
+            float follow = frozen ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 60f);
+            Transform[] hubs = Model.hubs, rims = Model.rims;
+            for (int i = 0; i < 4; i++)
+            {
+                Wheel wheel = vehicle.Wheels[i];
+                float size = wheel.Radius / Model.wheelRadius;
+                Vector3 hub = wheel.topLocal;
+                hub.y = Mathf.Lerp(hubs[i].localPosition.y, Parked ? wheel.RestHubLocal : wheel.HubHeightLocal, Parked ? 1f : follow);
+                hubs[i].localPosition = hub;
+
+                float lean = wheel.axle.camber + wheel.axle.camberGain * (Parked ? 0f : wheel.compression - wheel.staticCompression);
+                float side = wheel.isLeft ? 1f : -1f;
+                hubs[i].localRotation = Quaternion.Euler(0f, Parked ? 0f : wheel.steerAngle, 0f) * Quaternion.Euler(0f, 0f, side * lean);
+
+                // Левое колесо развёрнуто лицом наружу, поэтому крутится в обратную сторону.
+                rims[i].localRotation = wheel.isLeft
+                    ? Quaternion.Euler(0f, 180f, 0f) * Quaternion.Euler(-wheel.spinAngle, 0f, 0f)
+                    : Quaternion.Euler(wheel.spinAngle, 0f, 0f);
+                hubs[i].localScale = Vector3.one * size;
+                rims[i].localScale = new Vector3(wheel.axle.tire.width / Model.tireWidth / size, 1f, 1f);
+            }
+            if (!simpleLights) Shader.SetGlobalMatrix(PlayerCarId, transform.worldToLocalMatrix);   // трава внутри машины не растёт
+            float turn = (vehicle.Wheels[0].steerAngle + vehicle.Wheels[1].steerAngle) * 0.5f;
+            if (Model.steering != null) Model.steering.localRotation = Quaternion.AngleAxis(turn * SteeringRatio, Model.steeringAxis);
+
+            UpdateLights();
+            if (!frozen) UpdateDiscs(Time.deltaTime);
+        }
+
+        private static readonly int PlayerCarId = Shader.PropertyToID("_PlayerCar");
+
+        private void UpdateLights()
+        {
+            bool braking = vehicle.brake > 0.05f && (Time.timeScale > 0f || Frozen);
+            Color rear = braking ? brakeGlow : LightsOn ? new Color(0.9f, 0.02f, 0.012f) : Color.black;
+            Tone("Taillight", EmissionId, rear);
+            Tone("CarGlassRed", EmissionId, rear * 0.22f);
+            Tone("CarHeadlight", EmissionId, LightsOn ? new Color(5.5f, 5.8f, 6.4f) : Color.black);
+            foreach (Light lamp in Model.headlights)
+            {
+                lamp.enabled = LightsOn;
+                lamp.shadows = GameOptions.HeadlightShadows && !simpleLights ? LightShadows.Soft : LightShadows.None;
+            }
+            brakeLamp.enabled = braking || LightsOn;
+            brakeLamp.intensity = braking ? 1.7f : 0.14f;
+            Tone("CarGlass", BaseColorId, new Color(0.004f, 0.005f, 0.006f, InsideView ? 0.12f : TintAlpha[tint]));
+        }
+
+        // Долгое торможение раскаляет диски: сквозь спицы видно красное свечение.
+        private void UpdateDiscs(float dt)
+        {
+            float work = vehicle.brake * vehicle.Body.linearVelocity.magnitude / 55f;
+            DiscHeat = Mathf.Clamp01(DiscHeat + (work * 0.55f - DiscHeat * 0.22f) * dt);
+            float glow = Mathf.InverseLerp(0.3f, 1f, DiscHeat);
+            Tone("CarDisc", EmissionId, new Color(4.5f, 0.75f, 0.1f) * (glow * glow));
+        }
+
+        private void OnDestroy()
+        {
+            foreach (Material material in materials.Values) Destroy(material);
+            if (livery != null) Destroy(livery);
+        }
+    }
+}
