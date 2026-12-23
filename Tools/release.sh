@@ -1,0 +1,21 @@
+#!/bin/bash
+# Выпуск версии на GitHub: bash Tools/release.sh 5 описание.md
+# До запуска: игра собрана в Builds/Windows, проверки пройдены, всё закоммичено.
+set -e
+cd "$(dirname "$0")/.."
+version="$1"; notes="$2"; gh="/c/Program Files/GitHub CLI/gh.exe"
+[ -n "$version" ] && [ -f "$notes" ] || { echo "Нужны номер версии и файл с описанием"; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "Есть незакоммиченные правки"; exit 1; }
+git push origin main
+zip="Builds/ApexRacing_v$version.zip"
+[ -f "$zip" ] || python -X utf8 - "$zip" <<'P'
+import os, sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+    for root, dirs, files in os.walk('Builds/Windows'):
+        dirs[:] = [d for d in dirs if 'DoNotShip' not in d]
+        for name in files:
+            if name == 'benchmark.txt': continue
+            path = os.path.join(root, name)
+            z.write(path, os.path.join('ApexRacing', os.path.relpath(path, 'Builds/Windows')))
+P
+"$gh" release create "v$version" "$zip" --repo Signa-Inc/Apex-Racing --target "$(git rev-parse HEAD)" --title "Версия $version" --notes-file "$notes"
