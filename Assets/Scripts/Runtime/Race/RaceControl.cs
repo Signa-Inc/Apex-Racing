@@ -56,6 +56,8 @@ namespace ApexRacing
         public RaceChoice Laps { get; private set; }
         public RaceChoice Level { get; private set; }
         public RaceChoice DragRival { get; private set; }
+        public RaceChoice DragPower { get; private set; }
+        public RaceChoice DragLevel { get; private set; }
 
         private static readonly int[] LapCounts = { 1, 2, 3, 5, 10 };
         private static readonly float[] Skills = { 0.76f, 0.86f, 0.94f };
@@ -76,8 +78,12 @@ namespace ApexRacing
             RivalCount = new RaceChoice("rivals", "Соперники", "Сколько машин на старте кроме тебя", 2, Enumerable.Range(1, rivals.Length).Select(i => i.ToString()).ToArray());
             Laps = new RaceChoice("laps", "Круги", "Круг на полигоне — 3,65 км, в городе — 2 км, в ралли — 6,5 км", 1, LapCounts.Select(l => l.ToString()).ToArray());
             Level = new RaceChoice("level", "Уровень соперников", "Машины у них под стать твоей, меняется мастерство", 1, "Лёгкий", "Средний", "Сильный");
-            DragRival = new RaceChoice("drag", "Соперник", "Равный едет на такой же машине, как у тебя", 0,
-                "Равный", "Silvia, 14,5 с", "Трек, 12,6 с", "Драг, 10,3 с");
+            DragRival = new RaceChoice("dragcar", "Машина соперника", "На чём он выйдет против тебя", 0,
+                new[] { "Такая же, как моя" }.Concat(CarLibrary.All.Select(c => c.title)).ToArray());
+            DragPower = new RaceChoice("dragpower", "Силы", "Уравнять — мощность соперника подгоняется под твою машину. Завод и драг-конфиг — как есть", 0,
+                "Уравнять", "Как с завода", "Драг-конфиг");
+            DragLevel = new RaceChoice("draglevel", "Сложность", "Реакция на светофоре и умение тронуться. У профи ошибаться нельзя", 1,
+                "Лёгкий", "Средний", "Сложный", "Профи");
             foreach (Vehicle rival in rivals) rival.gameObject.SetActive(false);
             tree.gameObject.SetActive(false);
             ghost.gameObject.SetActive(false);
@@ -100,6 +106,11 @@ namespace ApexRacing
 
         // --- Запуск ---
 
+        // Соперник в драге: во сколько раз дольше едет на равных машинах, реакция и сколько газа даёт на старте.
+        private static readonly float[] DragPace = { 1.07f, 1.03f, 1f, 0.985f };
+        private static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.28f, 0.48f), new Vector2(0.14f, 0.27f), new Vector2(0.05f, 0.13f) };
+        private static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
+
         // Фальстарт: старт повторяют. Второй подряд и дальше — ещё и штраф ко времени.
         private const float FoulPause = 2f, FoulPenalty = 0.5f;
         private int fouls;
@@ -113,15 +124,22 @@ namespace ApexRacing
             Prepare(RaceKind.Drag);
             fouls = afterFoul ? fouls + 1 : 0;
             foulTime = 0f;
-            CarInfo silvia = CarLibrary.All[0];
-            Vehicle rival = DragRival.Value == 0 ? Bring(0, session.Info, session.car.Spec.Copy())
-                : Bring(0, silvia, silvia.Presets[new[] { 0, 0, 3, 1 }[DragRival.Value]].Build(silvia.Stock));
-            string name = DragRival.Value == 0 ? Names[0] : $"{Names[0]}, {DragRival.names[DragRival.Value].Split(',')[0]}";
-            rival.Assists.launchControl = true;
+            int level = DragLevel.Value;
+            CarInfo info = DragRival.Value == 0 ? session.Info : CarLibrary.All[DragRival.Value - 1];
+            CarSpec spec;
+            if (DragPower.Value == 0)
+            {
+                float own = DragEstimate.Time(session.car.Spec, GameSession.GripBoost);
+                spec = info == session.Info && level == 2 ? session.car.Spec.Copy() : DragEstimate.Match(info, own * DragPace[level], GameSession.GripBoost);
+            }
+            else spec = info.Presets[DragPower.Value - 1].Build(info.Stock);
+            Vehicle rival = Bring(0, info, spec);
+            string name = DragRival.Value == 0 ? Names[level] : $"{Names[level]}, {info.title}";
+            rival.Assists.launchControl = level > 0;
             OwnLaunch = session.car.Assists.launchControl;
             HoldLaunch();
             Drag = new DragRace(tree, session.car, rival, name, startLine, Vector3.forward,
-                UnityEngine.Random.Range(2.6f, 4.4f), UnityEngine.Random.Range(0.17f, 0.42f));
+                UnityEngine.Random.Range(2.6f, 4.4f), UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y), DragLaunch[level]);
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
             Drag.Finished += () => ShowResults = true;
             Ready();

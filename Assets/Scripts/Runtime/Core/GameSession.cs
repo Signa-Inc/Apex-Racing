@@ -67,6 +67,7 @@ namespace ApexRacing
             TakeCar(Info);
             UseDriving();
             GameOptions.Changed += UseDriving;
+            driftHud.Session = this;
             hud.BuildPauseButtons(this);
             var mirror = new GameObject("Car Mirror");
             mirror.SetActive(false);
@@ -161,6 +162,7 @@ namespace ApexRacing
             }
             if (OptionsOpen)
             {
+                if (options.Listening) { options.ReadKey(keys); return; }
                 if (keys.escapeKey.wasPressedThisFrame) options.Close();
                 return;
             }
@@ -171,41 +173,49 @@ namespace ApexRacing
             }
             if (menu.IsOpen)
             {
-                if (keys.tabKey.wasPressedThisFrame && Time.timeScale == 0f) OpenTuning();
+                if (Controls.Pressed(Act.Tuning) && Time.timeScale == 0f) OpenTuning();
                 return;
             }
 
             if (garage.IsOpen)
             {
-                bool close = keys.escapeKey.wasPressedThisFrame || keys.tabKey.wasPressedThisFrame && !garage.IsTyping;
+                bool close = keys.escapeKey.wasPressedThisFrame || Controls.Pressed(Act.Tuning) && !garage.IsTyping;
                 if (close) garage.Close();
                 for (int i = 0; i < PresetKeys.Length && garage.IsOpen && !garage.IsTyping; i++)
                     if (keys[PresetKeys[i]].wasPressedThisFrame) garage.Pick(Presets[i]);
                 return;
             }
 
-            if (keys.tabKey.wasPressedThisFrame)
+            if (Controls.Pressed(Act.Tuning))
             {
                 OpenTuning();
                 return;
             }
-            if (keys.pKey.wasPressedThisFrame)
+            if (Controls.Pressed(Act.Photo))
             {
                 OpenPhoto();
                 return;
             }
-            if (keys.oKey.wasPressedThisFrame)
+            if (Controls.Pressed(Act.Replay))
             {
                 OpenReplay();
                 return;
             }
             if (hud.Paused && hud.PauseKeys(keys)) return;
             if (keys.escapeKey.wasPressedThisFrame) hud.SetPaused(!hud.Paused);
-            if (keys.gKey.wasPressedThisFrame)
+            if (Controls.Pressed(Act.Graphics))
                 driftHud.Say(GameOptions.NextLevel() ? $"Графика: {GameOptions.LevelName}" : "Графика своя, меняется в параметрах", UiKit.Paper);
-            if (keys.tKey.wasPressedThisFrame) hud.ToggleTelemetry();
-            if (keys.minusKey.wasPressedThisFrame) ChangeVolume(-0.1f);
-            if (keys.equalsKey.wasPressedThisFrame) ChangeVolume(0.1f);
+            if (Controls.Pressed(Act.Telemetry)) hud.ToggleTelemetry();
+            if (Controls.Pressed(Act.Quieter)) ChangeVolume(-0.1f);
+            if (Controls.Pressed(Act.Louder)) ChangeVolume(0.1f);
+            if (Controls.Pressed(Act.Clean))
+            {
+                GameOption clean = GameOptions.Find("clean");
+                GameOptions.Set(clean, 1 - clean.Value);
+                driftHud.Hush();
+                if (GameOptions.Clean) hud.ShowBriefly(1.8f);
+                driftHud.Say(GameOptions.Clean ? $"Чистый экран. Вернуть: {Controls.Name(Act.Clean)}" : "Приборы на месте", UiKit.Paper, null, 1.7f);
+            }
             if (hud.Paused) return;
             for (int i = 0; i < PresetKeys.Length; i++)
                 if (keys[PresetKeys[i]].wasPressedThisFrame && Sure(PresetKeys[i], "С другим конфигом заезд начнётся заново")) UsePreset(Presets[i]);
@@ -215,20 +225,34 @@ namespace ApexRacing
                 return;
             }
             // Упёрся в стену и жмёт газ: подсказываем, как выбраться.
-            bool pushing = (keys.wKey.isPressed || keys.upArrowKey.isPressed) && !keys.spaceKey.isPressed && race.Kind == RaceKind.None && car.Body.linearVelocity.magnitude < 0.7f;
+            bool pushing = Controls.Held(Act.Gas) && !Controls.Held(Act.Handbrake) && race.Kind == RaceKind.None && car.Body.linearVelocity.magnitude < 0.7f;
             blocked = pushing ? blocked + Time.deltaTime : 0f;
             if (blocked > 1.5f)
             {
                 blocked = -4f;
-                driftHud.Say("S: сдать назад    R: вернуться на дорогу", UiKit.Paper, null, 3f);
+                driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    {Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
             }
-            if (keys.nKey.wasPressedThisFrame && Sure(Key.N, "Заезд прервётся")) GoToOtherTrack();
-            if (keys.lKey.wasPressedThisFrame)
+            if (Controls.Pressed(Act.Place) && Sure(Controls.Find(Act.Place).Key, "Заезд прервётся")) GoToOtherTrack();
+            if (Controls.Pressed(Act.DayTime))
             {
                 dayTime.Choose(dayTime.Current + 1);
                 driftHud.Say(dayTime.CurrentName, UiKit.Paper);
             }
-            if (keys.rKey.wasPressedThisFrame || car.transform.position.y < -4f) ReturnToTrack();
+            if (Controls.Pressed(Act.Return) || car.transform.position.y < -4f) ReturnToTrack();
+            Swim();
+        }
+
+        // В воде машина вязнет. Заехала глубоко — возвращаем на дорогу.
+        private float drowned;
+        private void Swim()
+        {
+            float depth = Lake.DepthAt(car.transform.position);
+            if (depth > 0.15f) car.Body.linearVelocity *= Mathf.Exp(-Time.deltaTime * Mathf.Min(depth, 1.2f) * 2.6f);
+            drowned = depth > 0.8f ? drowned + Time.deltaTime : 0f;
+            if (drowned < 1.1f) return;
+            drowned = 0f;
+            driftHud.Say("Глубоко. Машина снова на дороге", UiKit.Paper, null, 2f);
+            ReturnToTrack();
         }
 
         private float blocked;
@@ -357,7 +381,7 @@ namespace ApexRacing
             if (original == null || !original.SameTuning(Setup, Stock))
             {
                 garage.KeepDropped(Setup.Copy(Setup.name));
-                driftHud.Say("Правки не потеряны: вернуть можно в настройке, Tab", UiKit.Paper, null, 4f);
+                driftHud.Say("Правки не потеряны: вернуть можно в настройке", UiKit.Paper, null, 4f);
             }
             else driftHud.Say($"Конфиг «{preset.name}»", UiKit.Paper, null, 3f);
             CarSetup setup = preset.Copy(preset.name);

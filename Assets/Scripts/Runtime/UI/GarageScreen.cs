@@ -134,7 +134,7 @@ namespace ApexRacing
                 }
             }
             ReloadSetups();
-            backButton.text = session.InMenu ? "Назад в меню (Tab)" : "За руль (Tab)";
+            backButton.text = session.InMenu ? "Назад в меню" : "За руль";
             screen.style.display = DisplayStyle.Flex;
             Arrange(screen.layout.size);
             session.hud.SetDrivingVisible(false);

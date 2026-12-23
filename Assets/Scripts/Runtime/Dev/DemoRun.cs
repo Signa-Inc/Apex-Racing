@@ -29,7 +29,7 @@ namespace ApexRacing
 
         private string captureFolder;
         private SoundProbe sound;
-        private static readonly string[] Modes = { "-demo", "-capture", "-keytest", "-gputest", "-benchmark", "-garagetest", "-laps", "-drift", "-look", "-menutest", "-racetest", "-script" };
+        private static readonly string[] Modes = { "-demo", "-capture", "-keytest", "-gputest", "-benchmark", "-garagetest", "-laps", "-drift", "-look", "-menutest", "-racetest", "-script", "-perf" };
         // Идёт проверка без человека: меню не открываем, сохранения игрока не трогаем.
         public static bool Active { get; } = Array.Exists(Environment.GetCommandLineArgs(), arg => Array.IndexOf(Modes, arg) >= 0);
         // Большая часть проверок написана под честную физику, поэтому без -arcade они едут на ней.
@@ -85,6 +85,12 @@ namespace ApexRacing
                 Application.logMessageReceived += StopOnError;
                 captureFolder = args[raceTest + 1];
                 StartCoroutine(RaceTest());
+                return;
+            }
+            int perf = Array.IndexOf(args, "-perf");
+            if (perf >= 0)
+            {
+                StartCoroutine(Perf(args[perf + 1], perf + 2 < args.Length && int.TryParse(args[perf + 2], out int level) ? level : 3));
                 return;
             }
             int script = Array.IndexOf(args, "-script");

@@ -137,8 +137,8 @@ namespace ApexRacing
     public class OptionsPanel : VisualElement
     {
         public event Action Closed;
-        private const string Sound = "Звук";
-        private static readonly string[] Tabs = { GameOptions.Picture, GameOptions.Effects, GameOptions.Display, GameOptions.Control, Sound };
+        private const string Sound = "Звук", KeysTab = "Клавиши";
+        private static readonly string[] Tabs = { GameOptions.Picture, GameOptions.Effects, GameOptions.Display, GameOptions.Control, KeysTab, Sound };
         private readonly List<Action> refresh = new();
         private readonly ChoiceList[] pages = new ChoiceList[Tabs.Length];
         private readonly Button[] tabs = new Button[Tabs.Length];
@@ -172,6 +172,7 @@ namespace ApexRacing
                 body.Add(page);
                 if (i == 0) AddLevels(page);
                 if (i == 2) AddScreen(page);
+                if (Tabs[i] == KeysTab) AddKeys(page);
                 foreach (GameOption option in GameOptions.All.Where(o => o.group == Tabs[i])
                              .OrderBy(o => o.id switch { "blur" or "vsync" => 0, "limit" => 1, _ => 2 }))
                     AddOption(page, option);
@@ -205,11 +206,72 @@ namespace ApexRacing
         }
 
         // При выключении крайней кнопки фокус может уйти со строки.
-        private void Navigate(NavigationMoveEvent e) => active.Navigate(e);
+        private void Navigate(NavigationMoveEvent e)
+        {
+            // Ждём клавишу: стрелка сейчас — ответ игрока, а не переход по строкам.
+            if (listening != null) { e.StopPropagation(); focusController.IgnoreEvent(e); return; }
+            active.Navigate(e);
+        }
+
+        // --- Клавиши ---
+
+        private Controls.Bind listening;
+        private int listenFrame;
+        public bool Listening => listening != null;
+
+        private void AddKeys(ChoiceList page)
+        {
+            foreach (Controls.Bind bind in Controls.All)
+            {
+                Controls.Bind one = bind;
+                VisualElement row = page.AddRow(bind.title, "Нажми на клавишу справа, потом на новую. Если она уже занята, действия поменяются клавишами", _ => Listen(one));
+                row.name = "key-" + bind.act;
+                Button cap = MakeButton("", () => Listen(one), "btn--key");
+                row.Add(cap);
+                refresh.Add(() =>
+                {
+                    cap.text = listening == one ? "Нажми клавишу" : Controls.Name(one.Key) + (one.spare != UnityEngine.InputSystem.Key.None && listening == null ? "  или  " + Controls.Name(one.spare) : "");
+                    cap.EnableInClassList("btn--on", listening == one);
+                });
+            }
+            VisualElement back = page.AddRow("Вернуть как было", "Все клавиши станут стандартными", _ => { });
+            back.Add(MakeButton("Сбросить", () => { Controls.Reset(); help.text = "Клавиши стандартные"; Refresh(); }, "btn--key"));
+        }
+
+        private void Listen(Controls.Bind bind)
+        {
+            listening = bind;
+            listenFrame = Time.frameCount;
+            Refresh();
+            help.text = $"{bind.title}: нажми новую клавишу. Esc — оставить прежнюю";
+        }
+
+        // Зовёт сессия каждый кадр, пока ждём клавишу.
+        public void ReadKey(UnityEngine.InputSystem.Keyboard keys)
+        {
+            if (Time.frameCount == listenFrame) return;
+            foreach (UnityEngine.InputSystem.Controls.KeyControl key in keys.allKeys)
+            {
+                if (key == null || !key.wasPressedThisFrame) continue;
+                Controls.Bind bind = listening;
+                if (key.keyCode == UnityEngine.InputSystem.Key.Escape) help.text = "Осталась прежняя клавиша";
+                else if (!Controls.Allowed(key.keyCode)) { help.text = $"{Controls.Name(key.keyCode)} занята игрой, выбери другую"; return; }
+                else
+                {
+                    Controls.Bind other = Controls.Set(bind.act, key.keyCode);
+                    help.text = $"{bind.title}: {Controls.Name(bind.Key)}" + (other == null ? "" : $". «{other.title}» теперь на {Controls.Name(other.Key)}");
+                }
+                listening = null;
+                Refresh();
+                Focus();
+                return;
+            }
+        }
 
         public void Close()
         {
             if (!IsOpen) return;
+            listening = null;
             panel?.visualTree.UnregisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
             style.display = DisplayStyle.None;
             if (!DemoRun.Active) PlayerPrefs.Save();
@@ -328,7 +390,7 @@ namespace ApexRacing
                 set(Mathf.Clamp01(volume));
                 Refresh();
             }
-            VisualElement row = pages[4].AddRow(title, hint, step => Set(get() + step * 0.05f));
+            VisualElement row = pages[Tabs.Length - 1].AddRow(title, hint, step => Set(get() + step * 0.05f));
             var slider = new Slider(0f, 1f) { fill = true };
             slider.style.width = Length.Percent(40);
             Label value = Big("", 26, Paper);

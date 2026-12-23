@@ -28,6 +28,7 @@ namespace ApexRacing.EditorTools
             rally.jumps = numbers.Skip(numbers.Length - 1 - jumps).Take(jumps).Select(n => (int)n).ToArray();
             rally.path = BuildRoad(rally.transform, numbers.Take(numbers.Length - 1 - jumps).ToArray());
             BuildSigns(rally);
+            RallyScenery.Build(rally);
             Debug.Log($"[SETUP] World: {terrain.terrainData.treeInstanceCount} trees and rocks, rally {rally.path.points.Length * rally.path.spacing:0} m, {jumps} jumps");
             return rally;
         }
@@ -78,8 +79,8 @@ namespace ApexRacing.EditorTools
 
             data.terrainLayers = new[]
             {
-                Layer("Grass", "leafy_grass", 7f, new Color(0.50f, 0.86f, 0.52f), 0.8f), Layer("Forest", "forrest_ground_01", 6f, new Color(0.46f, 0.60f, 0.46f), 1f),
-                Layer("Rock", "aerial_rocks_02", 37f, new Color(0.74f, 0.82f, 0.92f), 1.2f), Layer("Dirt", "rocky_trail_02", 5f, new Color(0.76f, 0.94f, 1f), 1f)
+                Layer("Grass", "leafy_grass", 7f, new Color(0.52f, 0.80f, 0.46f), 0.8f), Layer("Forest", "forrest_ground_01", 6f, new Color(0.46f, 0.60f, 0.46f), 1f),
+                Layer("Rock", "aerial_rocks_02", 62f, new Color(0.74f, 0.82f, 0.92f), 1.2f), Layer("Dirt", "rocky_trail_02", 5f, new Color(0.76f, 0.94f, 1f), 1f)
             };
             byte[] parts = Read<byte>("layers");
             var maps = new float[1024, 1024, 4];
@@ -113,6 +114,9 @@ namespace ApexRacing.EditorTools
             terrain.treeBillboardDistance = 5000f;             // рисованных вместо деревьев картинок нет
             terrain.treeCrossFadeLength = 0f;
             terrain.shadowCastingMode = ShadowCastingMode.On;
+            var forest = item.AddComponent<Forest>();
+            forest.terrain = terrain;
+            forest.palettes = TreeMaker.Autumn();
             terrain.reflectionProbeUsage = ReflectionProbeUsage.Off;
             return terrain;
         }
@@ -147,8 +151,8 @@ namespace ApexRacing.EditorTools
             Material bloom = ProvingGroundBuilder.GetMaterial("Flowers", "ApexRacing/Grass");
             bloom.shader = material.shader;
             bloom.SetTexture("_BaseMap", Picture(Textures + "flowers.png"));
-            bloom.SetColor("_BaseColor", new Color(1.25f, 1.2f, 1.2f));
-            bloom.SetColor("_DryColor", new Color(1.25f, 1.2f, 1.2f));
+            bloom.SetColor("_BaseColor", new Color(1.05f, 1.02f, 1.02f));
+            bloom.SetColor("_DryColor", new Color(1.05f, 1.02f, 1.02f));
             bloom.enableInstancing = true;
             DetailPrototype Tuft(int kind, float low, float high) => new DetailPrototype
             {
@@ -175,7 +179,7 @@ namespace ApexRacing.EditorTools
                     {
                         if (amount[z * 2048 + x] < 2) continue;
                         float field = Mathf.PerlinNoise(x * 0.021f + kind * 71f + 9f, z * 0.021f + kind * 37f + 5f);
-                        if (field > 0.63f && random.NextDouble() < (field - 0.6f) * 4f) map[z, x] = 1 + random.Next(2);
+                        if (field > 0.58f && random.NextDouble() < (field - 0.55f) * 4.5f) map[z, x] = 1 + random.Next(2);
                     }
                 data.SetDetailLayer(0, 0, kind + 2, map);
             }
@@ -224,7 +228,9 @@ namespace ApexRacing.EditorTools
 
         private static void PlantTrees(TerrainData data)
         {
-            Material fir = ProvingGroundBuilder.Paint("FirTwigs", new Color(0.66f, 0.78f, 0.70f), 0.12f);
+            Material fir = ProvingGroundBuilder.Paint("FirTwigs", new Color(0.54f, 0.64f, 0.56f), 0.12f);
+            fir.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Art/Shaders/Leaves.shader");
+            fir.SetFloat("_Through", 0.35f);
             fir.SetTexture("_BaseMap", Picture(Textures + "fir_twig.png"));
             fir.SetFloat("_AlphaClip", 1f);
             fir.SetFloat("_Cutoff", 0.35f);

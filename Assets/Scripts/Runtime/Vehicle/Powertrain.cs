@@ -93,6 +93,8 @@ namespace ApexRacing
             return ratio * spec.gearbox.finalDrive;
         }
 
+        public float arcadePower = 1f;                               // в аркаде мотор тянет чуть сильнее настоящего
+
         private const int NoGear = int.MinValue;
         private int waiting = NoGear;
         public int Target => waiting == NoGear ? Gear : waiting;     // передача, которая будет включена в итоге
@@ -159,6 +161,7 @@ namespace ApexRacing
             EngineSpeed = Mathf.Max(EngineSpeed, spec.engine.idleRpm * RpmToRad * 0.5f);
 
             float output = clutchTorque * ratio * efficiency;
+            if (Gear > 0 && output > 0f) output *= arcadePower;
             drivelineTorque = output;
             wheelTorque[0] = wheelTorque[1] = output * frontShare * 0.5f;
             wheelTorque[2] = wheelTorque[3] = output * rearShare * 0.5f;
@@ -245,12 +248,14 @@ namespace ApexRacing
             NitroLeft = Mathf.Max(0f, NitroLeft - dt / spec.nitro.seconds);
         }
 
-        private static void LockAxle(float dt, Wheel left, Wheel right, DifferentialSpec diff, float inputTorque)
+        private void LockAxle(float dt, Wheel left, Wheel right, DifferentialSpec diff, float inputTorque)
         {
             // Момент того же знака, что и вращение колёс, — это разгон.
             float direction = inputTorque * (left.spinSpeed + right.spinSpeed);
             float ramp = direction >= 0f ? diff.accelLock : diff.decelLock;
-            float limit = diff.welded ? float.MaxValue : (diff.preload + ramp * Mathf.Abs(inputTorque)) * dt;
+            // В аркаде вывешенное колесо не раскручивается вхолостую: разницу скоростей гасит вязкая муфта.
+            float sticky = arcadePower > 1f ? 140f * Mathf.Max(0f, Mathf.Abs(left.spinSpeed - right.spinSpeed) - 6f) : 0f;
+            float limit = diff.welded ? float.MaxValue : (diff.preload + sticky + ramp * Mathf.Abs(inputTorque)) * dt;
 
             float inertia = left.axle.tire.inertia;
             float impulse = Mathf.Clamp((left.spinSpeed - right.spinSpeed) * inertia * 0.5f, -limit, limit);

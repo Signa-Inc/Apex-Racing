@@ -45,7 +45,27 @@ namespace ApexRacing.Tests
             Assert.That(report.brakeDistance, Is.InRange(32f, 42f), "торможение");
         }
 
+        private static readonly string[] Everyone = System.Array.ConvertAll(CarLibrary.All, car => car.id);
+        private static readonly string[] Others = System.Array.FindAll(Everyone, id => id != "s15");
         private static readonly string[] Hypercars = { "chiron", "laferrari", "revuelto", "gemera", "p1", "zonda" };
+
+        [TestCase("ae86", 6.2f, 14.3f, 235f)]
+        [TestCase("rx7", 4.8f, 12.9f, 280f)]
+        [TestCase("r35", 3.2f, 11.2f, 315f)]
+        [TestCase("m5f90", 3.3f, 11.1f, 315f)]
+        [TestCase("vaz2107", 6f, 14.2f, 235f)]
+        [TestCase("gt500", 3.7f, 11.4f, 300f)]
+        [TestCase("gt3", 3.5f, 11.4f, 318f)]
+        [TestCase("f40", 4.1f, 11.9f, 320f)]
+        [TestCase("vanta", 2.4f, 9.5f, 370f)]
+        public void NewCarsMatchRoadTests(string car, float to100, float quarter, float top)
+        {
+            CarReport report = Measure(car, 0);
+            Assert.That(report.to100, Is.InRange(to100 - 0.8f, to100 + 0.8f), "0–100");
+            Assert.That(report.quarterTime, Is.InRange(quarter - 0.9f, quarter + 0.9f), "402 м");
+            Assert.That(report.topSpeed, Is.InRange(top - 28f, top + 28f), "максималка");
+            Assert.That(report.brakeDistance, Is.InRange(24f, 42f), "торможение");
+        }
 
         [TestCase("chiron", 2.5f, 9.7f, 420f)]
         [TestCase("laferrari", 2.9f, 9.9f, 350f)]
@@ -87,7 +107,7 @@ namespace ApexRacing.Tests
 
         // Тот же «новичок с клавиатурой», что и в DriveFeelTests: угол видит с опозданием, умеет только нажимать и отпускать.
         [Test]
-        public void BeginnerDriftsEveryCar([Values("r34", "supra", "m5e34", "p911", "s1", "chiron", "laferrari", "revuelto", "gemera", "p1", "zonda")] string car, [Values(32f, 42f)] float target)
+        public void BeginnerDriftsEveryCar([ValueSource(nameof(Others))] string car, [Values(32f, 42f)] float target)
         {
             CarInfo info = CarLibrary.Find(car);
             using var lab = new CarLab(info.Presets[2].Build(info.Stock));
@@ -116,7 +136,7 @@ namespace ApexRacing.Tests
         }
 
         [Test]
-        public void EveryCarStandsAndStaysStraight([Values("r34", "supra", "m5e34", "p911", "s1", "chiron", "laferrari", "revuelto", "gemera", "p1", "zonda")] string car)
+        public void EveryCarStandsAndStaysStraight([ValueSource(nameof(Others))] string car)
         {
             using var lab = new CarLab(CarLibrary.Find(car).Stock.Copy());
             float height = lab.car.transform.position.y;
@@ -127,8 +147,36 @@ namespace ApexRacing.Tests
             Assert.That(lab.car.SpeedKmh, Is.GreaterThan(190f));
         }
 
+        // В гараже не должно быть слова «нет» вместо замера.
         [Test]
-        public void SlidersFitEveryCar([Values("s15", "r34", "supra", "m5e34", "p911", "s1", "chiron", "laferrari", "revuelto", "gemera", "p1", "zonda")] string car)
+        public void EveryPresetIsMeasured([ValueSource(nameof(Everyone))] string car, [Values(0, 1, 2, 3, 4, 5)] int preset)
+        {
+            CarReport report = Measure(car, preset);
+            Assert.That(report.to100, Is.InRange(1.5f, 9f), "0–100");
+            Assert.That(report.quarterTime, Is.InRange(7.5f, 17f), "402 м");
+            Assert.That(report.brakeDistance, Is.InRange(18f, 60f), "торможение");
+            Assert.That(report.gripSlow, Is.GreaterThan(0.6f), "поворот");
+        }
+
+        // Стенд поставили чуть косо: водитель обязан выровнять машину и доехать четверть мили.
+        [Test]
+        public void BenchDriverKeepsStraight([ValueSource(nameof(Everyone))] string car)
+        {
+            CarInfo info = CarLibrary.Find(car);
+            var report = new CarReport();
+            var scene = EditorSceneManager.NewPreviewScene();
+            using (var bench = new TestBench(scene))
+            {
+                IEnumerator run = bench.Run(info.Presets[2].Build(info.Stock), report);
+                for (int i = 0; run.MoveNext() && report.quarterTime <= 0f; i++)
+                    if (i == 500 || i == 800) bench.car.Body.angularVelocity += Vector3.up * 0.15f;
+            }
+            EditorSceneManager.ClosePreviewScene(scene);
+            Assert.That(report.quarterTime, Is.InRange(7.5f, 17f), "402 м");
+        }
+
+        [Test]
+        public void SlidersFitEveryCar([ValueSource(nameof(Everyone))] string car)
         {
             CarInfo info = CarLibrary.Find(car);
             foreach (CarSetup preset in info.Presets)

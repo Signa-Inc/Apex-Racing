@@ -20,11 +20,19 @@ namespace ApexRacing
         private float handbrakeTime, flickTime, flickSide, driftCalm;
         private bool handbrakeWas, asked;                    // asked — игрок сам попросил занос
         private Vector3 arcadeForceTotal;
-        private Vector3 lastVelocity;
+        private Vector3 lastVelocity, driftVelocity;
+        private float driftPush, driftHelp;                  // м/с²: сколько машина набирает сама и сколько добавляем
         private float arcadePart;                            // 0 на малой скорости: там честная модель держит машину на месте
 
         // Насколько покрытие слабее асфальта. В аркаде грунт скользкий, но послушный.
         public float Firmness(float surface) => gripBoost > 1f ? gripBoost * Mathf.Lerp(1f, surface, 0.55f) : surface;
+
+        // С места в аркаде шины держат лучше, а мотор тянет сильнее: старт бодрый и без пробуксовки. Соперникам то же самое.
+        public float LaunchGrip => gripBoost > 1f ? Mathf.Lerp(1.4f, 1f, Mathf.Abs(ForwardSpeed) / 28f) : 1f;
+        public float ArcadePower => gripBoost > 1f ? Mathf.Lerp(1.3f, 1.12f, Mathf.Abs(ForwardSpeed) / 35f) : 1f;
+
+        // Наибольший угол колёс в аркаде: в заносе они выворачиваются дальше обычного, как на настоящей дрифт-машине.
+        private float MostTurn => Mathf.Min(70f, Spec.steering.maxAngle + 10f);
 
         private void ResetArcade()
         {
@@ -50,7 +58,7 @@ namespace ApexRacing
             float speed = velocity.magnitude, forward = ForwardSpeed, side = SideSpeed, yaw = YawRate;
             float run = Mathf.Abs(forward);
             arcadeForceTotal = Vector3.zero;
-            arcadePart = Mathf.MoveTowards(arcadePart, arcade ? Ease(speed, 4f, 9f) * (forward > -2f ? 1f : 0f) : 0f, 5f * dt);
+            arcadePart = Mathf.MoveTowards(arcadePart, arcade ? Ease(speed, 1.5f, 5f) * (forward > -2f ? 1f : 0f) : 0f, 8f * dt);
 
             // Куда поворачивает само движение машины.
             float course = Mathf.Atan2(velocity.x, velocity.z) * Mathf.Rad2Deg;
@@ -123,7 +131,7 @@ namespace ApexRacing
             forceRear = Mathf.Clamp(forceRear, -stopRear, stopRear);
 
             // --- Руль: чем быстрее, тем меньше угол, а боком — больше ---
-            float full = Mathf.Lerp(Mathf.Lerp(33f, 7f, Ease(run, 3f, 48f)), 60f, Mathf.Clamp01((absSlip - 6f) / 34f)) * Mathf.Deg2Rad;
+            float full = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(Spec.steering.maxAngle, 30f, Ease(run, 1.5f, 6f) * throttle * (asked ? 0f : 1f)), 7.5f, Ease(run, 2f, 46f)), MostTurn, Mathf.Clamp01((absSlip - 6f) / 28f)) * Mathf.Deg2Rad;
             float frontWay = Mathf.Atan2(sideFront, Mathf.Max(forward, 1f));
             float counter = Mathf.Clamp(frontWay, -0.75f, 0.75f) * Ease(absSlip, 2f, 6f) * 0.95f;
             float target = Mathf.Clamp(stick * full + counter, -full, full);
@@ -161,7 +169,7 @@ namespace ApexRacing
                 float spin = Mathf.Clamp((flick ? 8f : 5f) * (wantedYaw - yaw), -most, most);
                 float need = (inertia * spin + toRear * forceRear) / toFront;
                 float alpha = CurveBack(Mathf.Clamp(-need / maxFront, -0.97f, 0.97f), peakSlipFront, shape);
-                float open = flick ? Mathf.Max(full, 0.9f) : full;
+                float open = flick ? Mathf.Max(full, MostTurn * Mathf.Deg2Rad) : full;
                 target = Mathf.Lerp(target, Mathf.Clamp(Mathf.Atan2(sideFront, forward) - alpha, -open, open), control);
             }
             wheelTurn = Mathf.MoveTowards(wheelTurn, target, 5.5f * GameOptions.SteeringSpeed * dt);
@@ -190,6 +198,22 @@ namespace ApexRacing
                 float keep = Mathf.Max(0.35f, (loose ? 0.62f : 0.55f) * Ease(absSlip, 4f, 14f));
                 if (bleed > 0f && throttle > 0.1f) Body.AddForce(velocity / speed * (bleed * keep));
             }
+            // Боком: клавиша ведёт саму дугу, а газ разгоняет почти как на прямой. Одного угла машины для этого мало.
+            if (control > 0f && speed > 6f && !flick)
+            {
+                Vector3 along = velocity / speed, across = Vector3.Cross(Vector3.up, along);
+                float turn = stick * now, hold = slide * ground * arcadePart;
+                float bend = (loose ? 0.62f + (turn > 0f ? 0.5f : 0.85f) * turn : (asked ? 0.3f : 0.15f) + 0.85f * turn) * CorneringGrip(speed) / gripBoost * firm * 9.81f;
+                float bending = Vector3.Dot(arcadeForceTotal, across) * now / mass;
+                Body.AddForce(across * (now * Mathf.Clamp(bend - bending, -6f, 6f) * hold * mass));
+                float power = Spec.engine.PeakPower(out _) * 735.5f * 0.8f / (mass * speed);
+                float wish = Mathf.Min(power, 7.5f * firm) * (loose ? 0.4f : 0.72f) * throttle - 0.4f * brake * 9.81f;
+                if (throttle > 0.3f && brake < 0.2f) Body.AddForce(along * (Mathf.Clamp(wish - driftPush, 0f, 7f) * hold * mass));
+                driftPush = Mathf.Lerp(driftPush, Mathf.Max(0f, Vector3.Dot(velocity - driftVelocity, along) / dt - driftHelp), 1f - Mathf.Exp(-dt * 8f));
+                driftHelp = throttle > 0.3f && brake < 0.2f ? Mathf.Clamp(wish - driftPush, 0f, 7f) * hold : 0f;
+            }
+            else driftPush = driftHelp = 0f;
+            driftVelocity = velocity;
             float excess = Mathf.Max(0f, Mathf.Abs(yaw) - 1.5f) * Ease(run, 8f, 20f);
             Body.AddTorque(up * (-Mathf.Sign(yaw) * excess * 5f * inertia * ground));
 

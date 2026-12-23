@@ -1,0 +1,103 @@
+{
+ "id": "VAZ",
+ "wheelRadius": 0.28463407749063313,
+ "tireWidth": 0.17598575936695504,
+ "wheelbase": 2.424,
+ "frontTrack": 1.3971421718597412,
+ "rearTrack": 1.3814247846603394,
+ "steering": {
+  "x": -0.3188119908736939,
+  "y": 0.8260947319493315,
+  "z": 0.3543868557012086
+ },
+ "steeringAxis": {
+  "x": -1.6165601716540514e-09,
+  "y": 0.3491613846358219,
+  "z": -0.9370626059550107
+ },
+ "low": {
+  "x": -0.8889992833137512,
+  "y": 0.16269409656524658,
+  "z": -2.2796428203582764
+ },
+ "high": {
+  "x": 0.8968581557273865,
+  "y": 1.409264087677002,
+  "z": 1.8569719791412354
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TAILTEX",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.6,
+   "texture": "TAILTEX_diff",
+   "cut": true
+  },
+  {
+   "name": "TexRadiator",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexRadiator_diff",
+   "cut": false
+  },
+  {
+   "name": "TexLogo_Lock",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexLogo_Lock_diff",
+   "cut": false
+  },
+  {
+   "name": "TexINTERIOR_1",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexINTERIOR_1_diff",
+   "cut": false
+  },
+  {
+   "name": "TexDoor_Plating",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexDoor_Plating_diff",
+   "cut": false
+  },
+  {
+   "name": "TexMaterial039",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexMaterial039_diff",
+   "cut": false
+  }
+ ]
+}

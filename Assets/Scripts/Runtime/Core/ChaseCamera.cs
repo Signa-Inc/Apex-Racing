@@ -5,7 +5,7 @@ namespace ApexRacing
 {
     // Камеры: погоня, дальняя, с капота и из салона.
     // Камера погони. Смотрит туда, куда машина едет, а не куда повёрнут нос: в заносе видно и дорогу, и угол.
-    public class ChaseCamera : MonoBehaviour
+    public partial class ChaseCamera : MonoBehaviour
     {
         public Vehicle target;
         public LayerMask obstacles = ~0;
@@ -50,6 +50,7 @@ namespace ApexRacing
             distanceLag = jolt = joltSpeed = shake = lastFall = lookYaw = lookPitch = 0f;
             height = target.transform.position.y;
             slope = target.transform.forward.y;
+            behind = crest = 0f;
             Follow(1f);
             Cut();
         }
@@ -75,6 +76,8 @@ namespace ApexRacing
         public void SetShowroom(bool on)
         {
             showroom = on;
+            StopShow();
+            RestartShow();
             view.nearClipPlane = 0.15f;
             visual.InsideView = false;
             view.ResetProjectionMatrix();
@@ -113,6 +116,24 @@ namespace ApexRacing
             lookPitch *= back;
         }
 
+        private float behind, crest;                // м: подъём над склоном сзади и над перевалом впереди
+
+        // Высота дороги или земли в этой точке. Дома, мосты и машины не считаются: там остаётся прежняя высота.
+        private float GroundAt(Vector3 place, float level)
+        {
+            int count = Physics.RaycastNonAlloc(new Vector3(place.x, level + 9f, place.z), Vector3.down, hits, 22f, 1, QueryTriggerInteraction.Ignore);
+            float best = level, closest = 99f;
+            for (int i = 0; i < count; i++)
+            {
+                float off = Mathf.Abs(hits[i].point.y - level);
+                if (hits[i].rigidbody != null || hits[i].normal.y < 0.7f || off > closest) continue;
+                closest = off;
+                best = hits[i].point.y;
+            }
+            // Бордюры и мелкие кочки не в счёт.
+            return level + Mathf.Sign(best - level) * Mathf.Max(0f, Mathf.Abs(best - level) - 0.2f);
+        }
+
         private readonly RaycastHit[] hits = new RaycastHit[16];
         private readonly Collider[] near = new Collider[24];
         private float lift;
@@ -124,6 +145,11 @@ namespace ApexRacing
 
         public void Orbit(float yaw, float pitch, float zoom)
         {
+            if (yaw != 0f || pitch != 0f || zoom != 0f)
+            {
+                StopShow();
+                freeLeft = 7f;              // камеру взял игрок: ролик подождёт
+            }
             orbitYaw += yaw;
             orbitPitch = Mathf.Clamp(orbitPitch + pitch, 6f, 50f);
             orbitZoom = Mathf.Clamp(orbitZoom + zoom, 0.7f, 1.6f);
@@ -134,7 +160,8 @@ namespace ApexRacing
         {
             const float fieldOfView = 40f, visibleMeters = 5.6f;
             room.StandUnder(target);
-            orbitYaw += AutoTurn * Time.unscaledDeltaTime;
+            if (PlayShow()) return;
+            if (GameOptions.GarageCamera > 0 && freeLeft <= 0f) orbitYaw += AutoTurn * Time.unscaledDeltaTime;
             view.fieldOfView = fieldOfView;
             float halfHeight = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
             float distance = visibleMeters / (2f * halfHeight * view.aspect * showroomArea.width);
@@ -144,17 +171,23 @@ namespace ApexRacing
             Vector3 position = target.transform.position + room.transform.up * 0.55f - turn * Vector3.forward * distance;
             transform.SetPositionAndRotation(position, turn);
 
+            ShiftPicture();
+            room.HideNearWalls();
+        }
+
+        // Картинка сдвинута так, чтобы машина была посередине свободного от панелей места.
+        private void ShiftPicture()
+        {
             view.ResetProjectionMatrix();
             Matrix4x4 projection = view.projectionMatrix;
             projection.m02 = -(showroomArea.center.x - 0.5f) * 2f;
             projection.m12 = -(0.5f - showroomArea.center.y) * 2f;
             view.projectionMatrix = projection;
-            room.HideNearWalls();
         }
 
         private void LateUpdate()
         {
-            if (Time.timeScale > 0f && !Locked && Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame) NextView();
+            if (Time.timeScale > 0f && !Locked && Controls.Pressed(Act.Camera)) NextView();
             if (cutFrames > 0 && --cutFrames == 0) GameOptions.HoldBlur(false);
             LookAround();
             Follow(Time.deltaTime);
@@ -214,7 +247,13 @@ namespace ApexRacing
             // По высоте камера чуть отстаёт: на трамплине машина уходит вверх, после приземления проседает.
             height = Mathf.Lerp(height, car.position.y, 1f - Mathf.Exp(-dt * 9f));
             height = Mathf.Clamp(height, car.position.y - 0.7f, car.position.y + 0.7f);
-            if (target.GroundedWheels > 1) slope = Mathf.Lerp(slope, car.forward.y, 1f - Mathf.Exp(-dt * 3f));
+            // Холмы: смотрим на саму землю, а не только на наклон кузова. Впереди подъём — камера заранее смотрит выше,
+            // перевал — приподнимается над ним, сзади склон — поднимается над склоном, а не утыкается в него.
+            float level = GroundAt(car.position, car.position.y);
+            float nearAhead = (GroundAt(car.position + direction * 9f, level) - level) / 9f, farAhead = (GroundAt(car.position + direction * 24f, level) - level) / 24f;
+            float hill = Mathf.Lerp(car.forward.y, nearAhead * 0.5f + farAhead * 0.5f, 0.6f);
+            if (target.GroundedWheels > 1 || dt == 1f) slope = Mathf.Lerp(slope, Mathf.Clamp(hill, -0.45f, 0.45f), 1f - Mathf.Exp(-dt * 3.2f));
+            crest = Mathf.Lerp(crest, Mathf.Clamp((nearAhead - farAhead - 0.03f) * 9f, 0f, 1.3f), 1f - Mathf.Exp(-dt * 3f));
             Vector3 along = (direction + Vector3.up * slope).normalized;
             if (lookYaw != 0f || lookPitch != 0f)
             {
@@ -222,13 +261,17 @@ namespace ApexRacing
                 along = Quaternion.AngleAxis(lookPitch, Vector3.Cross(Vector3.up, along).normalized) * along;
             }
             Vector3 pivot = new Vector3(car.position.x, Mathf.Lerp(car.position.y, height, 0.5f) + 0.9f, car.position.z);
-            Vector3 position = new Vector3(car.position.x, height, car.position.z) - along * (offset.z + distanceLag) + Vector3.up * (offset.y + jolt);
+            Vector3 position = new Vector3(car.position.x, height, car.position.z) - along * (offset.z + distanceLag) + Vector3.up * (offset.y + jolt + crest);
+            // Камера не ниже полутора метров над землёй под ней.
+            float under = GroundAt(position, level) + Mathf.Min(1.35f, offset.y - 0.15f);
+            behind = Mathf.Lerp(behind, Mathf.Clamp(under - position.y, 0f, 3f), 1f - Mathf.Exp(-dt * 7f));
+            position.y += behind;
 
             Vector3 toCamera = position - pivot;
             int count = Physics.RaycastNonAlloc(pivot, toCamera.normalized, hits, toCamera.magnitude, obstacles & ~GameOptions.PropMask, QueryTriggerInteraction.Ignore);
             float allowed = toCamera.magnitude;
             for (int i = 0; i < count; i++)
-                if (hits[i].rigidbody == null) allowed = Mathf.Min(allowed, hits[i].distance - 0.2f);
+                if (hits[i].rigidbody == null && hits[i].normal.y < 0.6f) allowed = Mathf.Min(allowed, hits[i].distance - 0.2f);
             // Сзади стена — чем ближе к ней, тем выше камера, иначе она окажется в заднем стекле.
             float squeezed = toCamera.magnitude - allowed;
             position = pivot + toCamera.normalized * allowed;

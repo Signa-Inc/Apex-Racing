@@ -3,6 +3,8 @@
 import bpy, bmesh, os, sys
 from collections import defaultdict
 from mathutils import Matrix, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import turning
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "Assets", "Art", "Cars", "S15")
@@ -132,12 +134,12 @@ for name, mesh, center in parts:
 
 join("Body", body); join("Windows", glass); join("Wing", wing)
 steer = join("Steering", steering)
-points = [v.co.copy() for v in steer.data.vertices]
-middle = (Vector(map(min, zip(*points))) + Vector(map(max, zip(*points)))) / 2
-steer.data.transform(Matrix.Translation(-middle))
 import numpy as np
-spread = np.linalg.eigh(np.cov(np.array([p - middle for p in points]).T))[1][:, 0]   # ось руля: самое тонкое направление
-print("[S15] steering center", [round(c, 4) for c in middle], "axis", [round(float(c), 4) for c in spread])
+points = np.array([v.co[:] for v in steer.data.vertices])
+middle, spread, _ = turning.ring(points, np.linalg.eigh(np.cov((points - points.mean(0)).T))[1][:, 0])
+if spread[1] < 0: spread = -spread                             # ось смотрит на водителя
+steer.data.transform(Matrix.Translation(-Vector(middle)))
+print("[S15] steering for CarBuilder: center", [round(float(c), 4) for c in (-middle[0], middle[2], -middle[1])], "axis", [round(float(c), 4) for c in (-spread[0], spread[2], -spread[1])])
 
 # Колесо: шина, диск, тормозной диск и мелкие надписи — разные материалы.
 image = bpy.data.images.load(os.path.join(TEXTURES, "Wheel_diff.png"))
@@ -157,6 +159,12 @@ for face in wheel.polygons:
     face.material_index = kind
     count[wheel.materials[kind].name] += 1
 print("[S15] wheel", dict(count))
+rubber = wheel.copy()
+bm = bmesh.new(); bm.from_mesh(rubber)
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != tire], context="FACES")
+bm.to_mesh(rubber); bm.free()
+print("[S15] wheel lean removed", round(turning.straighten([wheel, rubber], [rubber]), 2))
+bpy.data.meshes.remove(rubber)
 add("Wheel", wheel)
 
 for title, sign_x, sign_y in (("Caliper Front Left", 1, -1), ("Caliper Front Right", -1, -1), ("Caliper Rear Left", 1, 1), ("Caliper Rear Right", -1, 1)):

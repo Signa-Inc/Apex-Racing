@@ -27,12 +27,12 @@ namespace ApexRacing
         private readonly System.Collections.Generic.List<System.Action> pauseActions = new System.Collections.Generic.List<System.Action>();
         private int pauseChosen;
         private Label speedLabel, modeLabel, to100Label, quarterLabel, fpsLabel, graphicsLabel, motionLabel;
-        private Label absChip, tractionChip, stabilityChip, launchChip, nitroChip, setupLabel;
-        private VisualElement telemetry, pause, pauseBox, keyBox, gaugeBox, meterBox, root;
+        private AssistIcon absChip, tractionChip, stabilityChip, launchChip, nitroChip;
+        private Label setupLabel;
+        private VisualElement telemetry, pause, pauseBox, gaugeBox, meterBox, root;
         private readonly System.Collections.Generic.List<Label> rpmMarks = new System.Collections.Generic.List<Label>();
         private Label cornerFps;
         private VisualElement assistRow;
-        private Label hint;
         private GameSession session;
         private MiniMap map;
         private int shownThousands;
@@ -66,13 +66,35 @@ namespace ApexRacing
         // Где кончаются боковые панели: на узком экране сообщения по центру встают под ними.
         public float PanelsBottom => telemetry.resolvedStyle.display == DisplayStyle.None ? 0f : telemetry.layout.yMax;
 
+        private bool drivingVisible = true, hiddenNow;
+        private float briefUntil;
+
         // Приборы прячутся, пока открыт экран настройки.
         public void SetDrivingVisible(bool visible)
         {
+            drivingVisible = visible;
+            ApplyVisible();
+        }
+
+        // Чистый экран: нет вообще ничего, кроме машины и дороги. Итоги заезда показываем: без них не продолжить.
+        private bool Hidden => GameOptions.Clean && (session == null || !session.race.ShowResults);
+
+        // Сообщение «как вернуть приборы» остаётся на пару секунд и тоже уходит.
+        public void ShowBriefly(float seconds)
+        {
+            briefUntil = Time.unscaledTime + seconds;
+            ApplyVisible();
+        }
+
+        private void ApplyVisible()
+        {
+            hiddenNow = Hidden;
+            bool brief = Time.unscaledTime < briefUntil, visible = drivingVisible && !hiddenNow;
             foreach (VisualElement child in root.Children())
                 if (child != pause && child != telemetry && child.name != "garage" && child.name != "menu" && child.name != "options" && child.name != "race-panel" && child.name != "replay" && child.name != "photo" && child.name != "credits" && child != cornerFps)
-                    child.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                    child.style.display = visible || drivingVisible && brief && child.name == "messages" ? DisplayStyle.Flex : DisplayStyle.None;
             telemetry.style.visibility = visible ? Visibility.Visible : Visibility.Hidden;
+            cornerFps.style.visibility = hiddenNow ? Visibility.Hidden : Visibility.Visible;
         }
 
         private void BuildGauge(VisualElement root)
@@ -132,20 +154,11 @@ namespace ApexRacing
             row.style.alignItems = Align.Center;
             root.Add(row);
             assistRow = row;
-            row.Add(absChip = Chip("ABS"));
-            row.Add(tractionChip = Chip("Тяга"));
-            row.Add(stabilityChip = Chip("Занос"));
-            row.Add(launchChip = Chip("Старт"));
-            row.Add(nitroChip = Chip("Азот"));
-            hint = Text("", 17f, Soft);
-            hint.style.alignSelf = Align.Center;
-            Padding(hint, 12f, 7f);
-            Round(hint, 3f);
-            hint.style.backgroundColor = Panel;
-            hint.style.marginLeft = 4f;
-            hint.style.marginBottom = 8f;
-            hint.style.marginTop = 8f;
-            row.Add(hint);
+            row.Add(absChip = new AssistIcon("abs"));
+            row.Add(tractionChip = new AssistIcon("traction"));
+            row.Add(stabilityChip = new AssistIcon("slide"));
+            row.Add(launchChip = new AssistIcon("launch"));
+            row.Add(nitroChip = new AssistIcon("nitro"));
         }
 
         private void BuildMeter(VisualElement root)
@@ -175,7 +188,7 @@ namespace ApexRacing
             telemetry.style.display = DisplayStyle.None;
         }
 
-        // Слева крупно действия, справа клавиши. Машина на дороге видна между ними.
+        // Слева крупно действия, остальное место занимает машина на дороге.
         private void BuildPause(VisualElement root)
         {
             pause = new VisualElement();
@@ -190,58 +203,8 @@ namespace ApexRacing
             title.style.marginBottom = 16f;
             pauseBox.Add(title);
 
-            keyBox = Card();
-            keyBox.style.position = Position.Absolute;
-            keyBox.style.width = 600f;
-            keyBox.style.maxWidth = Length.Percent(94f);
-            keyBox.style.backgroundColor = SolidPanel;
-            Padding(keyBox, 28f, 20f);
-            pause.Add(keyBox);
-            Label caption = NumberText("Клавиши", 36f);
-            caption.style.marginBottom = 8f;
-            keyBox.Add(caption);
-            string[,] keys =
-            {
-                { "W A S D", "газ, тормоз и руль, можно стрелками" }, { "Пробел", "ручник, с газом на месте — launch control" },
-                { "Tab", "настройка машины" }, { "F1–F6", "готовые конфиги" }, { "F", "закись азота" },
-                { "C", "сменить камеру" }, { "R", "вернуться на трассу" }, { "N", "полигон, дрифт, город, ралли" }, { "M", "автомат или ручная коробка" },
-                { "E Q", "передача выше и ниже" }, { "1 2 3 4", "ABS, тяга, занос, launch control" },
-                { "O P", "повтор и фоторежим" }, { "T", "телеметрия и FPS" }, { "G", "качество графики" }, { "L", "день, закат, ночь" }, { "− =", "громкость" }
-            };
-            for (int i = 0; i < keys.GetLength(0); i++)
-            {
-                var row = new VisualElement();
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.alignItems = Align.Center;
-                row.style.height = 36f;
-                keyBox.Add(row);
-                var caps = new VisualElement();
-                caps.style.flexDirection = FlexDirection.Row;
-                caps.style.width = 152f;
-                caps.style.flexShrink = 0f;
-                row.Add(caps);
-                foreach (string key in keys[i, 0].Split(' ')) caps.Add(KeyCap(key));
-                Label what = Text(keys[i, 1], 19f, Paper);
-                what.style.flexGrow = 1f;
-                what.style.flexBasis = 0f;
-                Ellipsis(what);
-                row.Add(what);
-            }
             pause.style.display = DisplayStyle.None;
             pause.RegisterCallback<GeometryChangedEvent>(e => ArrangePause(e.newRect.size));
-        }
-
-        private static Label KeyCap(string key)
-        {
-            Label cap = Text(key, 17f, Paper);
-            cap.style.minWidth = 32f;
-            cap.style.height = 28f;
-            cap.style.marginRight = 4f;
-            cap.style.unityTextAlign = TextAnchor.MiddleCenter;
-            cap.style.backgroundColor = Raised;
-            Padding(cap, 8f, 0f);
-            Round(cap, 3f);
-            return cap;
         }
 
         private void ArrangePause(Vector2 size)
@@ -250,11 +213,6 @@ namespace ApexRacing
             bool wide = size.x > size.y;
             pauseBox.style.left = 44f;
             pauseBox.style.top = wide ? Mathf.Max(48f, size.y * 0.5f - 300f) : 120f;
-            keyBox.style.right = wide ? 72f : 44f;
-            keyBox.style.left = wide ? StyleKeyword.Auto : 72f;
-            keyBox.style.width = wide ? 600f : StyleKeyword.Auto;
-            keyBox.style.top = wide ? Mathf.Max(24f, size.y * 0.5f - 340f) : StyleKeyword.Auto;
-            keyBox.style.bottom = wide ? StyleKeyword.Auto : 72f;
         }
 
         // Кнопки ставит сессия: только она знает, что они открывают.
@@ -329,12 +287,16 @@ namespace ApexRacing
                 shownThousands = thousands * 100000 + (int)redRpm;
                 BuildRpmMarks(thousands, redRpm);
             }
+            if (hiddenNow != Hidden || briefUntil > 0f && Time.unscaledTime > briefUntil)
+            {
+                briefUntil = 0f;
+                ApplyVisible();
+            }
             if (gaugeBox.resolvedStyle.display == DisplayStyle.None) { ShowCornerFps(); return; }
             map?.Refresh();
             RaceKind kind = session == null ? RaceKind.None : session.race.Kind;
-            hint.text = kind == RaceKind.None ? "Tab: настройка    N: сменить место    R: вернуться    Esc: пауза" : kind == RaceKind.Drag ? "R: заново    Esc: пауза" : "R: вернуться на трассу    Esc: пауза";
             // В заезде свои часы: два разных времени рядом только путают.
-            meterBox.style.display = kind == RaceKind.None && (meter.Running || meter.TimeTo100 > 0f) ? DisplayStyle.Flex : DisplayStyle.None;
+            meterBox.style.display = GameOptions.ShowTiming && kind == RaceKind.None && (meter.Running || meter.TimeTo100 > 0f) ? DisplayStyle.Flex : DisplayStyle.None;
             gauge.Set(powertrain.Rpm, thousands * 1000f, redRpm, engine.turboShare > 0f ? powertrain.Boost : 0f);
 
             speedLabel.text = Mathf.RoundToInt(vehicle.SpeedKmh).ToString();
@@ -343,13 +305,11 @@ namespace ApexRacing
             modeLabel.text = vehicle.AutoGearbox.enabled ? "Автомат" : "Ручная";
 
             DriverAssists assists = vehicle.Assists;
-            PaintChip(absChip, assists.abs, assists.AbsActive);
-            PaintChip(tractionChip, assists.tractionControl, assists.TractionActive);
-            PaintChip(stabilityChip, assists.stability, assists.StabilityActive);
-            PaintChip(launchChip, assists.launchControl, assists.LaunchActive);
-            bool hasNitro = vehicle.Spec.nitro.power > 0f;
-            nitroChip.style.display = hasNitro ? DisplayStyle.Flex : DisplayStyle.None;
-            PaintChip(nitroChip, powertrain.NitroLeft > 0f, powertrain.NitroActive);
+            absChip.Show(assists.abs, assists.AbsActive);
+            tractionChip.Show(assists.tractionControl, assists.TractionActive);
+            stabilityChip.Show(assists.stability, assists.StabilityActive);
+            launchChip.Show(assists.launchControl, assists.LaunchActive);
+            nitroChip.Show(powertrain.NitroLeft > 0f, powertrain.NitroActive, powertrain.NitroLeft, vehicle.Spec.nitro.power > 0f);
 
             // Цифры в панелях меняем 10 раз в секунду, чтобы их можно было прочитать.
             refreshTimer -= Time.unscaledDeltaTime;
@@ -357,7 +317,6 @@ namespace ApexRacing
             refreshTimer = 0.1f;
 
             setupLabel.text = SetupName;
-            nitroChip.text = $"Азот {powertrain.NitroLeft * 100f:0}%";
             to100Label.text = meter.TimeTo100 > 0f ? $"{meter.TimeTo100:0.00} с" : meter.Running ? $"{meter.Elapsed:0.0} с" : "нет замера";
             quarterLabel.text = meter.QuarterTime > 0f ? $"{meter.QuarterTime:0.00} с / {meter.QuarterSpeed:0} км/ч"
                 : meter.Running ? $"{meter.Elapsed:0.0} с" : "нет замера";

@@ -94,16 +94,19 @@ namespace ApexRacing.Tests
             Assert.That(city, Is.LessThan(Bump("Дрифт") * 0.8f));
         }
 
-        // Просим у водителя глубокий занос. Дрифт-конфиг едет в нём быстро и ровно, трековый и городской срываются.
+        // Просим у водителя глубокий занос. Выворот теперь большой у всех, поэтому держат его все, но дрифт-конфиг — глубже и ровнее.
         [Test]
         public void DriftSetupHoldsDeepSlide()
         {
-            float drift = SteadyDrift("Дрифт", 55f, out float angle, out float shake);
-            Assert.That(angle, Is.InRange(42f, 60f));
+            SteadyDrift("Дрифт", 55f, out float angle, out float shake);
+            Assert.That(angle, Is.InRange(44f, 60f));
             Assert.That(shake, Is.LessThan(3f), "занос должен быть ровным");
-            Assert.That(drift, Is.GreaterThan(SteadyDrift("Заводская", 55f, out _, out _) + 15f));
-            Assert.That(SteadyDrift("Трек", 55f, out _, out _), Is.LessThan(40f));
-            Assert.That(SteadyDrift("Город", 55f, out _, out _), Is.LessThan(40f));
+            foreach (string other in new[] { "Заводская", "Трек", "Город" })
+            {
+                SteadyDrift(other, 55f, out float less, out float rough);
+                Assert.That(angle, Is.GreaterThan(less + 3f), other);
+                Assert.That(shake, Is.LessThan(rough), other);
+            }
         }
 
         // Держит занос 12 секунд и возвращает скорость, на которой он установился.

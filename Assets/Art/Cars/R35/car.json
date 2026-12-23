@@ -1,0 +1,79 @@
+{
+ "id": "R35",
+ "wheelRadius": 0.3610209499035383,
+ "tireWidth": 0.30656282287227776,
+ "wheelbase": 2.78,
+ "frontTrack": 1.6764422059059143,
+ "rearTrack": 1.7385926246643066,
+ "steering": {
+  "x": -0.3686623279324437,
+  "y": 0.838935175722059,
+  "z": 0.13764100655824754
+ },
+ "steeringAxis": {
+  "x": 2.6634907352126394e-07,
+  "y": 0.25877747253143135,
+  "z": -0.9659369646670395
+ },
+ "low": {
+  "x": -1.0290709733963013,
+  "y": 0.09078685939311981,
+  "z": -2.5163795948028564
+ },
+ "high": {
+  "x": 1.0276765823364258,
+  "y": 1.3436555862426758,
+  "z": 2.2932803630828857
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "Texr35_badges001",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texr35_badges001_diff",
+   "cut": false
+  },
+  {
+   "name": "Texr35_badges",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texr35_badges_diff",
+   "cut": false
+  },
+  {
+   "name": "Flat543",
+   "color": [
+    0.625,
+    0.5,
+    0.375
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "texture": "",
+   "cut": false
+  },
+  {
+   "name": "Texr35_gauges",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texr35_gauges_diff",
+   "cut": false
+  }
+ ]
+}

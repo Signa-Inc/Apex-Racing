@@ -118,6 +118,16 @@ namespace ApexRacing
             drift => drift.With("frontShare", 0).With("power", 100).With("limiter", 8300), track => track.With("power", 110).With("limiter", 8400),
             city => city, rally => rally.With("power", 105).With("limiter", 8400));
 
+        // Лёгкие машины с маленькими моторами: в драге и дрифте силы добавляем щедро.
+        public static CarSetup[] ForStreet(CarSpec car) => Fit(car,
+            drag => drag.With("power", 160).With("limiter", car.engine.limiterRpm), drift => drift.With("power", 125).With("limiter", car.engine.limiterRpm),
+            track => track.With("power", 115).With("limiter", car.engine.limiterRpm), city => city);
+
+        // Мощные машины последних лет настраиваются как гиперкары.
+        public static CarSetup[] ForAllWheel(CarSpec car) => FitHyper(car, true);
+        public static CarSetup[] ForRearWheel(CarSpec car) => FitHyper(car, false);
+        public static CarSetup[] ForVanta(CarSpec car) => FitHyper(car, true);
+
         // Гиперкары и так цепкие и мощные: рецепты добавляют меньше сил, а в дрифте даже убавляют.
         public static CarSetup[] ForChiron(CarSpec car) => FitHyper(car, true);
         public static CarSetup[] ForLaFerrari(CarSpec car) => FitHyper(car, false);
@@ -180,7 +190,7 @@ namespace ApexRacing
             .With("rearWelded", 1)
             .With("frontSpring", 60).With("frontBump", 3000).With("frontRebound", 5200).With("frontBar", 22).With("frontHeight", -35)
             .With("rearSpring", 44).With("rearBump", 2500).With("rearRebound", 4400).With("rearBar", 8).With("rearHeight", -30)
-            .With("steer", 56).With("ackermann", 20).With("caster", 8)
+            .With("steer", 65).With("ackermann", 20).With("caster", 8)
             .With("frontCamber", -4).With("frontToe", -0.15f).With("frontTrack", 1510).With("rearCamber", -1).With("rearToe", 0.15f)
             .With("frontCompound", 2).With("frontWidth", 225).With("frontPressure", 2.2f)
             .With("rearCompound", 0).With("rearWidth", 225).With("rearPressure", 2.4f)
@@ -218,7 +228,7 @@ namespace ApexRacing
             .With("rearAccel", 50).With("rearDecel", 30).With("rearPreload", 80)
             .With("frontSpring", 38).With("frontBump", 3200).With("frontRebound", 4600).With("frontBar", 14).With("frontHeight", 55)
             .With("rearSpring", 34).With("rearBump", 3000).With("rearRebound", 4200).With("rearBar", 6).With("rearHeight", 55)
-            .With("steer", 46).With("frontCamber", -1.5f).With("rearCamber", -1).With("rearToe", 0.2f)
+            .With("steer", 52).With("frontCamber", -1.5f).With("rearCamber", -1).With("rearToe", 0.2f)
             .With("frontCompound", 3).With("frontWidth", 215).With("rearCompound", 3).With("rearWidth", 225)
             .With("brakes", 5600).With("bias", 60).With("handbrake", 4200).With("mass", 1210)
             .With("traction", 0).With("stability", 0);

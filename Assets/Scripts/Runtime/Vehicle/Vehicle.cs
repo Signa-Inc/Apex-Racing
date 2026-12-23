@@ -242,6 +242,7 @@ namespace ApexRacing
 
                 AddAero(velocity, forward, up, center, ref force, ref torque);
                 UpdateSuspension(step, up, velocity, angular, center);
+                Powertrain.arcadePower = ArcadePower;
                 Powertrain.Step(step, throttle, Assists.ThrottleFactor, clutchPressed, Wheels, wheelTorque);
 
                 UpdateArmMoments(forward, right);
@@ -282,7 +283,7 @@ namespace ApexRacing
         // Внутреннее колесо поворачивает сильнее внешнего (геометрия Аккермана), плюс схождение.
         private void UpdateSteering()
         {
-            float angle = Mathf.Clamp(steer, -Spec.steering.maxAngle, Spec.steering.maxAngle);
+            float most = arcade ? MostTurn : Spec.steering.maxAngle, angle = Mathf.Clamp(steer, -most, most);
             // Рулевые тяги чуть упругие. При схождении шины доворачивают колёса туда, куда едет машина: спокойнее на прямой.
             // При расхождении — наоборот: нос острее отвечает на руль, но и сам рыскает.
             if (ForwardSpeed > 4f)
@@ -482,7 +483,7 @@ namespace ApexRacing
                 isLeft = wheel.isLeft,
                 temperature = wheel.temperature,
                 wear = wheel.wear,
-                surfaceGrip = Firmness(wheel.surfaceGrip)
+                surfaceGrip = Firmness(wheel.surfaceGrip) * (wheelTorque[index] > 0f ? LaunchGrip : 1f)
             });
 
             // На малой скорости гасим раскачку шины-пружины.

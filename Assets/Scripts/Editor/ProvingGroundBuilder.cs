@@ -1127,10 +1127,34 @@ namespace ApexRacing.EditorTools
             pipeline.upscalingFilter = UpscalingFilterSelection.STP;
             var data = new SerializedObject(pipeline);
             data.FindProperty("m_LightProbeSystem").intValue = 0;
+            // Видеокарта сама отбирает видимые предметы и рисует одинаковые одной командой. Без этого в городе 15 тысяч команд на кадр.
+            data.FindProperty("m_GPUResidentDrawerMode").intValue = 1;
+            data.FindProperty("m_GPUResidentDrawerEnableOcclusionCullingInCameras").boolValue = true;
+            data.FindProperty("m_SmallMeshScreenPercentage").floatValue = 0.4f;
             data.FindProperty("m_MainLightShadowmapResolution").intValue = 2048;
             data.FindProperty("m_SoftShadowsSupported").boolValue = true;
             data.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(pipeline);
+            // В сборке должны остаться варианты шейдеров для такого рисования (2 — оставить все).
+            var graphics = new SerializedObject(GraphicsSettings.GetGraphicsSettings());
+            graphics.FindProperty("m_BrgStripping").intValue = 2;
+            graphics.ApplyModifiedPropertiesWithoutUndo();
+
+            // Затенение щелей считаем по готовой глубине: иначе вся сцена рисуется ещё раз только ради него.
+            foreach (ScriptableRendererFeature feature in pipeline.rendererDataList[0].rendererFeatures)
+            {
+                var shade = new SerializedObject(feature);
+                if (shade.FindProperty("m_Settings.AfterOpaque") == null) continue;
+                shade.FindProperty("m_Settings.AfterOpaque").boolValue = true;
+                shade.FindProperty("m_Settings.Source").intValue = 0;
+                shade.FindProperty("m_Settings.NormalSamples").intValue = 1;
+                shade.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(feature);
+            }
+            var player = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset")[0]);
+            SerializedProperty batching = player.FindProperty("m_BuildTargetBatching");
+            for (int i = 0; i < batching.arraySize; i++) batching.GetArrayElementAtIndex(i).FindPropertyRelative("m_StaticBatching").boolValue = false;
+            player.ApplyModifiedPropertiesWithoutUndo();
         }
     }
 }

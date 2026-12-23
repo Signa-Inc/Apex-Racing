@@ -28,6 +28,15 @@ namespace ApexRacing
             Credit("Toyota Supra Mk4", "Black Snow", "CC BY 4.0");
             Credit("BMW M5 E34", "temich", "CC BY-NC 4.0");
             Credit("Porsche 911 Carrera 4S", "Karol Miklas", "CC BY-SA 4.0");
+            Credit("Toyota AE86 Trueno", "Martin Trafas", "CC BY 4.0");
+            Credit("Mazda RX-7 VeilSide", "Ddiaz Design", "CC BY-NC-SA 4.0");
+            Credit("Nissan GT-R R35", "Автор не указан в файле");
+            Credit("BMW M5 F90", "RES1N", "CC BY 4.0");
+            Credit("ВАЗ-2107", "Aslan", "CC BY 4.0");
+            Credit("Ford Mustang Shelby GT500", "Jiaxing", "CC BY 4.0");
+            Credit("Porsche 911 GT3", "Ddiaz Design", "CC BY 4.0");
+            Credit("Ferrari F40", "Ddiaz Design", "CC BY 4.0");
+            Credit("Apex Vanta", "Построена кодом для этой игры, GPT 6.3 Astra");
             Credit("Bugatti Chiron", "ALIEEEN", "CC BY 4.0");
             Credit("Ferrari LaFerrari", "Ddiaz Design", "CC BY 4.0");
             Credit("Lamborghini Revuelto", "ALIEEEN", "CC BY 4.0");

@@ -153,6 +153,9 @@ namespace ApexRacing
             foreach (Material one in found) one.SetColor(property, color);
         }
 
+        public float ParkedTurn { get; set; }     // в гараже передние колёса можно красиво вывернуть
+        public bool ShowBrake { get; set; }       // зажечь стоп-сигналы для кадра
+        private float shownTurn;
         public bool Parked { get; set; }          // стоит в гараже: подвеска в покое, колёса прямо
 
         private void LateUpdate()
@@ -161,6 +164,7 @@ namespace ApexRacing
             bool frozen = Time.timeScale == 0f;
             float follow = frozen ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 60f);
             Transform[] hubs = Model.hubs, rims = Model.rims;
+            shownTurn = Parked ? Mathf.Lerp(shownTurn, ParkedTurn, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f)) : 0f;
             for (int i = 0; i < 4; i++)
             {
                 Wheel wheel = vehicle.Wheels[i];
@@ -171,7 +175,7 @@ namespace ApexRacing
 
                 float lean = wheel.axle.camber + wheel.axle.camberGain * (Parked ? 0f : wheel.compression - wheel.staticCompression);
                 float side = wheel.isLeft ? 1f : -1f;
-                hubs[i].localRotation = Quaternion.Euler(0f, Parked ? 0f : wheel.steerAngle, 0f) * Quaternion.Euler(0f, 0f, side * lean);
+                hubs[i].localRotation = Quaternion.Euler(0f, Parked ? (i < 2 ? shownTurn : 0f) : wheel.steerAngle, 0f) * Quaternion.Euler(0f, 0f, side * lean);
 
                 // Левое колесо развёрнуто лицом наружу, поэтому крутится в обратную сторону.
                 rims[i].localRotation = wheel.isLeft
@@ -192,7 +196,7 @@ namespace ApexRacing
 
         private void UpdateLights()
         {
-            bool braking = vehicle.brake > 0.05f && (Time.timeScale > 0f || Frozen);
+            bool braking = ShowBrake || vehicle.brake > 0.05f && (Time.timeScale > 0f || Frozen);
             Color rear = braking ? brakeGlow : LightsOn ? new Color(0.9f, 0.02f, 0.012f) : Color.black;
             Tone("Taillight", EmissionId, rear);
             Tone("CarGlassRed", EmissionId, rear * 0.22f);

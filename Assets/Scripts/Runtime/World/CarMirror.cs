@@ -56,7 +56,7 @@ namespace ApexRacing
             wait -= Time.unscaledDeltaTime;
             if (fresh || wait <= 0f)
             {
-                wait = GameOptions.Mirror == 2 ? 0f : 0.2f;
+                wait = GameOptions.Mirror == 2 ? 0.024f : 0.2f;   // 40 снимков в секунду глазу хватает, а кадр выходит легче
                 transform.position = place;
                 look = session.dayTime.Current;
                 RenderSettings.customReflectionTexture = session.dayTime.Reflection;    // сам снимок делаем с обычным небом

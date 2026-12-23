@@ -1,0 +1,103 @@
+{
+ "id": "AE86",
+ "wheelRadius": 0.31269050219247896,
+ "tireWidth": 0.2511754190589587,
+ "wheelbase": 2.4,
+ "frontTrack": 1.431616485118866,
+ "rearTrack": 1.431610345840454,
+ "steering": {
+  "x": 0.3752191642569703,
+  "y": 0.7544439007183255,
+  "z": 0.2787256258125228
+ },
+ "steeringAxis": {
+  "x": -0.006807687611301428,
+  "y": 0.3240714883811704,
+  "z": -0.9460081002865672
+ },
+ "low": {
+  "x": -0.9652999043464661,
+  "y": 0.139016255736351,
+  "z": -2.1649081707000732
+ },
+ "high": {
+  "x": 0.9652694463729858,
+  "y": 1.280985951423645,
+  "z": 2.061244010925293
+ },
+ "seatSide": 1,
+ "materials": [
+  {
+   "name": "TexInteriorPlastic2",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexInteriorPlastic2_diff",
+   "cut": false
+  },
+  {
+   "name": "TexInteriorPlastic",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexInteriorPlastic_diff",
+   "cut": false
+  },
+  {
+   "name": "TexInterior",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexInterior_diff",
+   "cut": false
+  },
+  {
+   "name": "TexTrim2",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexTrim2_diff",
+   "cut": false
+  },
+  {
+   "name": "LAMPTEX",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.6,
+   "texture": "LAMPTEX_diff",
+   "cut": true
+  },
+  {
+   "name": "TexSteeringWheel",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexSteeringWheel_diff",
+   "cut": false
+  }
+ ]
+}

@@ -18,6 +18,18 @@ namespace ApexRacing
             },
             new CarInfo
             {
+                id = "ae86", number = 86, title = "Toyota AE86 Trueno", facts = "Задний привод, гоночный 1.6 с горных дорог", build = TruenoAE86, presets = SetupLibrary.ForStreet,
+                eye = new Vector3(0.38f, 0.98f, -0.24f), hood = new Vector3(0f, 1.1f, 0.7f),
+                look = () => new CarLook { paint = new Color(0.86f, 0.86f, 0.85f), livery = 0, rims = new Color(0.62f, 0.63f, 0.65f), calipers = new Color(0.05f, 0.05f, 0.05f) }
+            },
+            new CarInfo
+            {
+                id = "rx7", number = 7, title = "Mazda RX-7 VeilSide", facts = "Задний привод, роторный битурбо 1.3", build = MazdaRX7, presets = SetupLibrary.ForStreet,
+                eye = new Vector3(0.39f, 0.96f, -0.36f), hood = new Vector3(0f, 1.02f, 0.95f),
+                look = () => new CarLook { paint = new Color(0.88f, 0.2f, 0.006f), livery = 0, rims = new Color(0.7f, 0.7f, 0.72f), calipers = new Color(0.55f, 0.03f, 0.02f) }
+            },
+            new CarInfo
+            {
                 id = "r34", number = 34, title = "Nissan Skyline GT-R R34", facts = "Полный привод, битурбо 2.6", build = SkylineR34, presets = SetupLibrary.ForSkyline,
                 liveries = new[] { "Один цвет", "Полосы" }, eye = new Vector3(0.36f, 1.08f, -0.28f),
                 look = () => new CarLook { paint = new Color(0.42f, 0.44f, 0.47f), second = new Color(0.004f, 0.045f, 0.28f), rims = new Color(0.75f, 0.75f, 0.76f) }
@@ -30,9 +42,33 @@ namespace ApexRacing
             },
             new CarInfo
             {
+                id = "r35", number = 35, title = "Nissan GT-R R35 Liberty Walk", facts = "Полный привод, битурбо V6 3.8", build = GtrR35, presets = SetupLibrary.ForAllWheel,
+                eye = new Vector3(-0.37f, 1.07f, -0.36f), hood = new Vector3(0f, 1.14f, 0.9f),
+                look = () => new CarLook { paint = new Color(0.1f, 0.018f, 0.26f), livery = 0, rims = new Color(0.72f, 0.73f, 0.75f), calipers = new Color(0.85f, 0.5f, 0.01f) }
+            },
+            new CarInfo
+            {
                 id = "m5e34", number = 5, title = "BMW M5 E34", facts = "Задний привод, атмосферный 3.8", build = BmwM5E34, presets = SetupLibrary.ForM5,
                 eye = new Vector3(-0.36f, 1.1f, -0.2f), hood = new Vector3(0f, 1.16f, 0.75f),
                 look = () => new CarLook { paint = new Color(0.015f, 0.06f, 0.2f), livery = 0, rims = new Color(0.75f, 0.75f, 0.76f), calipers = new Color(0.03f, 0.03f, 0.03f) }
+            },
+            new CarInfo
+            {
+                id = "m5f90", number = 90, title = "BMW M5 F90 Competition", facts = "Полный привод, битурбо V8 4.4", build = BmwM5F90, presets = SetupLibrary.ForAllWheel,
+                eye = new Vector3(-0.4f, 1.12f, -0.2f), hood = new Vector3(0f, 1.22f, 1.0f),
+                look = () => new CarLook { paint = new Color(0.012f, 0.06f, 0.3f), livery = 0, rims = new Color(0.12f, 0.12f, 0.125f), calipers = new Color(0.62f, 0.42f, 0.08f) }
+            },
+            new CarInfo
+            {
+                id = "vaz2107", number = 21, title = "ВАЗ-2107 «Боевая классика»", facts = "Задний привод, турбо 1.8 от соседа по гаражу", build = Vaz2107, presets = SetupLibrary.ForStreet,
+                eye = new Vector3(-0.32f, 1.09f, -0.17f), hood = new Vector3(0f, 1.16f, 0.75f),
+                look = () => new CarLook { paint = new Color(0.3f, 0.012f, 0.02f), livery = 0, rims = new Color(0.62f, 0.63f, 0.65f), calipers = new Color(0.1f, 0.1f, 0.1f) }
+            },
+            new CarInfo
+            {
+                id = "gt500", number = 50, title = "Ford Mustang Shelby GT500", facts = "Задний привод, компрессорный V8 5.2", build = ShelbyGT500, presets = SetupLibrary.ForRearWheel,
+                eye = new Vector3(-0.36f, 1.09f, -0.36f), hood = new Vector3(0f, 1.2f, 0.95f),
+                look = () => new CarLook { paint = new Color(0.8f, 0.14f, 0.006f), livery = 0, rims = new Color(0.07f, 0.07f, 0.075f), calipers = new Color(0.6f, 0.03f, 0.02f) }
             },
             new CarInfo
             {
@@ -42,9 +78,27 @@ namespace ApexRacing
             },
             new CarInfo
             {
+                id = "gt3", number = 99, title = "Porsche 911 GT3", facts = "Задний привод, атмосферный 4.0 до 9000", build = Porsche992GT3, presets = SetupLibrary.ForRearWheel,
+                eye = new Vector3(-0.34f, 1.0f, -0.27f), hood = new Vector3(0f, 1.1f, 0.95f),
+                look = () => new CarLook { paint = new Color(0.0f, 0.17f, 0.68f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.8f, 0.55f, 0.01f) }
+            },
+            new CarInfo
+            {
+                id = "f40", number = 40, title = "Ferrari F40", facts = "Задний привод, битурбо V8 2.9", build = FerrariF40, presets = SetupLibrary.ForRearWheel,
+                eye = new Vector3(-0.31f, 0.92f, 0.0f), hood = new Vector3(0f, 1.0f, 1.1f),
+                look = () => new CarLook { paint = new Color(0.68f, 0.008f, 0.006f), livery = 0, rims = new Color(0.72f, 0.73f, 0.75f), calipers = new Color(0.1f, 0.1f, 0.1f) }
+            },
+            new CarInfo
+            {
                 id = RallyCar, number = 47, title = "Audi Sport quattro S1", facts = "Легенда группы B: полный привод, турбо 2.1", build = AudiS1, presets = SetupLibrary.ForAudi,
                 hood = new Vector3(0f, 1.06f, 0.62f),
                 look = () => new CarLook { paint = new Color(0.86f, 0.86f, 0.85f), livery = 0, finish = 0, rims = new Color(0.85f, 0.85f, 0.85f) }
+            },
+            new CarInfo
+            {
+                id = "vanta", hyper = true, number = 77, title = "Apex Vanta", facts = "Полный привод, гибрид V10 5.2. Её нет больше нигде", build = ApexVanta, presets = SetupLibrary.ForVanta,
+                eye = new Vector3(-0.36f, 0.87f, -0.24f), hood = new Vector3(0f, 1.0f, 1.2f),
+                look = () => new CarLook { paint = new Color(0.01f, 0.27f, 0.2f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.85f, 0.2f, 0.008f) }
             },
             new CarInfo
             {
@@ -253,7 +307,7 @@ namespace ApexRacing
                 axle.bumpTravel = 0.17f;
                 axle.rideHeightOffset = 0.03f;
             }
-            car.steering.maxAngle = 42f;
+            car.steering.maxAngle = 48f;
             car.assists.stability = false;
             return Finish(car, 6400f, 0.6f, 4200f, 0.86f);
         }
@@ -264,7 +318,7 @@ namespace ApexRacing
             CarSpec car = Hyper("Koenigsegg Gemera HV8", 2060f, 0.47f, 0.42f, 3f);
             Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7000f, 7800f, 8300f }, new[] { 1300f, 2300f, 2750f, 2750f, 2700f, 2550f, 2290f, 2071f, 1850f }, 8300f, 0.18f, 0.35f);
             Gears(car, 3.3f, 0.08f, 3400f, 2.95f, 2.02f, 1.52f, 1.21f, 1f, 0.876f);
-            AllWheels(car, 0.45f);
+            AllWheels(car, 0.48f);
             Corners(car, 1.708f, 1.693f, Tire(0.295f, 0.355f, 1.8f, 3), Tire(0.317f, 0.374f, 2.1f, 3), 0.3f, 0.55f);
             return Finish(car, 13000f, 0.6f, 5000f, 1.03f);
         }
@@ -287,6 +341,101 @@ namespace ApexRacing
             Gears(car, 3.76f, 0.05f, 4600f, 2.95f, 2.07f, 1.6f, 1.28f, 1.04f, 0.83f);
             Corners(car, 1.684f, 1.652f, Tire(0.255f, 0.33f, 1.3f, 3), Tire(0.335f, 0.354f, 1.9f, 3), 0.75f, 1.3f);
             return Finish(car, 8600f, 0.6f, 3600f, 0.9f);
+        }
+
+        // --- Шестой круг ---
+
+        // Toyota AE86 с гоночным 4A-GE группы A: 240 л.с. / 9000, база 2400, 960 кг с водителем. Лёгкая и крутильная.
+        public static CarSpec TruenoAE86()
+        {
+            CarSpec car = Hyper("Toyota AE86 Trueno", 1010f, 0.53f, 0.46f, 2.4f);
+            Engine(car, new[] { 1000f, 2500f, 4000f, 5500f, 6500f, 7500f, 8500f, 9000f, 9400f }, new[] { 95f, 128f, 158f, 186f, 200f, 205f, 198f, 189f, 172f }, 9300f, 0.07f, 0f);
+            Gears(car, 5.1f, 0.14f, 6200f, 3.2f, 2.1f, 1.55f, 1.21f, 1f, 0.85f);
+            Corners(car, 1.432f, 1.432f, Tire(0.205f, 0.302f, 0.95f, 2), Tire(0.205f, 0.302f, 0.95f, 2), 0.05f, 0.1f);
+            return Finish(car, 4700f, 0.62f, 2600f, 0.62f);
+        }
+
+        // Mazda RX-7 FD с обвесом VeilSide Fortune: роторный 13B-REW, 360 л.с. / 7300, база 2425, 255 и 305, 1330 кг.
+        public static CarSpec MazdaRX7()
+        {
+            CarSpec car = Hyper("Mazda RX-7 VeilSide", 1400f, 0.5f, 0.44f, 2.425f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7300f, 8000f, 8500f }, new[] { 135f, 210f, 300f, 365f, 400f, 392f, 346f, 300f, 250f }, 8400f, 0.09f, 0.45f);
+            Gears(car, 4.75f, 0.18f, 5200f, 3.2f, 2.05f, 1.5f, 1.17f, 0.95f, 0.78f);
+            Corners(car, 1.526f, 1.59f, Tire(0.255f, 0.329f, 1.35f, 2), Tire(0.305f, 0.35f, 1.7f, 2), 0.12f, 0.25f);
+            return Finish(car, 7000f, 0.62f, 3500f, 0.7f);
+        }
+
+        // Nissan GT-R R35 в обвесе Liberty Walk: 600 л.с. / 6800, 680 Н·м, база 2780, 1740 кг.
+        public static CarSpec GtrR35()
+        {
+            CarSpec car = Hyper("Nissan GT-R R35 Liberty Walk", 1815f, 0.53f, 0.46f, 2.78f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 3600f, 4500f, 5800f, 6800f, 7100f }, new[] { 280f, 430f, 620f, 680f, 680f, 680f, 620f, 540f }, 7100f, 0.15f, 0.45f);
+            Gears(car, 3.78f, 0.12f, 4000f, 3.3f, 2.2f, 1.6f, 1.25f, 1f, 0.8f);
+            AllWheels(car, 0.35f);
+            Corners(car, 1.676f, 1.739f, Tire(0.265f, 0.361f, 1.7f, 2), Tire(0.305f, 0.361f, 1.95f, 2), 0.2f, 0.4f);
+            return Finish(car, 9800f, 0.62f, 4600f, 0.82f);
+        }
+
+        // BMW M5 F90 Competition: 625 л.с. / 6000, 750 Н·м / 1800–5800, база 2982, 275 и 285, 1865 кг.
+        public static CarSpec BmwM5F90()
+        {
+            CarSpec car = Hyper("BMW M5 F90 Competition", 1945f, 0.54f, 0.49f, 2.982f);
+            Engine(car, new[] { 1000f, 1800f, 3000f, 4500f, 5800f, 6300f, 7000f, 7200f }, new[] { 400f, 750f, 750f, 750f, 750f, 705f, 610f, 520f }, 7150f, 0.18f, 0.45f);
+            Gears(car, 3.78f, 0.13f, 3400f, 3.1f, 2.06f, 1.52f, 1.19f, 0.96f, 0.78f);
+            AllWheels(car, 0.32f);
+            Corners(car, 1.615f, 1.583f, Tire(0.275f, 0.35f, 1.65f, 2), Tire(0.285f, 0.35f, 1.75f, 2), 0.05f, 0.12f);
+            return Finish(car, 10400f, 0.62f, 4800f, 0.79f);
+        }
+
+        // ВАЗ-2107 для зимнего дрифта: 1.8 с турбиной, 260 л.с. / 6500, база 2424, 1050 кг. С завода было 72.
+        public static CarSpec Vaz2107()
+        {
+            CarSpec car = Hyper("ВАЗ-2107 «Боевая классика»", 1110f, 0.54f, 0.5f, 2.424f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 3800f, 4800f, 5800f, 6500f, 7200f, 7600f }, new[] { 110f, 165f, 270f, 325f, 328f, 310f, 281f, 235f, 195f }, 7500f, 0.1f, 0.5f);
+            Gears(car, 4.4f, 0.2f, 5000f, 3.2f, 2.08f, 1.52f, 1.18f, 0.97f, 0.82f);
+            Corners(car, 1.39f, 1.382f, Tire(0.205f, 0.292f, 0.95f, 2), Tire(0.215f, 0.292f, 1f, 2), 0f, 0.02f);
+            return Finish(car, 5000f, 0.62f, 2800f, 0.72f);
+        }
+
+        // Ford Mustang Shelby GT500: 771 л.с. / 7300, 847 Н·м / 5000, база 2720, 305 и 315, 1890 кг.
+        public static CarSpec ShelbyGT500()
+        {
+            CarSpec car = Hyper("Ford Mustang Shelby GT500", 1960f, 0.53f, 0.5f, 2.72f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7300f, 7500f }, new[] { 520f, 690f, 770f, 825f, 847f, 820f, 742f, 690f }, 7550f, 0.17f, 0f);
+            Gears(car, 3.9f, 0.1f, 3000f, 3f, 2.02f, 1.5f, 1.18f, 0.96f, 0.79f);
+            Corners(car, 1.661f, 1.604f, Tire(0.305f, 0.351f, 1.75f, 3), Tire(0.325f, 0.351f, 1.9f, 3), 0.12f, 0.25f);
+            return Finish(car, 10600f, 0.62f, 4800f, 0.84f);
+        }
+
+        // Porsche 911 GT3 (992): 510 л.с. / 8400, 470 Н·м / 6100, база 2457, 255 и 315, 1435 кг. Крутится до 9000.
+        public static CarSpec Porsche992GT3()
+        {
+            CarSpec car = Hyper("Porsche 911 GT3", 1510f, 0.39f, 0.43f, 2.457f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6100f, 7200f, 8400f, 9000f }, new[] { 260f, 330f, 385f, 420f, 448f, 470f, 458f, 426f, 385f }, 9050f, 0.09f, 0f);
+            Gears(car, 4.6f, 0.08f, 5200f, 3f, 2.05f, 1.55f, 1.23f, 1f, 0.82f);
+            Corners(car, 1.58f, 1.546f, Tire(0.255f, 0.345f, 1.45f, 3), Tire(0.315f, 0.366f, 1.95f, 3), 0.35f, 0.65f);
+            return Finish(car, 9000f, 0.56f, 4000f, 0.78f);
+        }
+
+        // Ferrari F40: 478 л.с. / 7000, 577 Н·м / 4000, база 2450, 245 и 335, 1235 кг, 324 км/ч. Без электроники и без жалости.
+        public static CarSpec FerrariF40()
+        {
+            CarSpec car = Hyper("Ferrari F40", 1310f, 0.42f, 0.42f, 2.45f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7000f, 7700f }, new[] { 230f, 310f, 460f, 577f, 565f, 535f, 480f, 390f }, 7700f, 0.1f, 0.5f);
+            Gears(car, 3.7f, 0.16f, 4400f, 3f, 2f, 1.48f, 1.17f, 0.95f, 0.78f);
+            Corners(car, 1.588f, 1.598f, Tire(0.245f, 0.315f, 1.3f, 2), Tire(0.335f, 0.335f, 1.9f, 2), 0.25f, 0.45f);
+            return Finish(car, 8000f, 0.58f, 3900f, 0.66f);
+        }
+
+        // Apex Vanta — машина самой игры. V10 5.2 и два электромотора: 1180 л.с., база 2700, 265 и 335, 1420 кг.
+        public static CarSpec ApexVanta()
+        {
+            CarSpec car = Hyper("Apex Vanta", 1500f, 0.45f, 0.39f, 2.7f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7200f, 8600f, 9200f }, new[] { 720f, 900f, 990f, 1040f, 1070f, 1085f, 1060f, 964f, 850f }, 9200f, 0.1f, 0f);
+            Gears(car, 4.05f, 0.06f, 4200f, 2.95f, 2.05f, 1.57f, 1.24f, 0.99f, 0.79f);
+            AllWheels(car, 0.47f);
+            Corners(car, 1.64f, 1.6f, Tire(0.265f, 0.345f, 1.5f, 3), Tire(0.335f, 0.355f, 2f, 3), 0.45f, 0.85f);
+            return Finish(car, 10400f, 0.6f, 4300f, 1.0f);
         }
 
         // --- Сборка ---

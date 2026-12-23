@@ -137,6 +137,89 @@ namespace ApexRacing.Tests
             Assert.That(run.turns, Is.LessThan(3f));
         }
 
+        // Ручная коробка: остановились на любой передаче, одно нажатие вниз — нейтраль, второе — задняя. На ходу всё по порядку.
+        [Test]
+        public void StoppedShiftsToNeutral([Values(2, 4, 6)] int gear)
+        {
+            var run = new Run("s15", 0);
+            using CarLab lab = run.lab;
+            var driver = lab.car.GetComponent<KeyboardDriver>();
+            lab.car.AutoGearbox.enabled = false;
+            lab.car.Powertrain.ShiftTo(gear);
+            lab.Run(1f, () => lab.car.brake = 1f);
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(gear));
+            driver.ShiftManually(-1);
+            lab.Run(0.6f, null);
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(0), "первое нажатие — нейтраль");
+            driver.ShiftManually(-1);
+            lab.Run(0.6f, null);
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(-1), "второе — задняя");
+            driver.ShiftManually(1);
+            driver.ShiftManually(1);
+            lab.Run(0.8f, null);
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(1), "вверх — снова первая");
+
+            run.Speed(90f);
+            lab.car.AutoGearbox.enabled = false;
+            lab.car.Powertrain.ShiftTo(4);
+            lab.Run(0.6f, null);
+            driver.ShiftManually(-1);
+            lab.Run(0.6f, null);
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(3), "на ходу — на одну вниз");
+        }
+
+        // Старт с места: едем прямо, колёса почти не буксуют, разгон бодрый. Клавиша поворота на старте машину не срывает.
+        [Test]
+        public void LaunchIsClean([ValueSource(nameof(Cars))] string car, [Values(0, 1)] int preset, [Values(0f, 1f)] float turn)
+        {
+            var run = new Run(car, preset);
+            using CarLab lab = run.lab;
+            run.Keys(0.5f, false, false, 0f, false);
+            run.Clear();
+            float to60 = 99f, to100 = 99f, tail = 0f, spin = 0f, spinTime = 0f, swing = 0f;
+            Vector3 from = lab.car.Body.position;
+            for (int i = 0; i < 90; i++)
+            {
+                run.Keys(0.1f, true, false, i > 2 && i < 12 ? turn : 0f, false);
+                float slide = 0f;
+                foreach (Wheel wheel in lab.car.Wheels) slide = Mathf.Max(slide, wheel.spinSpeed * wheel.Radius - lab.car.ContactSpeed(wheel));
+                spin = Mathf.Max(spin, slide);
+                if (slide > 2.5f) spinTime += 0.1f;
+                // Смотрим на заднюю ось: на малой скорости с вывернутым рулём середина машины и так движется вбок.
+                Vector3 back = lab.car.transform.InverseTransformDirection(lab.car.Body.GetPointVelocity(lab.car.Wheels[2].contactPoint * 0.5f + lab.car.Wheels[3].contactPoint * 0.5f));
+                if (back.z > 3f) tail = Mathf.Max(tail, Mathf.Abs(Mathf.Atan2(back.x, back.z)) * Mathf.Rad2Deg);
+                if (turn == 0f) swing = Mathf.Max(swing, Mathf.Abs(lab.car.Body.position.x - from.x));
+                if (to60 > 90f && lab.car.SpeedKmh > 60f) to60 = lab.time;
+                if (to100 > 90f && lab.car.SpeedKmh > 100f) to100 = lab.time;
+            }
+            Debug.Log($"[INFO] старт {car} {preset} руль {turn}: 60 за {to60:0.00}, 100 за {to100:0.00}, пробуксовка {spin:0.0} м/с, дольше 2,5 м/с {spinTime:0.0} с, угол {run.worst:0.0}, зад {tail:0.0}, увело {swing:0.00} м");
+            Assert.That(tail, Is.LessThan(11f), "зад уходит вбок");
+            Assert.That(swing, Is.LessThan(0.3f), "едет не прямо");
+            Assert.That(to100, Is.LessThan(turn > 0f ? 7f : 5.8f), "вяло разгоняется");
+        }
+
+        // Боком в поворот на обычном конфиге: ручник, руль, газ. Скорость почти не теряется, и машина слушается клавиш.
+        [Test]
+        public void SlideKeepsSpeed([ValueSource(nameof(Cars))] string car, [Values(100f, 160f)] float kmh)
+        {
+            var run = new Run(car, 0);
+            using CarLab lab = run.lab;
+            run.Speed(kmh);
+            float start = lab.car.SpeedKmh;
+            run.Keys(0.3f, true, false, 1f, true);
+            run.Keys(1.7f, true, false, 1f, false);
+            float held = lab.car.SpeedKmh, angle = run.Angle;
+            string into = run.Trace;
+            float yawBefore = lab.car.transform.eulerAngles.y;
+            run.Keys(1f, true, false, 0f, false);
+            float straight = run.Angle, afterSlide = lab.car.SpeedKmh;
+            run.Keys(1.5f, true, false, 0f, false);
+            Debug.Log($"[INFO] боком {car} {kmh:0}: было {start:0}, через 2 с {held:0}, выпрямил {afterSlide:0}, ещё 1,5 с {lab.car.SpeedKmh:0} | угол {angle:0}, после отпускания {straight:0}, повернула на {yawBefore:0}° | {into}");
+            Assert.That(angle, Is.InRange(18f, 45f), "не держит занос");
+            Assert.That(held, Is.GreaterThan(start * 0.97f), "теряет скорость боком");
+            Assert.That(Mathf.Abs(straight), Is.LessThan(16f), "не выпрямляется");
+        }
+
         // Перевернулась — сама встаёт на колёса и больше не висит.
         [Test]
         public void StandsUpAfterRoll([ValueSource(nameof(Cars))] string car, [Values(90f, -90f, 100f, 180f)] float roll)

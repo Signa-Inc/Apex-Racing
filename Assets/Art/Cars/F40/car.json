@@ -1,0 +1,91 @@
+{
+ "id": "F40",
+ "wheelRadius": 0.31508308962306336,
+ "tireWidth": 0.2667595834024942,
+ "wheelbase": 2.45,
+ "frontTrack": 1.5884572267532349,
+ "rearTrack": 1.5975193977355957,
+ "steering": {
+  "x": -0.3131485369592469,
+  "y": 0.7039598547835036,
+  "z": 0.4958638833175677
+ },
+ "steeringAxis": {
+  "x": -0.04998271310580753,
+  "y": 0.5452567166207973,
+  "z": -0.8367776534841798
+ },
+ "low": {
+  "x": -0.982883870601654,
+  "y": 0.10181314498186111,
+  "z": -2.0948355197906494
+ },
+ "high": {
+  "x": 0.982883870601654,
+  "y": 1.1180812120437622,
+  "z": 2.2825610637664795
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "TexardRecycled_1987Coloured",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexardRecycled_1987Coloured_diff",
+   "cut": false
+  },
+  {
+   "name": "TexwardRecycled_1987EngineA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexwardRecycled_1987EngineA_diff",
+   "cut": false
+  },
+  {
+   "name": "TexewardRecycled_1987BadgeA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexewardRecycled_1987BadgeA_diff",
+   "cut": true
+  },
+  {
+   "name": "TexrdRecycled_1987InteriorA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexrdRecycled_1987InteriorA_diff",
+   "cut": false
+  },
+  {
+   "name": "Tex987_Wheel1A_3D_3DWheel2A",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex987_Wheel1A_3D_3DWheel2A_diff",
+   "cut": false
+  }
+ ]
+}

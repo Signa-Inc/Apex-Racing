@@ -91,6 +91,9 @@ namespace ApexRacing
             // Конфиг для дрифта: дифференциал заварен. Или игрок сам выключил помощь клавишей 3.
             vehicle.arcadeLoose = !vehicle.Assists.stability && (vehicle.Spec.driveline.rearDiff.welded || vehicle.Spec.assists.stability);
             StandUp(dt);
+            // Конфиг выключил контроль тяги (дрифт, ралли), но игрок просто стартует или едет прямо — не буксуем.
+            vehicle.Assists.guardLaunch = !vehicle.Spec.assists.tractionControl && vehicle.handbrake < 0.3f
+                && (Mathf.Abs(stick) < 0.3f || vehicle.ForwardSpeed < 9f || !vehicle.arcadeLoose) && Mathf.Abs(Angle) < 9f;
             vehicle.helpTorque = 0f;
             vehicle.helpForce = Vector3.zero;
             Drifting = vehicle.ArcadeDrifting;
@@ -103,33 +106,30 @@ namespace ApexRacing
         // Физика идёт 100 раз в секунду, водитель вместе с ней: управление не зависит от FPS.
         private void FixedUpdate()
         {
-            Keyboard keys = Keyboard.current;
-            if (keys == null) return;
-            bool gas = keys.wKey.isPressed || keys.upArrowKey.isPressed;
-            bool stop = keys.sKey.isPressed || keys.downArrowKey.isPressed;
-            float turn = (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1f : 0f)
-                         - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1f : 0f);
-            Drive(Time.fixedDeltaTime, gas, stop, turn, keys.spaceKey.isPressed);
-            vehicle.nitro = keys.fKey.isPressed;
+            if (Keyboard.current == null) return;
+            float turn = (Controls.Held(Act.Right) ? 1f : 0f) - (Controls.Held(Act.Left) ? 1f : 0f);
+            Drive(Time.fixedDeltaTime, Controls.Held(Act.Gas), Controls.Held(Act.Stop), turn, Controls.Held(Act.Handbrake));
+            vehicle.nitro = Controls.Held(Act.Nitro);
         }
 
         private void Update()
         {
-            Keyboard keys = Keyboard.current;
-            if (keys == null || Time.timeScale == 0f) return;
-            if (keys.mKey.wasPressedThisFrame) vehicle.AutoGearbox.enabled = !vehicle.AutoGearbox.enabled;
-            if (keys.eKey.wasPressedThisFrame) ShiftManually(1);
-            if (keys.qKey.wasPressedThisFrame) ShiftManually(-1);
-            if (keys.digit1Key.wasPressedThisFrame) vehicle.Assists.abs = !vehicle.Assists.abs;
-            if (keys.digit2Key.wasPressedThisFrame) vehicle.Assists.tractionControl = !vehicle.Assists.tractionControl;
-            if (keys.digit3Key.wasPressedThisFrame) vehicle.Assists.stability = !vehicle.Assists.stability;
-            if (keys.digit4Key.wasPressedThisFrame) vehicle.Assists.launchControl = !vehicle.Assists.launchControl;
+            if (Keyboard.current == null || Time.timeScale == 0f) return;
+            if (Controls.Pressed(Act.Gearbox)) vehicle.AutoGearbox.enabled = !vehicle.AutoGearbox.enabled;
+            if (Controls.Pressed(Act.ShiftUp)) ShiftManually(1);
+            if (Controls.Pressed(Act.ShiftDown)) ShiftManually(-1);
+            if (Controls.Pressed(Act.Abs)) vehicle.Assists.abs = !vehicle.Assists.abs;
+            if (Controls.Pressed(Act.Traction)) vehicle.Assists.tractionControl = !vehicle.Assists.tractionControl;
+            if (Controls.Pressed(Act.Stability)) vehicle.Assists.stability = !vehicle.Assists.stability;
+            if (Controls.Pressed(Act.Launch)) vehicle.Assists.launchControl = !vehicle.Assists.launchControl;
         }
 
-        private void ShiftManually(int step)
+        public void ShiftManually(int step)
         {
             vehicle.AutoGearbox.enabled = false;
             int gear = vehicle.Powertrain.Target + step;
+            // Машина встала на высокой передаче: вниз — сразу нейтраль, ещё раз — задняя. Перебирать все по одной не нужно.
+            if (step < 0 && gear > 0 && Mathf.Abs(vehicle.ForwardSpeed) < 2.5f) gear = 0;
             // Слишком низкая передача перекрутила бы мотор: коробка её не пускает.
             if (step < 0 && gear > 0)
             {

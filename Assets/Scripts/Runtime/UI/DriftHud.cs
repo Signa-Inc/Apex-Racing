@@ -13,6 +13,14 @@ namespace ApexRacing
         public Font numberFont;
         public AudioClip clipSound, bankSound, lostSound, startSound;
 
+        public GameSession Session { get; set; }
+
+        // Очки нужны там, где дрифтуют: на дрифт-трассе или с конфигом для заноса. В остальных местах они только мешают.
+        public bool Counting => GameOptions.DriftPoints == 2 || GameOptions.DriftPoints == 1
+            && (Session == null || Session.car.Spec.driveline.rearDiff.welded || Session.Place == Area.Drift);
+        private bool counting = true;
+        private float checkIn;
+
         private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
 
         private VisualElement area, chainBox, pauseFill, runBox;
@@ -38,7 +46,7 @@ namespace ApexRacing
             sounds.playOnAwake = false;
             VisualElement root = GetComponent<UIDocument>().rootVisualElement;
 
-            area = new VisualElement { pickingMode = PickingMode.Ignore };
+            area = new VisualElement { name = "messages", pickingMode = PickingMode.Ignore };
             Place(area, left: 0f, right: 0f, top: 32f);
             area.style.alignItems = Align.Center;
             root.Insert(0, area); // под паузой и остальными панелями
@@ -104,6 +112,7 @@ namespace ApexRacing
 
         private void Show(DriftEvent what, int points)
         {
+            if (!counting) return;
             switch (what)
             {
                 case DriftEvent.Clip: Say($"Клиппинг +{Number(points)}", Good, clipSound); break;
@@ -133,9 +142,11 @@ namespace ApexRacing
         {
             float dt = Time.deltaTime;
             messageLeft -= dt;
+            checkIn -= Time.unscaledDeltaTime;
+            if (checkIn <= 0f) { checkIn = 0.3f; counting = Counting; }
             messageLabel.style.display = messageLeft > 0f ? DisplayStyle.Flex : DisplayStyle.None;
 
-            bool chain = score.Chain >= 30f;
+            bool chain = counting && score.Chain >= 30f;
             showLeft = chain ? 0.25f : showLeft - dt;
             chainBox.style.visibility = showLeft > 0f ? Visibility.Visible : Visibility.Hidden;
             if (chain)
@@ -148,7 +159,7 @@ namespace ApexRacing
                 pauseFill.style.width = Length.Percent(score.PauseLeft * 100f);
             }
 
-            bool hasRun = score.enabled && (score.RunActive || score.LastRun > 0f || score.Total > 0f);
+            bool hasRun = counting && score.enabled && (score.RunActive || score.LastRun > 0f || score.Total > 0f);
             runBox.style.visibility = hasRun ? Visibility.Visible : Visibility.Hidden;
             runName.text = score.RunActive ? "Заезд" : score.LastRun > 0f ? "Прошлый заезд" : "Дрифт";
             runLabel.text = Number(score.RunActive ? score.RunPoints : score.LastRun > 0f ? score.LastRun : score.Total);

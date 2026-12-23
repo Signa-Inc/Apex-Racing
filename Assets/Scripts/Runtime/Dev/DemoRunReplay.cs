@@ -41,6 +41,8 @@ namespace ApexRacing
                 if (hit == 0f && Vector3.Distance(cone.transform.position, stood) > 0.3f) hit = Time.time;
             }
             Vector3 thrown = cone.transform.position;
+            // Конус может ещё катиться: тогда за время проверки он честно уедет дальше.
+            float rolling = cone.GetComponent<Rigidbody>().linearVelocity.magnitude;
             put = Time.time - put;
             hit = Time.time - hit;
             Vector3 place = car.transform.position, velocity = car.Body.linearVelocity;
@@ -131,7 +133,10 @@ namespace ApexRacing
             Press();
             Check("Esc: снова едем с того же места", !replay.IsOpen && Time.timeScale == 1f && Vector3.Distance(after, place) < 3f, Vector3.Distance(after, place));
             Check("скорость и обороты вернулись", (car.Body.linearVelocity - velocity).magnitude < 4f && Mathf.Abs(car.Powertrain.Rpm - rpm) < 900f, car.SpeedKmh);
-            Check("конус лежит там же, где лежал", Vector3.Distance(cone.transform.position, thrown) < 0.3f, Vector3.Distance(cone.transform.position, thrown));
+            float lived = race.Circuit.Player.laps.LapTime - clock;      // часы гонки в повторе стоят
+            float rolled = Vector3.Distance(cone.transform.position, thrown), allowed = 0.3f + rolling * lived * 1.5f;
+            Debug.Log($"[KEYS] конус до повтора катился {rolling:0.00} м/с, прошло {lived:0.00} с, сдвинулся на {rolled:0.00} м при допуске {allowed:0.00}");
+            Check("конус там же, где был", rolled < allowed, rolled);
             yield return new WaitForSeconds(1.5f);
             Check("часы гонки пошли дальше", race.Circuit.Player.laps.LapTime - clock > 1f && race.Circuit.Player.laps.LapTime - clock < 3f, race.Circuit.Player.laps.LapTime - clock);
             Check("машина едет сама", car.GroundedWheels == 4 && car.SpeedKmh > 30f && Vector3.Distance(car.transform.position, after) > 10f, car.SpeedKmh);

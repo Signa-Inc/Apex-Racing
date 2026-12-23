@@ -1,0 +1,79 @@
+{
+ "id": "RX7",
+ "wheelRadius": 0.32900027939194665,
+ "tireWidth": 0.3149973014989929,
+ "wheelbase": 2.425,
+ "frontTrack": 1.525364637374878,
+ "rearTrack": 1.5895050764083862,
+ "steering": {
+  "x": 0.39250682352338123,
+  "y": 0.736696406672659,
+  "z": 0.14256879291361152
+ },
+ "steeringAxis": {
+  "x": -4.396438110818671e-06,
+  "y": 0.3904552020587738,
+  "z": -0.9206219284624462
+ },
+ "low": {
+  "x": -0.9975118041038513,
+  "y": 0.10354417562484741,
+  "z": -2.2413907051086426
+ },
+ "high": {
+  "x": 0.9975118041038513,
+  "y": 1.2361928224563599,
+  "z": 2.1353330612182617
+ },
+ "seatSide": 1,
+ "materials": [
+  {
+   "name": "Tex993_Wheel1A_3D_3DWheel1A",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex993_Wheel1A_3D_3DWheel1A_diff",
+   "cut": false
+  },
+  {
+   "name": "Texazda_RX7F3_1993InteriorA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texazda_RX7F3_1993InteriorA_diff",
+   "cut": true
+  },
+  {
+   "name": "TexelMazda_RX7F3_1993BadgeA",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexelMazda_RX7F3_1993BadgeA_diff",
+   "cut": true
+  },
+  {
+   "name": "TexMazda_RX7F3_1993Coloured",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexMazda_RX7F3_1993Coloured_diff",
+   "cut": false
+  }
+ ]
+}

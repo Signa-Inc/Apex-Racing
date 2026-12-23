@@ -28,6 +28,7 @@
 .btn--left { -unity-text-align: middle-left; }
 .btn--small { height: 36px; padding: 0 12px; font-size: 17px; }
 .btn--arrow { width: 36px; height: 36px; padding: 0; font-size: 22px; }
+.btn--key { width: 220px; height: 44px; padding: 0 12px; flex-shrink: 0; }
 .btn--quiet { background-color: rgba(0, 0, 0, 0); color: rgba(236, 233, 226, 0.75); }
 .btn--quiet:hover, .btn--quiet:focus { background-color: rgba(236, 233, 226, 0.12); color: rgb(236, 233, 226); }
 

@@ -57,6 +57,11 @@ namespace ApexRacing
         public static int Mirror { get; private set; } = 2;     // отражения домов на кузове: 0 — нет, 1 — изредка, 2 — всё время
         private static bool blurOn, blurHeld;
         public static bool ShowMap { get; private set; } = true;
+        public static bool ShowTiming { get; private set; }     // замер разгона слева вверху
+        public static int DriftPoints { get; private set; } = 1; // 0 — никогда, 1 — на дрифт-трассе и с конфигом для дрифта, 2 — всегда
+        public static int AssistIcons { get; private set; } = 2; // 0 — нет, 1 — только когда помогают, 2 — всегда
+        public static int GarageCamera { get; private set; } = 2; // 0 — стоит, 1 — кружит, 2 — ролик
+        public static bool Clean { get; private set; }          // на экране только машина и дорога
         public static int TrafficCount { get; private set; }
         public static int RoadMirror { get; private set; } = 2;      // 0 — сухая дорога
         public static event Action Changed;
@@ -143,6 +148,16 @@ namespace ApexRacing
                 apply = i => Application.targetFrameRate = Limits[i] },
             new GameOption { id = "map", group = Display, title = "Миникарта", hint = "Дорога вокруг, соперники и поток",
                 names = new[] { "Скрыта", "Показана" }, standard = 1, apply = i => ShowMap = i == 1 },
+            new GameOption { id = "clean", group = Display, title = "Чистый экран", hint = "Прячет всё: спидометр, карту, счёт и подсказки. Остаются машина и дорога, удобно для видео. На ходу включается клавишей",
+                names = new[] { "Нет", "Да" }, apply = i => Clean = i == 1 },
+            new GameOption { id = "timing", group = Display, title = "Замер разгона", hint = "Панель слева вверху: конфиг, время до 100 км/ч и на 402 метрах",
+                names = new[] { "Скрыт", "Показан" }, apply = i => ShowTiming = i == 1 },
+            new GameOption { id = "driftPoints", group = Display, title = "Очки дрифта", hint = "«На дрифте» — на дрифт-трассе или когда выбран конфиг для дрифта",
+                names = new[] { "Скрыты", "На дрифте", "Везде" }, standard = 1, apply = i => DriftPoints = i },
+            new GameOption { id = "assists", group = Display, title = "Значки помощников", hint = "ABS, тяга, занос и launch control внизу слева",
+                names = new[] { "Скрыты", "В работе", "Всегда" }, standard = 2, apply = i => AssistIcons = i },
+            new GameOption { id = "garage", group = Display, title = "Камера в гараже", hint = "Ролик — наезды и крупные планы. Поведёшь мышью, и машину можно крутить самому",
+                names = new[] { "Стоит", "Кружит", "Ролик" }, standard = 2, apply = i => GarageCamera = i },
             new GameOption { id = "fps", group = Display, title = "Счётчик FPS", hint = "Цифры в углу экрана",
                 names = new[] { "Скрыт", "Показан" }, apply = i => ShowFps = i == 1 },
             new GameOption { id = "view", group = Display, title = "Угол обзора", hint = "Шире — больше видно и сильнее чувство скорости",

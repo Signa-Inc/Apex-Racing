@@ -187,10 +187,10 @@ def scatter(amount, chance, gap):
 safe = smooth(ROAD + 5.5, ROAD + 9, far) * smooth(24, 34, away)
 border = smooth(ROAD + 45, ROAD + 12, far) * smooth(0.42, 0.52, wood)       # вдоль ралли лес стоит гуще: так скорость заметнее
 view = smooth(1900, 900, np.hypot(X - 290, Z - 900))
-trees = scatter(110000, np.clip(forest * (0.20 + 0.45 * view) + border * 0.6 + 0.012, 0, 1) * safe * smooth(0.8, 0.6, slope) * smooth(230, 170, height), 5.0)
+trees = scatter(260000, np.clip(forest * (0.30 + 0.50 * view) + border * 0.7 + 0.016, 0, 1) * safe * smooth(0.8, 0.6, slope) * smooth(230, 170, height), 4.6)
 rocks = scatter(26000, np.clip(rock * 0.25 + smooth(ROAD + 30, ROAD + 8, far) * 0.10 + 0.006, 0, 1) * smooth(ROAD + 3.5, ROAD + 5, far) * smooth(24, 34, away), 6.0)
 kind = nd.map_coordinates(noise(260, 3), [(trees[1] - Z0) / STEP, (trees[0] - X0) / STEP], order=1)
-kinds = np.where(kind + rng.normal(0, 0.06, len(kind)) > 0.47, rng.integers(0, 3, len(kind)), 3 + rng.integers(0, 3, len(kind)))
+kinds = np.where(kind + rng.normal(0, 0.06, len(kind)) > 0.52, rng.integers(0, 3, len(kind)), 3 + rng.integers(0, 3, len(kind)))
 print(f'trees {len(trees[0])}, rocks {len(rocks[0])}, grass tufts {int(grass.sum())}')
 
 import os

@@ -40,6 +40,15 @@ namespace ApexRacing
             ["m5e34"] = new Temper(1.5f, 0f, 0.6f, 1.12f, 0f),
             ["p911"] = new Temper(4.5f, 0.06f, 0.65f, 1.2f, 0f),
             ["s1"] = new Temper(8f, 0.4f, 1f, 1f, 0.22f),              // раллийная группа B: ей положено
+            ["ae86"] = new Temper(5f, 0.05f, 0.75f, 1.3f, 0f),
+            ["rx7"] = new Temper(9f, 0.45f, 0.95f, 1.15f, 0.2f),       // роторный мотор стреляет чаще всех
+            ["r35"] = new Temper(4.5f, 0.3f, 0.95f, 0.9f, 0.2f),
+            ["m5f90"] = new Temper(4f, 0.25f, 0.9f, 0.78f, 0.12f),
+            ["vaz2107"] = new Temper(6f, 0.4f, 0.8f, 1.05f, 0.22f),
+            ["gt500"] = new Temper(3f, 0.2f, 1f, 0.72f, 0.06f),
+            ["gt3"] = new Temper(5f, 0.06f, 0.75f, 1.32f, 0f),
+            ["f40"] = new Temper(6.5f, 0.45f, 0.95f, 1.02f, 0.24f),
+            ["vanta"] = new Temper(4.5f, 0.15f, 0.9f, 1.18f, 0f),
             ["chiron"] = new Temper(1.4f, 0.1f, 0.75f, 0.7f, 0.2f),
             ["laferrari"] = new Temper(4f, 0.08f, 0.7f, 1.25f, 0f),
             ["revuelto"] = new Temper(5f, 0.2f, 0.9f, 1.05f, 0f),

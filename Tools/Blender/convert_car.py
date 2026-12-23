@@ -4,6 +4,8 @@
 import bpy, bmesh, json, math, os, re, sys
 from collections import defaultdict
 from mathutils import Matrix, Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import turning
 
 # kinds: какой материал чем станет, первое совпадение главнее. Остальное описывается цветом и картинкой.
 # tire: материал шины, по нему находятся центры колёс. drop: моторы и всё, что под капотом.
@@ -34,7 +36,7 @@ CARS = {
         kinds=[(r"^paint", "Paint"), (r"^window", "Glass"), (r"^glass", "GlassLight"), (r"^lights", "Light"), (r"tex_shiny", "TAILTEX"), (r"^rubber", "Tire"), (r"Material\.001", "Caliper"),
                (r"^silver", "Rim"), (r"plastic|full_black", "Black")]),
     # Гиперкары. turn — на сколько градусов повернуть, чтобы нос смотрел в -Y.
-    "Chiron": dict(file="bugatti_chiron.glb", wheelbase=2.711, turn=-90, tire=r"^Tire", wheel=r"^Tire|^Rims|Brake_rotor", caliper=r"^Caliper", no_wing=True, drop=r"Interior-light|Buttons|Turning_lights", seat_side=1, steering=None, steering_box=((.21, -.7, .56), (.55, -.6, .9)),
+    "Chiron": dict(file="bugatti_chiron.glb", wheelbase=2.711, turn=-90, tire=r"^Tire", wheel=r"^Tire|^Rims|Brake_rotor", caliper=r"^Caliper", no_wing=True, drop=r"Interior-light|Buttons|Turning_lights", seat_side=1, steering=None, steering_box=((.17, -.74, .54), (.6, -.56, .92)),
         kinds=[(r"^Body", "Paint"), (r"Darker_Parts", "Black"), (r"^Glass|Windshield", "Glass"), (r"Headlight_glass", "GlassLight"), (r"Tail-light-glass", "GlassRed"), (r"Headlights-light|Headlights-Lights|Headlight-1", "Light"),
                (r"Brake-lights|Tail-light-LIGHT|Tail-light-insides|Reverse", "Taillight"), (r"^Tire", "Tire"), (r"^Rims", "Rim"), (r"Brake_rotor", "Disc"), (r"^Caliper", "Caliper"), (r"Silver|Steel|exhaust|Logo", "Chrome"),
                (r"^Mirror", "Mirror"), (r"seats|Interior_1$|Interior_3", "Leather"), (r"Carbon|Plastic|Headlights|Vents|Tail-light_holder|Interior|Speedo", "Black")]),
@@ -59,6 +61,32 @@ CARS = {
                *[(f"^Decal{n}", f"Decal{n}") for n in ("White", "Red", "Maroon", "Gold", "Bright", "Orange", "Grey", "Blue")]],
         finishes=dict(Coal=((18, 18, 19), .45, 0), WindowDark=((9, 13, 17), .95, 0), Metal=((150, 150, 152), .6, .6), Yellow=((238, 176, 12), .75, 0), DecalWhite=((235, 235, 235), .7, 0), DecalRed=((184, 22, 16), .7, 0),
                       DecalMaroon=((120, 10, 8), .7, 0), DecalGold=((176, 130, 34), .7, 0), DecalBright=((214, 14, 12), .7, 0), DecalOrange=((222, 52, 30), .75, 0), DecalGrey=((186, 174, 158), .75, 0), DecalBlue=((18, 72, 132), .7, 0))),
+    # Шестой круг: восемь машин. plain — краска одним цветом, без картинки модели: цвет выбирает игрок.
+    "M5F90": dict(file="bmw_m5_f90.glb", wheelbase=2.982, turn=-90, plain=True, thin=0.62, tire=r"^EXT_Tyre", wheel=r"^EXT_Tyre|^M_Rim_Main|^Rim_Blurred_0|^Brake_Disk", caliper=r"^Brake_Caliper", no_wing=True,
+        drop=r"Merged_materials|^ENGINE|^M_Engine|undercarriage|steel_embossed|^sticker|badgeext|frontbadhget|reargfs|INT_Decals", seat_side=1, steering=None, steering_box=((.15, -.52, .7), (.603, -.12, 1.12)),
+        kinds=[(r"^Carpaint", "Paint"), (r"EXt_GLASS", "Glass"), (r"^redg", "GlassRed"), (r"rearligh|reartail|rearred", "Taillight"), (r"LightEmissive", "Light"), (r"blinkerfront", "GlassOrange"), (r"^EXT_Tyre", "Tire"), (r"^M_Rim_Main|Rim_Blurred_0", "Rim"),
+               (r"Brake_Disk", "Disc"), (r"Brake_Caliper", "Caliper"), (r"mirror_001", "Mirror"), (r"bmwlogo|logo_bmw|material_55|0rewrew|hpdisplay|2__Default$|actext|speakers", "TEX"), (r"LEATHER|int_seat|Rim_Blurred$", "Leather"),
+               (r"CHROMEY|INT_ALC|INT_CHRO|INT_metal|chrome|paiqi|CHROME", "Chrome"), (r".", "Black")]),
+    "R35": dict(file="nissan_r35.glb", wheelbase=2.78, rear_wheel=True, front_turn=True, plain=True, thin=0.55, tire=r"^Scene_-_Root", wheel=r"^Scene_-_Root|r35_wheel_05a|amdb11_brake", caliper=r"amdb11_(caliper|misc)", no_wing=True, solid=True,
+        drop=r"^Meo_turbo_(matblack|gold|red|Gray$|black$|chrome$)|^r35_engine|gtr_interior|display_segment|^material$|r35_symbols|r35_screen", seat_side=1, steering=r"^r35_steer_2017",
+        kinds=[(r"^r35_paint|Meo_turbo_Gray", "Paint"), (r"^r35_glass", "Glass"), (r"signal_R_2017\.001", "Black"), (r"taillight|signal_R_2017", "Taillight"), (r"highbeam|r35_headlight|^r35_signal_R$", "Light"), (r"^Scene", "Tire"), (r"r35_wheel_05a", "Rim"), (r"amdb11_brake", "Disc"),
+               (r"amdb11", "Caliper"), (r"^mirror", "Mirror"), (r"r35_badges|r35_gauges|r35_display", "TEX"), (r"Meo_turbo_chrome|Meo_turbo_black", "Chrome"), (r"leather|cloth", "Leather"), (r".", "Black")]),
+    "F40": dict(file="ferrari_f40.glb", wheelbase=2.45, plain=True, tire=r"Wheel1A", wheel=r"Wheel1A", caliper=r"CalliperGloss", no_wing=True, drop=r"ManufacturerPlate", seat_side=1, steering=None, steering_box=((.13, -.6, .54), (.51, -.36, .88)),
+        kinds=[(r"Paint_", "Paint"), (r"Window_", "Glass"), (r"red_glass", "GlassRed"), (r"orange_glass", "GlassOrange"), (r"LightA_", "LIGHTS"), (r"CalliperGloss", "Caliper"), (r"Grille|Kevlar|Carbon|Base_", "Black"), (r"InteriorTilling", "Leather")]),
+    "GT3": dict(file="porsche_gt3.glb", wheelbase=2.457, plain=True, thin=0.6, tire=r"Wheel1A", wheel=r"Wheel1A", caliper=r"CalliperA", no_wing=True, drop=r"ManufacturerPlate|Grille4A", seat_side=1, steering=None, steering_box=((.14, -.37, .58), (.55, -.14, .97)),
+        kinds=[(r"Paint_Material\.001", "Paint"), (r"Paint_Material$", "GlassLight"), (r"Window_", "Glass"), (r"RED_GLASS", "GlassRed"), (r"LightA_", "LIGHTS"), (r"CalliperA", "Caliper"), (r"Grille|Carbon|Base_", "Black"), (r"InteriorTilling", "Leather")]),
+    "AE86": dict(file="toyota_ae86.glb", wheelbase=2.4, plain=True, thin=0.8, tire=r"^TireMaterial", wheel=r"^TireMaterial|^RimMaterial|Brake_Disc", caliper=r"BrakeCaliper", no_wing=True, drop=r"^Shadow|LicensePlate", seat_side=-1, steering=r"^SteeringWheel",
+        kinds=[(r"^Primary", "Paint"), (r"^Secondary|^Trim1|TailightFrame", "Black"), (r"^Windows", "Glass"), (r"^TireMaterial", "Tire"), (r"^RimMaterial", "Rim"), (r"Brake_Disc", "Disc"), (r"BrakeCaliper", "Caliper"), (r"^Mirror", "Mirror"), (r"^Trueno", "Chrome"), (r"^Reflector", "LIGHTS"), (r"^LampCovers", "LAMPTEX"), (r"Seatbelt", "Black")]),
+    "GT500": dict(file="ford_gt500.glb", wheelbase=2.72, plain=True, thin=0.4, tire=r"^tire", wheel=r"^tire|^lambert1", caliper=r"^brake", no_wing=True, drop=r"^white_gloss", drop_objects=r"GT500\.(Diff|Steeringbox|Engine|Susp)", seat_side=1, steering=r"^GT500\.Steer_",
+        kinds=[(r"^carpaint", "Paint"), (r"tinted_glass", "Glass"), (r"^rearlight", "Taillight"), (r"^light", "Light"), (r"^orange", "GlassOrange"), (r"^tire", "Tire"), (r"^lambert1", "RimDark"), (r"^brake", "Caliper"), (r"^mirror", "Mirror"), (r"leather|seat", "Leather"), (r".", "Black")]),
+    "VAZ": dict(file="vaz_2107.glb", wheelbase=2.424, turn=-90, tire=r"^KAMA", wheel=r"^KAMA|^Disc|^Lock$", caliper=r"^Brakes", no_wing=True, drop=r"^$", seat_side=1, steering=r"^Object_36$",
+        kinds=[(r"^Body$", "Paint"), (r"^Glass$", "Glass"), (r"^F_Glass", "GlassLight"), (r"Rear_Glass", "TAILTEX"), (r"F_Turn|Rep_Signal", "GlassOrange"), (r"F_Lights", "Light"), (r"Rear_Ligts", "Taillight"), (r"KAMA_2", "Rim"), (r"^KAMA", "Tire"), (r"^Disc", "Rim"), (r"^Lock$|Brakes", "Disc"),
+               (r"Glass_2", "Mirror"), (r"Reflector|Grill|Bumper_1", "Chrome"), (r"Black_Mat|Bottom|Plastic|Bumper_2|Mirror|Body2", "Black")]),
+    "RX7": dict(file="mazda_rx7.glb", wheelbase=2.425, plain=True, thin=0.6, tire=r"Wheel1A", wheel=r"Wheel1A", caliper=r"Calliper", no_wing=True, drop=r"ManufacturerPlate|EngineA|swatch", seat_side=-1, steering=None, steering_box=((-.6, -.25, .56), (-.18, -.04, .93)),
+        kinds=[(r"Paint_", "Paint"), (r"WindowA_|dark_glass", "Glass"), (r"light_glass", "GlassLight"), (r"red_glass", "GlassRed"), (r"orange_glass", "GlassOrange"), (r"LightA_", "LIGHTS"), (r"Calliper", "Caliper"), (r"glass_surr|Grille|Carbon|Base_|TexturedA", "Black")]),
+    # Наша собственная машина: её целиком строит Tools/Blender/build_apex_vanta.py. Колёса и руль там отдельные предметы.
+    "Vanta": dict(file="apex_vanta.glb", wheelbase=2.7, thin=0.5, tire=r"^Tire", wheel=r"^$", wheel_objects=r"^Wheel_", caliper=r"^$", caliper_objects=r"^Fixed caliper", no_wing=True, drop=r"^$", seat_side=1, steering=r"^SteeringWheel",
+        kinds=[(f"^{k}$", k) for k in ("Paint", "Glass", "GlassLight", "GlassRed", "Light", "Taillight", "Tire", "Rim", "RimDark", "Disc", "Caliper", "Black", "Chrome", "Leather", "Mirror")]),
     # Машины городского потока: за руль не сесть, поэтому салон не нужен.
     "G63": dict(file="mercedes_g63.glb", wheelbase=2.89, tire=r"Wheel1A", wheel=r"Wheel1A|Tire_Hub|Tire_Disk", caliper=r"Tire_Brake", no_wing=True, drop=r"Details_INT", seat_side=1, steering=None,
         kinds=[(r"CarPaint", "Paint"), (r"Glass1", "Glass"), (r"Lights1", "LIGHTS"), (r"Tire_Hub", "Rim"), (r"Tire_Disk", "Disc"), (r"Wheel1A", "Tire"), (r"Tire_Brake", "Caliper"), (r"Carbon|Details_MAT|Grid", "Black")]),
@@ -68,7 +96,7 @@ CARS = {
 name = sys.argv[sys.argv.index("--") + 1]
 CAR = CARS[name]
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "Assets", "Art", "Cars", name)
+OUT = os.path.join(os.environ.get("APEX_CARS") or os.path.join(ROOT, "Assets", "Art", "Cars"), name)
 os.makedirs(os.path.join(OUT, "Textures"), exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -100,8 +128,10 @@ def describe(material):
     """Возвращает короткое имя материала и запоминает, как его собрать в Unity."""
     if material.name in renamed: return renamed[material.name]
     kind = next((k for pattern, k in CAR["kinds"] if match(pattern, material.name)), None)
+    if kind == "TEX": kind = None                                # нужен рисунок самой модели
     color_socket = base(material, "Base Color")
     image = picture(color_socket)
+    if kind == "Paint" and CAR.get("plain"): image = None
     color = list(color_socket.default_value[:3]) if color_socket else [.5, .5, .5]
     metal = base(material, "Metallic"); metal = 0 if metal is None or metal.is_linked else metal.default_value
     if kind in CAR.get("finishes", {}):
@@ -112,7 +142,7 @@ def describe(material):
         color = [round(c * 8) / 8 for c in color]
         kind = "Flat" + "".join(str(int(c * 8)) for c in color)
         descriptions.setdefault(kind, dict(name=kind, color=color, metallic=0.0, smoothness=0.35, texture="", cut=False))
-    elif kind is None or kind in ("TAILTEX", "LIGHTGLASS") or kind == "Paint" and image is not None:
+    elif kind is None or kind in ("TAILTEX", "LAMPTEX", "LIGHTGLASS") or kind == "Paint" and image is not None:
         short = kind or "Tex" + re.sub(r"\W", "", material.name.replace("rNissan_SkylineGTRR34F2_1999", "").replace("_Material1", ""))[-24:]
         file = ""
         if image is not None:
@@ -179,20 +209,69 @@ def split(mesh, choose):
         bm.to_mesh(target); bm.free()
     return other
 
+def unturn():
+    """У некоторых моделей передние колёса повёрнуты. Находим угол, при котором шина у́же всего, и выпрямляем колесо вместе с суппортом."""
+    for side in (1, -1):
+        c, r, w = corners[(side, -1)]
+        tire = [v.co - c for _, m, mesh in pieces if match(CAR["tire"], m.name) for v in mesh.vertices if (v.co - c).length < r * 1.4]
+        width = lambda a: max(p.x * math.cos(a) - p.y * math.sin(a) for p in tire) - min(p.x * math.cos(a) - p.y * math.sin(a) for p in tire)
+        angle = min((math.radians(a / 2) for a in range(-80, 81)), key=width)
+        turn = Matrix.Translation(c) @ Matrix.Rotation(angle, 4, "Z") @ Matrix.Translation(-c)
+        for _, m, mesh in pieces:
+            if match(CAR["wheel"], m.name) or match(CAR["caliper"], m.name):
+                for v in mesh.vertices:
+                    if (v.co - c).length < r * 1.4: v.co = turn @ v.co
+        corners[(side, -1)] = (c, r, width(angle))
+        print(f"[{name}] front wheel turned back {math.degrees(angle):.1f}, width {width(angle):.3f}")
+if CAR.get("front_turn"): unturn()
+
 def near(corner, point, reach=1.03):
     c, r, w = corners[corner]
     return abs(point.x - c.x) < w * 0.5 + 0.1 and math.hypot(point.y - c.y, point.z - c.z) < r * reach
+
+def loose(mesh, wanted):
+    """Номера граней отдельных кусков, для которых wanted(низ, верх) — правда."""
+    bm = bmesh.new(); bm.from_mesh(mesh); bm.faces.ensure_lookup_table()
+    owner = {}
+    def find(a):
+        while owner[a] != a: owner[a] = owner[owner[a]]; a = owner[a]
+        return a
+    keys = {v: tuple(round(c, 3) for c in v.co) for v in bm.verts}
+    for k in keys.values(): owner.setdefault(k, k)
+    for f in bm.faces:
+        first = find(keys[f.verts[0]])
+        for v in f.verts[1:]: owner[find(keys[v])] = first
+    islands = defaultdict(list)
+    for f in bm.faces: islands[find(keys[f.verts[0]])].append(f)
+    marks = set()
+    for faces in islands.values():
+        low, high = box([v.co for f in faces for v in f.verts])
+        if wanted(low, high): marks.update(f.index for f in faces)
+    bm.free()
+    return marks
+def part_of(mesh, marks):
+    order = iter(range(len(mesh.polygons)))
+    return split(mesh, lambda p: next(order) in marks) if marks else None
 
 groups = defaultdict(list)    # имя части → [(имя материала, сетка)]
 TITLES = {(1, -1): "Caliper Front Left", (-1, -1): "Caliper Front Right", (1, 1): "Caliper Rear Left", (-1, 1): "Caliper Rear Right"}
 source = (-1, 1 if CAR.get("rear_wheel") else -1)          # с какого угла берём колесо
 for owner, material, mesh in pieces:
     kind = describe(material)
-    if match(CAR["caliper"], material.name):
+    if kind == "LAMPTEX":                                   # стёкла с рисунком: сзади картинка фонаря, спереди чистое стекло
+        front = split(mesh, lambda p: p.y < 0)
+        if front: groups["Windows"].append(("GlassLight", front))
+    if match(CAR["caliper"], material.name) or match(CAR.get("caliper_objects"), owner):
         for corner, title in TITLES.items():
             part = split(mesh, lambda p: near(corner, p))
             if part: part.transform(Matrix.Translation(-corners[corner][0])); groups[title].append(("Caliper" if kind == "Leather" else kind, part))
-    elif match(CAR["wheel"], material.name):
+    elif match(CAR["wheel"], material.name) or match(CAR.get("wheel_objects"), owner):
+        # С колесом крутятся только куски, которые целиком помещаются внутри шины. Арка из того же материала остаётся на кузове.
+        def outside(low, high):
+            c, r, w = corners[min(corners, key=lambda k: (corners[k][0] - (low + high) / 2).length)]
+            return max(abs(low.y - c.y), abs(high.y - c.y), abs(low.z - c.z), abs(high.z - c.z)) > r * 1.05 or max(abs(low.x - c.x), abs(high.x - c.x)) > w * 0.5 + 0.2
+        still = part_of(mesh, loose(mesh, outside))
+        if still: print("not wheel:", material.name, len(still.polygons)); groups["Body"].append((kind, still))
         kept = split(mesh, lambda p: near(source, p))
         if kept: 
             kept.transform(Matrix.Translation(-corners[source][0]))
@@ -219,26 +298,6 @@ for owner, material, mesh in pieces:
     groups["Windows" if kind.startswith("Glass") else "Body"].append((kind, mesh))
 
 # --- Крыло без своего имени: куски выше багажника и позади стекла ---
-def loose(mesh, wanted):
-    """Номера граней отдельных кусков, для которых wanted(низ, верх) — правда."""
-    bm = bmesh.new(); bm.from_mesh(mesh); bm.faces.ensure_lookup_table()
-    owner = {}
-    def find(a):
-        while owner[a] != a: owner[a] = owner[owner[a]]; a = owner[a]
-        return a
-    keys = {v: tuple(round(c, 3) for c in v.co) for v in bm.verts}
-    for k in keys.values(): owner.setdefault(k, k)
-    for f in bm.faces:
-        first = find(keys[f.verts[0]])
-        for v in f.verts[1:]: owner[find(keys[v])] = first
-    islands = defaultdict(list)
-    for f in bm.faces: islands[find(keys[f.verts[0]])].append(f)
-    marks = set()
-    for faces in islands.values():
-        low, high = box([v.co for f in faces for v in f.verts])
-        if wanted(low, high): marks.update(f.index for f in faces)
-    bm.free()
-    return marks
 def take(title, wanted):
     for kind, mesh in list(groups["Body"]):
         marks = loose(mesh, wanted)
@@ -285,14 +344,15 @@ def build(title, items):
         bpy.ops.object.modifier_apply(modifier=change.name)
     return result
 
+lean = turning.straighten([m for _, m in groups["Wheel"]], [m for k, m in groups["Wheel"] if k == "Tire"] or [m for _, m in groups["Wheel"]])
+print(f"[{name}] wheel lean removed {lean:.2f}")
 info = dict(id=name, wheelRadius=corners[source][1], tireWidth=corners[source][2], wheelbase=CAR["wheelbase"],
             frontTrack=corners[(1, -1)][0].x - corners[(-1, -1)][0].x, rearTrack=corners[(1, 1)][0].x - corners[(-1, 1)][0].x)
 made = {title: build(title, items) for title, items in groups.items() if items}
 if "Steering" in made:
     import numpy as np
     item = made["Steering"]; points = np.array([v.co[:] for v in item.data.vertices])
-    center = (points.min(0) + points.max(0)) / 2
-    axis = np.linalg.eigh(np.cov((points - points.mean(0)).T))[1][:, 0]
+    center, axis, _ = turning.ring(points, np.linalg.eigh(np.cov((points - points.mean(0)).T))[1][:, 0])
     if axis[1] < 0: axis = -axis                           # ось смотрит на водителя
     item.data.transform(Matrix.Translation(-Vector(center)))
     info["steering"] = dict(x=-float(center[0]), y=float(center[2]), z=-float(center[1])); info["steeringAxis"] = dict(x=-float(axis[0]), y=float(axis[2]), z=-float(axis[1]))

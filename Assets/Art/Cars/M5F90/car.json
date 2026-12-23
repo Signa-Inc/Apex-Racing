@@ -1,0 +1,139 @@
+{
+ "id": "M5F90",
+ "wheelRadius": 0.3485566844877931,
+ "tireWidth": 0.30248521114768506,
+ "wheelbase": 2.982,
+ "frontTrack": 1.6150351762771606,
+ "rearTrack": 1.5829120874404907,
+ "steering": {
+  "x": -0.3976059902487909,
+  "y": 0.8947515385445441,
+  "z": 0.29409318942125234
+ },
+ "steeringAxis": {
+  "x": -0.03705720133632542,
+  "y": 0.46538305016872167,
+  "z": -0.88433329714807
+ },
+ "low": {
+  "x": -1.066745638847351,
+  "y": 0.13054299354553223,
+  "z": -2.6178979873657227
+ },
+ "high": {
+  "x": 1.0647766590118408,
+  "y": 1.484719157218933,
+  "z": 2.3951406478881836
+ },
+ "seatSide": -1,
+ "materials": [
+  {
+   "name": "Texbmwlogo",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texbmwlogo_diff",
+   "cut": false
+  },
+  {
+   "name": "Flat000",
+   "color": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.35,
+   "texture": "",
+   "cut": false
+  },
+  {
+   "name": "Texlogo_bmw_m_001",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texlogo_bmw_m_001_diff",
+   "cut": true
+  },
+  {
+   "name": "Texmaterial_55",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texmaterial_55_diff",
+   "cut": false
+  },
+  {
+   "name": "Tex0rewrewrwe",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex0rewrewrwe_diff",
+   "cut": false
+  },
+  {
+   "name": "Tex2__Default",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex2__Default_diff",
+   "cut": false
+  },
+  {
+   "name": "Texhpdisplay2_001",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texhpdisplay2_001_diff",
+   "cut": false
+  },
+  {
+   "name": "Texspeakers__spec__0",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texspeakers__spec__0_diff",
+   "cut": false
+  },
+  {
+   "name": "Texactext_001",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Texactext_001_diff",
+   "cut": false
+  }
+ ]
+}

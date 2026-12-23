@@ -41,15 +41,16 @@ namespace ApexRacing
         public event Action Finished;
 
         private readonly DragTree tree;
-        private readonly float rivalReaction;
+        private readonly float rivalReaction, rivalLaunch;
         private readonly Vector3 forward;
         private float greenAt, time, waitEnd;
         private int lamps;
 
-        public DragRace(DragTree tree, Vehicle player, Vehicle rival, string rivalName, Vector3 line, Vector3 forward, float wait, float rivalReaction)
+        public DragRace(DragTree tree, Vehicle player, Vehicle rival, string rivalName, Vector3 line, Vector3 forward, float wait, float rivalReaction, float rivalLaunch = 1f)
         {
             this.tree = tree;
             this.rivalReaction = rivalReaction;
+            this.rivalLaunch = rivalLaunch;
             this.forward = forward;
             Player = Line(player, 0, "Ты", line);
             Rival = Line(rival, 1, rivalName, line);
@@ -152,7 +153,7 @@ namespace ApexRacing
             Vehicle car = Rival.car;
             bool go = Clock > rivalReaction - 0.12f; // пока машина тронется, проходит ещё немного
             bool done = Rival.Finished;
-            car.throttle = done ? 0f : 1f;
+            car.throttle = done ? 0f : go ? Mathf.Lerp(rivalLaunch, 1f, car.ForwardSpeed / 16f) : 1f;
             car.handbrake = go ? 0f : 1f;
             car.brake = !go ? 1f : done ? 0.55f : 0f;
             car.nitro = go && !done && car.ForwardSpeed > 14f;

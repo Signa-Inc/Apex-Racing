@@ -39,7 +39,6 @@ namespace ApexRacing
             float reach = GameOptions.DetailReach;               // 120…600 м
             terrain.detailObjectDistance = Mathf.Lerp(35f, 130f, Mathf.InverseLerp(120f, 600f, reach));
             terrain.detailObjectDensity = Mathf.Lerp(0.35f, 1f, Mathf.InverseLerp(120f, 350f, reach));
-            terrain.treeDistance = Mathf.Lerp(700f, 2600f, Mathf.InverseLerp(120f, 600f, reach));
             terrain.heightmapPixelError = Mathf.Lerp(10f, 4f, Mathf.InverseLerp(120f, 600f, reach));
             terrain.basemapDistance = Mathf.Lerp(250f, 900f, Mathf.InverseLerp(120f, 600f, reach));
         }

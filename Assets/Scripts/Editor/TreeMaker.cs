@@ -14,15 +14,16 @@ namespace ApexRacing.EditorTools
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/Art", "Trees");
             Material bark = ProvingGroundBuilder.Textured("TreeBark", "bark_brown_02", new Color(0.75f, 0.72f, 0.7f), 1f, 1f);
-            Material shade = Leaves("TreeLeavesShade", new Color(0.5f, 0.55f, 0.5f)), light = Leaves("TreeLeaves", new Color(1.12f, 1.1f, 0.95f));
+            Material shade = Leaves("TreeLeavesShade", new Color(0.46f, 0.5f, 0.45f)), light = Leaves("TreeLeaves", new Color(0.98f, 0.96f, 0.82f));
             var trees = new GameObject[3];
             for (int kind = 0; kind < trees.Length; kind++)
             {
                 var tree = new GameObject("Tree" + kind);
                 Renderer near = Part(tree, "Near", Grow(kind, 1f).Save($"Tree{kind}Near"), bark, shade, light);
                 Renderer far = Part(tree, "Far", Grow(kind, 0.3f).Save($"Tree{kind}Far"), bark, shade, light);
+                Renderer distant = Part(tree, "Distant", Grow(kind, 0.16f, 1.6f).Save($"Tree{kind}Distant"), bark, shade, light);
                 var levels = tree.AddComponent<LODGroup>();
-                levels.SetLODs(new[] { new LOD(0.2f, new[] { near }), new LOD(0.012f, new[] { far }) });
+                levels.SetLODs(new[] { new LOD(0.2f, new[] { near }), new LOD(0.085f, new[] { far }), new LOD(0.012f, new[] { distant }) });
                 levels.RecalculateBounds();
                 var trunk = tree.AddComponent<CapsuleCollider>();
                 trunk.center = new Vector3(0f, 1.5f, 0f);
@@ -42,6 +43,15 @@ namespace ApexRacing.EditorTools
             return trees;
         }
 
+        // Осень в лесу: зелёный, золотой, оранжевый и красный. Цвет умножается на зелёную картинку, поэтому красного в нём много.
+        public static Forest.Palette[] Autumn() => new[]
+        {
+            new Forest.Palette { light = Leaves("TreeLeaves", new Color(0.98f, 0.96f, 0.82f)), shade = Leaves("TreeLeavesShade", new Color(0.46f, 0.5f, 0.45f)) },
+            new Forest.Palette { light = Leaves("LeavesGold", new Color(2.05f, 1.32f, 0.46f)), shade = Leaves("LeavesGoldShade", new Color(1.05f, 0.68f, 0.25f)) },
+            new Forest.Palette { light = Leaves("LeavesOrange", new Color(2f, 0.86f, 0.36f)), shade = Leaves("LeavesOrangeShade", new Color(1.02f, 0.43f, 0.2f)) },
+            new Forest.Palette { light = Leaves("LeavesRed", new Color(1.55f, 0.46f, 0.36f)), shade = Leaves("LeavesRedShade", new Color(0.8f, 0.22f, 0.17f)) }
+        };
+
         private static Renderer Part(GameObject tree, string name, Mesh mesh, params Material[] materials)
         {
             var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
@@ -55,6 +65,8 @@ namespace ApexRacing.EditorTools
         private static Material Leaves(string name, Color tint)
         {
             Material material = ProvingGroundBuilder.Paint(name, tint, 0.12f);
+            material.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Art/Shaders/Leaves.shader");
+            material.SetFloat("_Through", 0.6f);
             material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/City/leaves_diff.png"));
             material.SetFloat("_AlphaClip", 1f);
             material.SetFloat("_Cutoff", 0.4f);
@@ -66,7 +78,8 @@ namespace ApexRacing.EditorTools
         }
 
         // detail 1 — вблизи. Для дальней модели карточек меньше, но они крупнее: крона остаётся такой же густой.
-        private static TreeMesh Grow(int kind, float detail)
+        // drop — насколько опущена крона. Издалека тонкий ствол тоньше точки экрана, и без этого кроны висели бы в воздухе.
+        private static TreeMesh Grow(int kind, float detail, float drop = 0f)
         {
             var dice = new System.Random(100 + kind);
             float Roll(float from, float to) => from + (float)dice.NextDouble() * (to - from);
@@ -75,7 +88,7 @@ namespace ApexRacing.EditorTools
             var middle = new Vector3(0f, trunk + tall * 0.8f, 0f);
             int sides = detail < 1f ? 5 : 9;
             var top = new Vector3(Roll(-0.2f, 0.2f), trunk + tall * 0.9f, Roll(-0.2f, 0.2f));
-            mesh.Branch(Vector3.zero, new Vector3(top.x * 0.3f, trunk, top.z * 0.3f), 0.17f, 0.12f, sides);
+            mesh.Branch(Vector3.zero, new Vector3(top.x * 0.3f, trunk, top.z * 0.3f), drop > 0f ? 0.5f : 0.17f, drop > 0f ? 0.42f : 0.12f, sides);
             mesh.Branch(new Vector3(top.x * 0.3f, trunk, top.z * 0.3f), top, 0.12f, 0.03f, sides);
             int branches = detail < 1f ? 4 : 9;
             for (int i = 0; i < branches; i++)
@@ -96,7 +109,7 @@ namespace ApexRacing.EditorTools
             float size = Mathf.Lerp(1.7f, 1.05f, detail);
             foreach (Vector4 lobe in lobes)
             {
-            var center = new Vector3(lobe.x, lobe.y, lobe.z);
+            var center = new Vector3(lobe.x, lobe.y - drop * Mathf.InverseLerp(trunk + tall * 1.2f, trunk, lobe.y), lobe.z);
             int cards = Mathf.RoundToInt(44 * detail * lobe.w * lobe.w / 1.1f) + 2;
             for (int i = 0; i < cards; i++)
             {

@@ -90,6 +90,9 @@ namespace ApexRacing
                 car.throttle = t > 0.4f ? 1f : 0f;
                 car.handbrake = car.brake = 1f;
                 Tick();
+                // Мощная машина на полном газу ползёт сквозь тормоз. Держим её на линии, иначе замер начнётся с хода и не засчитается.
+                Vector3 drift = car.Body.linearVelocity;
+                car.Body.linearVelocity = new Vector3(0f, drift.y, 0f);
                 yield return null;
             }
             car.handbrake = car.brake = 0f;
@@ -98,6 +101,7 @@ namespace ApexRacing
             meter.ClearResults();
             for (float t = 0f; t < 30f; t += Dt)
             {
+                HoldStraight(spec);
                 Tick();
                 meter.Sample(Dt);
                 report.to100 = meter.TimeTo100;
@@ -106,6 +110,15 @@ namespace ApexRacing
                 if (meter.QuarterTime > 0f) break;
                 yield return null;
             }
+        }
+
+        // Водитель на прямой: колёса смотрят туда, куда едет передняя ось, плюс поправка к курсу. Без него дрифтовый конфиг на скорости разворачивает.
+        private void HoldStraight(CarSpec spec)
+        {
+            if (car.ForwardSpeed < 3f) { car.steer = 0f; return; }
+            float heading = Mathf.DeltaAngle(0f, car.transform.eulerAngles.y);
+            float travel = Mathf.Atan2(car.SideSpeed + car.YawRate * spec.body.wheelbase * 0.5f, car.ForwardSpeed) * Mathf.Rad2Deg;
+            car.steer = Mathf.Clamp(travel - heading * 0.6f, -spec.steering.maxAngle, spec.steering.maxAngle);
         }
 
         private IEnumerator Braking(CarSpec spec, CarReport report)

@@ -11,6 +11,7 @@ namespace ApexRacing
         public bool launchControl = true;
 
         public bool driverHolds;     // машину держит помощь с клавиатурой, тормозить колесо не нужно
+        public bool guardLaunch;     // аркада: беречь колёса, хотя контроль тяги выключен конфигом
         public bool drifting;        // едем боком нарочно: буксовать можно
 
         public float ThrottleFactor { get; private set; } = 1f;
@@ -85,14 +86,16 @@ namespace ApexRacing
         // Убирает газ, когда ведущие колёса буксуют.
         private void StepTraction(float dt, Vehicle vehicle)
         {
-            if (!tractionControl || drifting)
+            // В аркаде с места и на прямой колёса не жжём даже там, где конфиг просит скользить: боком едут по желанию, а не случайно.
+            bool arcade = vehicle.arcade, guard = arcade && guardLaunch;
+            if (!tractionControl && !guard || drifting)
             {
                 tractionFactor = tractionLevel = 1f;
                 TractionActive = false;
                 return;
             }
 
-            float spin = 0f;
+            float spin = 0f, goal = arcade ? 0.82f : 1f;      // в аркаде чуть не доходим до визга
             float frontShare = vehicle.Spec.driveline.frontShare;
             float direction = vehicle.Powertrain.Gear < 0 ? -1f : 1f;
             foreach (Wheel wheel in vehicle.Wheels)
@@ -106,15 +109,15 @@ namespace ApexRacing
                     float slide = wheel.spinSpeed * wheel.Radius - roadSpeed;
                     float along = Mathf.Max(0f, direction * slide / allowed);
                     // В повороте шина уже занята удержанием, поэтому на разгон остаётся меньше.
-                    float across = 0.9f * wheel.slipLat / Mathf.Tan(wheel.axle.tire.peakSlipAngle * Mathf.Deg2Rad);
+                    float across = (arcade ? 0.25f : 0.9f) * wheel.slipLat / Mathf.Tan(wheel.axle.tire.peakSlipAngle * Mathf.Deg2Rad);
                     if (along > 0.1f) spin = Mathf.Max(spin, Mathf.Sqrt(along * along + across * across));
                 }
             }
 
             // Держим лёгкую пробуксовку около пика сцепления: так разгон самый быстрый.
             // Запас мотора у всех разный, поэтому нужный уровень тяги находим на ходу.
-            tractionLevel = Mathf.Clamp(tractionLevel + (1f - spin) * 7f * dt, 0.05f, 1f);
-            float target = Mathf.Clamp(tractionLevel - (spin - 0.95f) * 0.5f, 0.05f, 1f);
+            tractionLevel = Mathf.Clamp(tractionLevel + (goal - spin) * 7f * dt, 0.05f, 1f);
+            float target = Mathf.Clamp(tractionLevel - (spin - goal + 0.05f) * 0.5f, 0.05f, 1f);
             tractionFactor = Mathf.Lerp(tractionFactor, target, 1f - Mathf.Exp(-dt * 30f));
             TractionActive = tractionFactor < 0.95f && vehicle.throttle > 0.05f;
         }

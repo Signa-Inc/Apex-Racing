@@ -41,7 +41,7 @@ Shader "ApexRacing/Grass"
             UNITY_SETUP_INSTANCE_ID(input);
             UNITY_TRANSFER_INSTANCE_ID(input, output);
             float3 world = TransformObjectToWorld(input.position.xyz);
-            float tall = saturate(input.position.y * 2);
+            float tall = saturate(input.uv.y * 0.85);           // по картинке, а не по высоте: у цветочных полей земля неровная
             // Порывы идут волной по полю, сверху мелкая дрожь.
             float gust = sin(world.x * 0.09 + world.z * 0.06 - _Time.y * 1.7) * 0.5 + 0.5;
             float shiver = sin(world.x * 2.1 + world.z * 1.7 + _Time.y * 5.2);
@@ -85,11 +85,11 @@ Shader "ApexRacing/Grass"
                 half3 albedo = Tuft(input).rgb;
                 half patches = sin(input.world.x * 0.031 + sin(input.world.z * 0.023) * 2) * 0.5 + 0.5;
                 albedo *= lerp(_BaseColor.rgb, _DryColor.rgb, patches * 0.6);
-                albedo *= lerp(0.45, 1.15, input.uv.z);                        // у корней темнее
+                albedo *= lerp(0.55, 1.0, input.uv.z);                         // у корней темнее
 
                 half3 up = half3(0, 1, 0), view = GetWorldSpaceNormalizeViewDir(input.world);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.world));
-                half through = pow(saturate(dot(-view, sun.direction)), 4) * input.uv.z * 0.45;   // просвечивает против солнца
+                half through = pow(saturate(dot(-view, sun.direction)), 4) * input.uv.z * 0.14;   // чуть просвечивает против солнца
                 half3 light = sun.color * (sun.shadowAttenuation * (saturate(sun.direction.y) * 0.80 + 0.05 + through)) + SampleSH(up);
                 #if defined(_ADDITIONAL_LIGHTS)
                 InputData inputData = (InputData)0;
@@ -101,7 +101,11 @@ Shader "ApexRacing/Grass"
                     light += lamp.color * (lamp.distanceAttenuation * lamp.shadowAttenuation * 0.3);
                 LIGHT_LOOP_END
                 #endif
-                return half4(MixFog(albedo * light, InitializeInputDataFog(float4(input.world, 1), input.fog)), 1);
+                half3 color = albedo * light;
+                // Кончики травы и лепестки не должны вспыхивать: всё ярче 0,8 плавно прижимается к порогу свечения.
+                half peak = max(color.r, max(color.g, color.b));
+                color *= peak > 0.8 ? (0.8 + (peak - 0.8) / (1 + (peak - 0.8) * 5)) / peak : 1;
+                return half4(MixFog(color, InitializeInputDataFog(float4(input.world, 1), input.fog)), 1);
             }
             ENDHLSL
         }

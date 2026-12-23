@@ -59,6 +59,78 @@ var motors = new[]
         muffler = 1.6, mufflerLength = 0.3, turbine = 0.38, pressure = 6.0, rough = 0.05, intake = 0.2, intakeLength = 0.25,
         air = 0.45, drive = 2.1, low = 1.1, high = 1.15, rooms = new[] { ("minimal_muffling_02", 0.7), ("sharp_01", 0.4) }, dry = 0.45
     },
+    // 4A-GE: атмосферная «четвёрка» с четырьмя дросселями, кричит до девяти тысяч.
+    new MotorSpec
+    {
+        id = "ae86", limiter = 9300, firing = Even(4), bank = One(4), header = new[] { 0.62, 0.6, 0.61, 0.63 },
+        bore = 0.081, stroke = 0.077, headerDiameter = 0.04, pipeDiameter = 0.06, tailDiameter = 0.06, middle = 1.6, tail = 0.6,
+        muffler = 1.9, mufflerLength = 0.35, turbine = 0, pressure = 5.0, rough = 0.03, intake = 0.85, intakeLength = 0.3,
+        air = 0.2, drive = 1.7, low = 0.8, high = 1.35, rooms = new[] { ("sharp_01", 0.7), ("minimal_muffling_03", 0.4) }, dry = 0.5
+    },
+    // Роторный 13B: вспышка на каждый оборот ротора, отрывистый злой треск.
+    new MotorSpec
+    {
+        id = "rx7", limiter = 8400, firing = Even(4), bank = One(4), header = new[] { 0.2, 0.21, 0.2, 0.21 },
+        bore = 0.1, stroke = 0.07, headerDiameter = 0.055, pipeDiameter = 0.08, tailDiameter = 0.11, middle = 1.2, tail = 0.5,
+        muffler = 1.3, mufflerLength = 0.25, turbine = 0.4, pressure = 6.6, rough = 0.09, intake = 0.15, intakeLength = 0.2,
+        air = 0.5, drive = 2.6, low = 0.9, high = 1.5, rooms = new[] { ("minimal_muffling_02", 0.9), ("sharp_01", 0.4) }, dry = 0.55
+    },
+    // VR38DETT: два ряда по три цилиндра, две турбины. Низкий хриплый рёв.
+    new MotorSpec
+    {
+        id = "r35", limiter = 7100, firing = Even(6), bank = new[] { 0, 1, 0, 1, 0, 1 }, header = new[] { 0.24, 0.36, 0.29, 0.41, 0.33, 0.27 },
+        bore = 0.0955, stroke = 0.0884, headerDiameter = 0.044, pipeDiameter = 0.08, tailDiameter = 0.12, middle = 1.6, tail = 0.8,
+        muffler = 1.7, mufflerLength = 0.45, turbine = 0.38, pressure = 6.2, rough = 0.06, intake = 0.14, intakeLength = 0.3,
+        air = 0.46, drive = 2.1, low = 1.35, high = 0.9, rooms = new[] { ("minimal_muffling_01", 0.8), ("mild_exhaust", 0.4) }, dry = 0.4
+    },
+    // S63: V8 с крестовым коленвалом и двумя турбинами. Густой рокот с хрипотцой.
+    new MotorSpec
+    {
+        id = "m5f90", limiter = 7150, firing = new double[] { 0, 90, 180, 270, 360, 450, 540, 630 }, bank = new[] { 0, 1, 1, 0, 1, 0, 0, 1 }, header = new[] { 0.3, 0.38, 0.33, 0.29, 0.36, 0.31, 0.4, 0.34 },
+        bore = 0.089, stroke = 0.0883, headerDiameter = 0.045, pipeDiameter = 0.08, tailDiameter = 0.115, middle = 1.7, tail = 0.9,
+        muffler = 2.0, mufflerLength = 0.5, turbine = 0.36, pressure = 6.1, rough = 0.045, intake = 0.12, intakeLength = 0.3,
+        air = 0.42, drive = 1.9, low = 1.5, high = 0.9, rooms = new[] { ("mild_exhaust", 0.7), ("minimal_muffling_01", 0.4) }, dry = 0.4
+    },
+    // Восьмиклапанная «четвёрка» с турбиной и прямотоком из водосточной трубы.
+    new MotorSpec
+    {
+        id = "vaz2107", limiter = 7500, firing = Even(4), bank = One(4), header = new[] { 0.28, 0.22, 0.24, 0.35 },
+        bore = 0.082, stroke = 0.084, headerDiameter = 0.036, pipeDiameter = 0.06, tailDiameter = 0.08, middle = 2.2, tail = 0.5,
+        muffler = 1.4, mufflerLength = 0.3, turbine = 0.4, pressure = 5.6, rough = 0.1, intake = 0.2, intakeLength = 0.25,
+        air = 0.55, drive = 2.4, low = 1.1, high = 1.05, rooms = new[] { ("minimal_muffling_02", 0.9), ("mild_exhaust", 0.3) }, dry = 0.45
+    },
+    // Predator V8: крестовый вал, компрессор. Американский гром.
+    new MotorSpec
+    {
+        id = "gt500", limiter = 7550, firing = Even(8), bank = new[] { 0, 1, 1, 0, 1, 0, 0, 1 }, header = new[] { 0.5, 0.62, 0.55, 0.47, 0.6, 0.52, 0.66, 0.57 },
+        bore = 0.0938, stroke = 0.093, headerDiameter = 0.047, pipeDiameter = 0.085, tailDiameter = 0.12, middle = 1.8, tail = 0.7,
+        muffler = 1.5, mufflerLength = 0.4, turbine = 0, pressure = 6.6, rough = 0.06, intake = 0.3, intakeLength = 0.35,
+        air = 0.4, drive = 2.2, low = 1.7, high = 0.95, rooms = new[] { ("minimal_muffling_03", 0.8), ("mild_exhaust", 0.4) }, dry = 0.45
+    },
+    // Атмосферная оппозитная «шестёрка» 4.0: шесть дросселей, девять тысяч. Металлический вопль.
+    new MotorSpec
+    {
+        id = "gt3", limiter = 9050, firing = Even(6), bank = new[] { 0, 1, 0, 1, 0, 1 }, header = new[] { 0.7, 0.66, 0.74, 0.69, 0.65, 0.73 },
+        bore = 0.102, stroke = 0.0815, headerDiameter = 0.046, pipeDiameter = 0.065, tailDiameter = 0.09, middle = 0.4, tail = 0.3,
+        muffler = 1.4, mufflerLength = 0.22, turbine = 0, pressure = 5.4, rough = 0.025, intake = 0.8, intakeLength = 0.32,
+        air = 0.24, drive = 1.9, low = 0.8, high = 1.45, rooms = new[] { ("sharp_01", 0.8), ("minimal_muffling_03", 0.4) }, dry = 0.55
+    },
+    // F120A: V8 с плоским валом, две турбины, три трубы по центру. Рвёт воздух.
+    new MotorSpec
+    {
+        id = "f40", limiter = 7700, firing = Even(8), bank = new[] { 0, 1, 0, 1, 0, 1, 0, 1 }, header = new[] { 0.33, 0.36, 0.31, 0.38, 0.35, 0.32, 0.37, 0.34 },
+        bore = 0.082, stroke = 0.0695, headerDiameter = 0.04, pipeDiameter = 0.07, tailDiameter = 0.1, middle = 0.6, tail = 0.35,
+        muffler = 1.35, mufflerLength = 0.25, turbine = 0.4, pressure = 6.0, rough = 0.05, intake = 0.2, intakeLength = 0.24,
+        air = 0.5, drive = 2.2, low = 1.0, high = 1.25, rooms = new[] { ("minimal_muffling_02", 0.8), ("sharp_01", 0.4) }, dry = 0.5
+    },
+    // V10 5.2: пять плюс пять, равные трубы. Высокая чистая нота с рыком внизу.
+    new MotorSpec
+    {
+        id = "vanta", limiter = 9200, firing = Even(10), bank = new[] { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 }, header = new[] { 0.58, 0.6, 0.57, 0.61, 0.59, 0.58, 0.6, 0.57, 0.61, 0.59 },
+        bore = 0.0845, stroke = 0.0928, headerDiameter = 0.044, pipeDiameter = 0.075, tailDiameter = 0.09, middle = 0.7, tail = 0.35,
+        muffler = 1.4, mufflerLength = 0.28, turbine = 0, pressure = 5.8, rough = 0.03, intake = 0.55, intakeLength = 0.3,
+        air = 0.26, drive = 1.9, low = 1.0, high = 1.4, rooms = new[] { ("sharp_01", 0.7), ("minimal_muffling_03", 0.6) }, dry = 0.5
+    },
     // W16 8.0 с четырьмя турбинами: шестнадцать мягких вспышек сливаются в низкий плотный гул.
     new MotorSpec
     {

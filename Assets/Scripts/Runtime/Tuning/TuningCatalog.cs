@@ -152,7 +152,7 @@ namespace ApexRacing
             Axle("rear", " сзади", s => s.rear);
 
             Group("Геометрия");
-            Add("steer", "Выворот руля", "°", 28, 62, 1, s => s.steering.maxAngle, (s, v) => s.steering.maxAngle = v,
+            Add("steer", "Выворот руля", "°", 28, 70, 1, s => s.steering.maxAngle, (s, v) => s.steering.maxAngle = v,
                 "Чем больше, тем глубже занос, который можно удержать.");
             Add("ackermann", "Аккерман", "%", 0, 100, 5, s => s.steering.ackermann * 100f, (s, v) => s.steering.ackermann = v / 100f,
                 "Насколько внутреннее колесо повёрнуто сильнее внешнего. Для дрифта меньше, для города больше.");

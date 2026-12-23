@@ -25,6 +25,8 @@ namespace ApexRacing
         private Collider[] shapes;
         private readonly Collider[] found = new Collider[24];
         private readonly List<(LooseProp prop, float until)> passing = new List<(LooseProp, float)>();
+        private readonly Dictionary<LooseProp, (float since, float seen)> pushed = new Dictionary<LooseProp, (float, float)>();
+        public static bool DropsPushed = true;       // выключает только проверка, чтобы сравнить
         private readonly float[] lastTime = new float[8];
         private readonly int[] lastTake = new int[16];
 
@@ -55,6 +57,7 @@ namespace ApexRacing
                     if (prop == null) continue;
                     if (prop.Standing) Hit(prop, velocity, speed, center);
                     else if (prop.tall) Pass(prop, 1e9f);
+                    else if (DropsPushed && speed > 5f) Push(prop);
                 }
             }
         }
@@ -75,6 +78,18 @@ namespace ApexRacing
             float power = Mathf.Clamp01(Mathf.InverseLerp(1f, 22f, speed) * Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(1f, 60f, prop.mass)) + 0.1f);
             Play(prop.matter, power);
             Struck?.Invoke(point, velocity, prop.matter, prop.Tint, power);
+        }
+
+        // Лежачую мелочь машина толкает недолго: иначе конус застревает перед бампером и едет с ней весь круг.
+        private void Push(LooseProp prop)
+        {
+            float now = Time.time;
+            if (!pushed.TryGetValue(prop, out (float since, float seen) touch) || now - touch.seen > 0.25f) touch.since = now;
+            touch.seen = now;
+            pushed[prop] = touch;
+            if (now - touch.since < 0.3f) return;
+            pushed.Remove(prop);
+            Pass(prop, now + 0.45f);
         }
 
         // Пока сбитое отлетает, машина его не цепляет.
@@ -139,6 +154,7 @@ namespace ApexRacing
         {
             foreach ((LooseProp prop, float _) in passing) if (prop != null) Ignore(prop, false);
             passing.Clear();
+            pushed.Clear();
         }
     }
 }

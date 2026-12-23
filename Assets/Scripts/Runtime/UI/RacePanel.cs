@@ -96,8 +96,10 @@ namespace ApexRacing
             {
                 case RaceKind.Drag:
                     title.text = "Драг";
-                    about.text = "На старте держи газ и пробел. На зелёный отпусти пробел. Тронешься раньше, получишь фальстарт. Азот включается клавишей F.";
+                    about.text = $"На старте держи газ и ручник ({Controls.Name(Act.Handbrake)}). На зелёный отпусти ручник. Тронешься раньше, получишь фальстарт. Азот — клавиша {Controls.Name(Act.Nitro)}.";
                     AddChoice(race.DragRival);
+                    AddChoice(race.DragPower);
+                    AddChoice(race.DragLevel);
                     break;
                 case RaceKind.Circuit:
                     title.text = "Гонка";

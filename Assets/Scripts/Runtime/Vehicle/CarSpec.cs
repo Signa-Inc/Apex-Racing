@@ -189,7 +189,7 @@ namespace ApexRacing
     [Serializable]
     public class SteeringSpec
     {
-        public float maxAngle = 36f;               // градусы
+        public float maxAngle = 45f;               // градусы
         [Range(0f, 1f)] public float ackermann = 0.6f;
     }
 

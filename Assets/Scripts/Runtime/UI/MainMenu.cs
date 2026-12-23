@@ -26,13 +26,14 @@ namespace ApexRacing
             public BigRow row;
         }
 
-        private VisualElement screen, card, names, stage, cover, leftShade, bottomShade, topBar, carBox, info;
+        private VisualElement flash, screen, card, names, stage, cover, leftShade, bottomShade, topBar, carBox, info;
         private Label carName, carFacts, infoTitle, infoText, infoSize;
         private readonly Label[] figures = new Label[3];
         private Plate bigNumber;
         private TrackSketch sketch;
         private Button[] styles, times;
         private Plate[] numbers;
+        private Label pointed;
         private Mode[] modes;
         private int chosen;
 
@@ -110,6 +111,11 @@ namespace ApexRacing
             });
             stage.RegisterCallback<WheelEvent>(e => session.chaseCamera.Orbit(0f, 0f, Mathf.Clamp(e.delta.y, -3f, 3f) * 0.04f));
             screen.Add(stage);
+            flash = new VisualElement { pickingMode = PickingMode.Ignore };
+            Stretch(flash);
+            flash.style.backgroundColor = Ink;
+            flash.style.opacity = 0f;
+            screen.Add(flash);
 
             leftShade = Scrim(true, false, 0.86f);
             Place(leftShade, left: 0f, top: 0f, bottom: 0f);
@@ -281,6 +287,11 @@ namespace ApexRacing
             strip.style.flexWrap = Wrap.NoWrap;
             carBox.Add(strip);
             strip.Add(CarArrow("‹", -1));
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };      // на узком экране номера встают в два-три ряда
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexWrap = Wrap.Wrap;
+            row.style.flexShrink = 1f;
+            strip.Add(row);
             numbers = new Plate[CarLibrary.All.Length];
             for (int i = 0; i < numbers.Length; i++)
             {
@@ -291,11 +302,25 @@ namespace ApexRacing
                 button.AddToClassList("number");
                 button.Add(numbers[i]);
                 Plate plate = numbers[i];
-                button.RegisterCallback<PointerEnterEvent>(e => { if (session.Info != one) plate.Paper = new Color(0.3f, 0.3f, 0.31f); });
-                button.RegisterCallback<PointerLeaveEvent>(e => PaintNumber(plate, session.Info == one));
-                strip.Add(button);
+                button.RegisterCallback<PointerEnterEvent>(e =>
+                {
+                    if (session.Info != one) plate.Paper = new Color(0.3f, 0.3f, 0.31f);
+                    pointed.text = one.title;
+                });
+                button.RegisterCallback<PointerLeaveEvent>(e =>
+                {
+                    PaintNumber(plate, session.Info == one);
+                    pointed.text = "";
+                });
+                button.style.marginBottom = 4f;
+                row.Add(button);
             }
             strip.Add(CarArrow("›", 1));
+            pointed = Text("", 20f, Paper);                 // какая машина под мышкой
+            pointed.style.marginLeft = 20f;
+            pointed.style.flexShrink = 0f;
+            Shade(pointed);
+            strip.Add(pointed);
         }
 
         private static void PaintNumber(Plate plate, bool on)
@@ -349,6 +374,7 @@ namespace ApexRacing
         // Меню слушается и клавиш: вверх-вниз — куда ехать, влево-вправо — на чём.
         private void Update()
         {
+            if (IsOpen && flash != null) flash.style.opacity = session.chaseCamera.CutFlash;
             Keyboard keys = Keyboard.current;
             if (!IsOpen || keys == null || modes == null || session.InMenuPanel || cover.style.display == DisplayStyle.Flex) return;
             if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) Choose(chosen + 1);
@@ -390,7 +416,8 @@ namespace ApexRacing
             }
             info.style.right = Edge;
             names.style.width = wide ? 640f : size.x - Edge * 2f - 180f;
-            foreach (Plate number in numbers) number.style.width = wide ? 68f : 54f;
+            pointed.style.display = wide ? DisplayStyle.Flex : DisplayStyle.None;
+            foreach (Plate number in numbers) number.style.width = wide ? 62f : 54f;
             session.chaseCamera.SetShowroomArea(wide
                 ? Rect.MinMaxRect(Mathf.Min(0.3f, 520f / size.x), 0.1f, 1f - 420f / size.x, 1f - 210f / size.y)
                 : new Rect(0.04f, 0.07f, 0.92f, 0.36f));

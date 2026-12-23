@@ -30,6 +30,7 @@ namespace ApexRacing
             string part = Path.GetFileName(captureFolder);
             if (part == "cars") yield return CarsRun(ui, root);
             else if (part == "replay") yield return ReplayTest(ui);
+            else if (part == "cones") yield return PushedCones();
             else if (part == "city") yield return CityViews(ui);
             else if (part == "citytraffic") yield return CityTraffic(ui);
             else if (part == "cityrace") yield return CityRace(ui);
@@ -146,12 +147,16 @@ namespace ApexRacing
             yield return new WaitForSeconds(2.3f);
             Check("второй фальстарт: штраф", Mathf.Approximately(race.Drag.Player.penalty, 0.5f), race.Drag.Player.penalty);
             Time.timeScale = 4f;
-            for (int i = 1; i < 4; i++)
+            // Разные машины и уровни. На равных силах соперник не должен улететь или безнадёжно отстать.
+            int[] cars = { 0, 0, 0, 3, 7, CarLibrary.All.Length, 2, 1 }, powers = { 0, 0, 0, 0, 0, 0, 1, 2 }, levels = { 0, 1, 3, 2, 2, 2, 1, 3 };
+            for (int i = 0; i < cars.Length; i++)
             {
-                race.DragRival.Value = i;
+                race.DragRival.Value = cars[i];
+                race.DragPower.Value = powers[i];
+                race.DragLevel.Value = levels[i];
                 race.StartDrag();
                 while (race.Drag.State != DragRace.Phase.Finished) yield return null;
-                Debug.Log($"[RACE] драг, соперник «{race.Drag.Rival.name}»: {race.Drag.Rival.splits[4]:0.00} с, {race.Drag.Rival.finishSpeed:0} км/ч");
+                Debug.Log($"[RACE] драг, силы {powers[i]}, уровень {levels[i]}, реакция {race.Drag.Rival.reaction:0.00}, соперник «{race.Drag.Rival.name}»: {race.Drag.Rival.splits[4]:0.00} с, {race.Drag.Rival.finishSpeed:0} км/ч");
                 Check("соперник финишировал", race.Drag.Rival.Finished, race.Drag.Rival.splits[4]);
             }
             Time.timeScale = 1f;
@@ -164,6 +169,43 @@ namespace ApexRacing
             if (stand == null) stand = session.car.gameObject.AddComponent<RivalDriver>();
             stand.others = others;
             stand.Begin(session.race.LineOf(session.race.Path), skill);
+        }
+
+        // Сбитый конус кладём прямо перед бампером едущей машины: он обязан отстать.
+        private IEnumerator PushedCones()
+        {
+            RaceControl race = session.race;
+            race.StartTrial();
+            Substitute(0.9f, new Vehicle[0]);
+            stand.Go = true;
+            yield return new WaitForSeconds(9f);
+            LooseProp[] cones = System.Array.FindAll(FindObjectsByType<LooseProp>(FindObjectsSortMode.InstanceID), p => p.Standing && p.name.Contains("Cone"));
+            Vehicle car = session.car;
+            float[] longest = new float[2];
+            int[] stuck = new int[2];
+            for (int i = 0; i < 24; i++)
+            {
+                int mode = i % 2;                     // чётные — по-старому, нечётные — как в игре
+                CarImpacts.DropsPushed = mode == 1;
+                while (car.ForwardSpeed < 20f) yield return null;
+                LooseProp cone = cones[i / 2 % cones.Length];
+                LooseProp.PutAllBack();
+                Vector3 way = car.Body.linearVelocity.normalized, side = Vector3.Cross(Vector3.up, way);
+                cone.MoveTo(car.transform.position + way * 3.2f + side * ((i / 2 % 5 - 2) * 0.3f) + Vector3.up * 0.1f);
+                cone.Break(car.Body.linearVelocity * 0.9f, car.transform.position);
+                cone.GetComponent<Rigidbody>().linearVelocity = car.Body.linearVelocity * 0.95f;
+                float near = 0f;
+                for (float t = 0f; t < 5f; t += Time.deltaTime)
+                {
+                    yield return null;
+                    if (Vector3.Distance(cone.transform.position, car.transform.position) < 4.5f) near = t;
+                }
+                longest[mode] = Mathf.Max(longest[mode], near);
+                if (near > 3f) stuck[mode]++;
+            }
+            CarImpacts.DropsPushed = true;
+            Debug.Log($"[KEYS] конус перед бампером: по-старому дольше всего {longest[0]:0.0} с, застрял {stuck[0]} из 12; теперь {longest[1]:0.0} с, застрял {stuck[1]} из 12");
+            Check("сбитый конус отстаёт от машины", stuck[1] == 0, longest[1]);
         }
 
         private IEnumerator Trial(RenderTexture ui)

@@ -48,6 +48,15 @@ namespace ApexRacing.EditorTools
             new Shape { id = "m5e34", folder = "M5E34", lamp = new Vector3(0.56f, 0.56f, 2.12f), exhaust = new Vector3(-0.58f, 0.28f, -2.28f) },
             new Shape { id = "p911", folder = "P911", lamp = new Vector3(0.62f, 0.62f, 1.78f), exhaust = new Vector3(-0.46f, 0.25f, -2.2f), twin = true },
             new Shape { id = "s1", folder = "S1", lamp = new Vector3(0.34f, 0.55f, 2f), exhaust = new Vector3(-0.52f, 0.24f, -2f) },
+            new Shape { id = "ae86", folder = "AE86", lamp = new Vector3(0.6f, 0.72f, 1.95f), exhaust = new Vector3(-0.5f, 0.24f, -2.12f) },
+            new Shape { id = "rx7", folder = "RX7", lamp = new Vector3(0.68f, 0.6f, 1.85f), exhaust = new Vector3(-0.52f, 0.3f, -2.18f) },
+            new Shape { id = "r35", folder = "R35", lamp = new Vector3(0.68f, 0.7f, 1.8f), exhaust = new Vector3(-0.56f, 0.33f, -2.42f), twin = true, leather = new Color(0.045f, 0.04f, 0.04f) },
+            new Shape { id = "m5f90", folder = "M5F90", lamp = new Vector3(0.72f, 0.7f, 2.05f), exhaust = new Vector3(-0.58f, 0.36f, -2.52f), twin = true, leather = new Color(0.16f, 0.05f, 0.02f) },
+            new Shape { id = "vaz2107", folder = "VAZ", lamp = new Vector3(0.56f, 0.68f, 1.78f), exhaust = new Vector3(-0.4f, 0.22f, -2.2f) },
+            new Shape { id = "gt500", folder = "GT500", lamp = new Vector3(0.72f, 0.72f, 1.95f), exhaust = new Vector3(-0.58f, 0.3f, -2.38f), twin = true },
+            new Shape { id = "gt3", folder = "GT3", lamp = new Vector3(0.72f, 0.7f, 1.75f), exhaust = new Vector3(-0.08f, 0.28f, -2.25f), twin = true },
+            new Shape { id = "f40", folder = "F40", lamp = new Vector3(0.68f, 0.62f, 1.95f), exhaust = new Vector3(0f, 0.28f, -2.12f), leather = new Color(0.4f, 0.02f, 0.012f) },
+            new Shape { id = "vanta", folder = "Vanta", lamp = new Vector3(0.74f, 0.6f, 1.85f), exhaust = new Vector3(-0.68f, 0.42f, -2.26f), twin = true, leather = new Color(0.5f, 0.13f, 0.03f) },
             new Shape { id = "chiron", folder = "Chiron", lamp = new Vector3(0.72f, 0.62f, 1.95f), exhaust = new Vector3(-0.12f, 0.345f, -2.17f), twin = true, leather = new Color(0.03f, 0.06f, 0.14f) },
             new Shape { id = "laferrari", folder = "LaFerrari", lamp = new Vector3(0.75f, 0.62f, 1.75f), exhaust = new Vector3(-0.75f, 0.34f, -2.08f), twin = true, leather = new Color(0.05f, 0.05f, 0.052f) },
             new Shape { id = "revuelto", folder = "Revuelto", lamp = new Vector3(0.8f, 0.55f, 1.9f), exhaust = new Vector3(-0.19f, 0.82f, -2.23f), twin = true },
@@ -93,7 +102,7 @@ namespace ApexRacing.EditorTools
             {
                 wheelRadius = 0.316f, tireWidth = 0.235f,
                 // Место и наклон руля напечатал Tools/Blender/convert_s15.py.
-                steering = new Vector3(0.3617f, 0.7686f, 0.2218f), steeringAxis = new Vector3(0f, 0.3012f, -0.9536f)
+                steering = new Vector3(0.3617f, 0.7597f, 0.2115f), steeringAxis = new Vector3(0f, 0.3058f, -0.9521f)
             };
             var shape = new Shape { id = "s15", folder = "S15", lamp = new Vector3(0.62f, 0.66f, 2.12f), exhaust = new Vector3(-0.39f, 0.27f, -2.27f) };
             CarModel model = Assemble(shape, facts, SilviaMaterials(), car, rival, out Transform shell);
@@ -500,7 +509,7 @@ namespace ApexRacing.EditorTools
             foreach (ModelFacts.Finish finish in facts.materials)
             {
                 if (finish.name == "Paint") continue;
-                bool tail = finish.name == "TAILTEX";
+                bool tail = finish.name == "TAILTEX" || finish.name == "LAMPTEX";
                 string name = tail ? "Taillight " + shape.folder : $"{shape.folder}_{finish.name}";
                 bool inside = finish.name.Contains("Interior") || finish.name.Contains("mats") || finish.name.Contains("gauges");
                 Color tint = finish.texture == "" ? new Color(finish.color[0], finish.color[1], finish.color[2]) * 0.8f : inside ? new Color(0.55f, 0.55f, 0.55f) : Color.white;
