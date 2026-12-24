@@ -73,7 +73,7 @@ namespace ApexRacing
                 if (!shown) continue;
                 // Издалека значок растёт, иначе его не разглядеть.
                 float size = Mathf.Lerp(2.2f, 9f, far / 400f);
-                signs[i].localPosition = Vector3.up * (4.4f + size * 0.5f);
+                signs[i].localPosition = Vector3.up * ((place.kind == RaceKind.Circuit ? 8.2f : 4.4f) + size * 0.5f);     // на круге над дорогой висит вывеска: значок выше неё
                 signs[i].localScale = Vector3.one * size;
                 signs[i].rotation = Quaternion.LookRotation(signs[i].position - view.transform.position, Vector3.up);
                 // Изнутри стенка света красила бы весь экран.

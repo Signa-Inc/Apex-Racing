@@ -161,10 +161,10 @@ namespace ApexRacing.EditorTools
             return new Rect(index % 2 * 0.5f + edge, 1f - (index / 2 + 1) * 0.25f + edge, 0.5f - edge * 2f, 0.25f - edge * 2f);
         }
 
-        public static Material Ads(string name = "Banners", float glow = 0f)
+        public static Material Ads(string name = "Banners", float glow = 0f, string file = "banners_diff_2k.jpg")
         {
             Material material = ProvingGroundBuilder.Paint(name, Color.white, 0.3f);
-            var picture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/banners_diff_2k.jpg");
+            var picture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/Textures/" + file);
             material.SetTexture("_BaseMap", picture);
             if (glow <= 0f) return material;
             material.EnableKeyword("_EMISSION");
@@ -172,6 +172,16 @@ namespace ApexRacing.EditorTools
             material.SetTexture("_EmissionMap", picture);
             material.SetColor("_EmissionColor", Color.white * glow);
             return material;
+        }
+
+        // Вывеска над дорогой: «Финиш» или «Старт / Финиш», читается с обеих сторон. Ночью немного светится.
+        public static GameObject FinishSign(Transform parent, Vector3 center, float height, bool lap)
+        {
+            Material board = Ads("FinishSign", 0.35f, "finish_sign_diff_2k.png");
+            Mesh mesh = Get("FinishSign" + (lap ? "Lap" : "") + Mathf.RoundToInt(height * 100f), m =>
+                Box(m, Vector3.zero, new Vector3(height * 8f, height, 0.96f), Quaternion.identity, 0, new Rect(0f, lap ? 0f : 0.5f, 1f, 0.5f), 1));
+            GameObject sign = Shape(parent, "Finish Sign", mesh, center, Quaternion.identity, Dark, board);
+            return sign;
         }
 
         // --- Готовые предметы ---

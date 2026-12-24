@@ -57,7 +57,21 @@ namespace ApexRacing
                 id = "story-drift", title = "Сюжет: Занос", about = "Глава 2. Дрифт-трасса и компания Лиса", icon = "story", story = 1,
                 position = drift.Point(drift.points.Length / 2), facing = Quaternion.LookRotation(drift.Direction(drift.points.Length / 2), Vector3.up)
             });
+            AtCourse("story-village", 2, "country", "Сюжет: Земля", "Глава 3. Деревня, холмы и раллисты Семёныча");
+            AtCourse("story-strip", 3, "cityring", "Сюжет: Четверть мили", "Глава 4. Промзона и лестница Ноля");
+            AtCourse("story-pass", 4, "pass", "Сюжет: Спуск", "Глава 5. Перевал, лес и команда Веры");
             return places.ToArray();
+
+            void AtCourse(string id, int chapter, string on, string title, string about)
+            {
+                TrackPath path = System.Array.Find(session.courses, c => c.id == on).path;
+                int half = path.points.Length / 2;
+                places.Add(new MapPlace
+                {
+                    id = id, title = title, about = about, icon = "story", story = chapter,
+                    position = path.Point(half), facing = Quaternion.LookRotation(path.Direction(half), Vector3.up)
+                });
+            }
         }
     }
 }

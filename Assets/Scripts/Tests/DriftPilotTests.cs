@@ -16,7 +16,7 @@ namespace ApexRacing.Tests
         {
             public string car;
             public int level, laps, saved;
-            public float points, slide, angle, speed, stuck, time;
+            public float points, slide, angle, speed, stuck, time, first = -1f, slow;
             public Vehicle vehicle;
             public DriftScore score;
             public DriftPilot pilot;
@@ -73,6 +73,10 @@ namespace ApexRacing.Tests
                     Vector3 place = r.vehicle.transform.position;
                     int nearest = path.NearestIndex(place);
                     if (r.score.Drifting) { r.slide += dt; r.angle += r.score.Angle * dt; r.speed += r.vehicle.SpeedKmh * dt; }
+                    // Боком на малом ходу: сразу после возврата на трассу не считаем.
+                    bool sideways = Mathf.Abs(r.vehicle.SlipAngle) > 14f && r.vehicle.SpeedKmh > 4f;
+                    if (sideways && r.first < 0f) r.first = r.vehicle.SpeedKmh;
+                    if (sideways && !r.pilot.Rolling) r.slow += dt;
                     r.stuck = r.vehicle.SpeedKmh < 6f || !course.IsOnCourse(place, nearest) ? r.stuck + dt : 0f;
                     if (r.stuck < 2.5f) continue;
                     r.stuck = 0f;
@@ -84,13 +88,24 @@ namespace ApexRacing.Tests
             Vehicle.MakeGhosts(new Vehicle[0], false);
             Physics.simulationMode = before;
             foreach (Rider r in riders)
-                Debug.Log($"[INFO] уровень {r.level}, {r.car}: {r.Lap:0} за круг, кругов {r.laps} за {r.time:0} с, боком {r.slide / r.time:P0}, угол {r.angle / Mathf.Max(0.1f, r.slide):0}°, {r.speed / Mathf.Max(0.1f, r.slide):0} км/ч, возвратов {r.saved}");
+                Debug.Log($"[INFO] уровень {r.level}, {r.car}: {r.Lap:0} за круг, кругов {r.laps} за {r.time:0} с, боком {r.slide / r.time:P0}, угол {r.angle / Mathf.Max(0.1f, r.slide):0}°, {r.speed / Mathf.Max(0.1f, r.slide):0} км/ч, возвратов {r.saved}, в занос с {r.first:0} км/ч, боком без хода {r.slow:0.0} с");
         }
 
         private float Mean(int level) => riders.Where(r => r.level == level).Average(r => r.Lap);
 
         [Test]
         public void EveryDrifterFinishesLaps() => Assert.IsEmpty(riders.Where(r => r.laps < Laps).Select(r => $"{r.car} {r.level}"));
+
+        // Со старта едут ровно: боком — только когда набрали ход.
+        [Test]
+        public void NobodyDriftsBeforeSpeedIsUp()
+        {
+            foreach (Rider r in riders)
+            {
+                Assert.That(r.first, Is.GreaterThan(35f), $"{r.car} {r.level}");
+                Assert.That(r.slow, Is.LessThan(1.5f), $"{r.car} {r.level}");
+            }
+        }
 
         // Живой игрок набирал на круге около шестнадцати с половиной тысяч: «Профи» должен быть заметно сильнее.
         [Test]

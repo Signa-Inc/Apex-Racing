@@ -167,7 +167,7 @@ namespace ApexRacing
             runBox.style.visibility = hasRun ? Visibility.Visible : Visibility.Hidden;
             runName.text = score.RunActive ? "Заезд" : score.LastRun > 0f ? "Прошлый заезд" : "Дрифт";
             runLabel.text = Number(score.RunActive ? score.RunPoints : score.LastRun > 0f ? score.LastRun : score.Total);
-            bestLabel.text = score.BestRun > 0f ? Number(score.BestRun) : "нет";
+            bestLabel.text = score.BestRun > 0f ? Number(score.BestRun) : "–";
         }
 
         private Label NumberText(string text, float size, Color color)

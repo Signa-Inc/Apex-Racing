@@ -161,11 +161,11 @@ namespace ApexRacing.Tests
             float length = path.points.Length * 4f, speed = 50f, place = 30f * 4f; // едем от точки 30, линия на точке 50
             laps.Reset(At(path, place));
             var done = new List<float>();
-            laps.LapDone += (time, clean) => { done.Add(time); Assert.IsTrue(clean); };
+            laps.LapDone += time => done.Add(time);
             for (int i = 0; i < 6000 && done.Count < 2; i++)
             {
                 place += speed * 0.01f;
-                laps.Step(0.01f, At(path, place), false);
+                laps.Step(0.01f, At(path, place));
             }
             Assert.AreEqual(2, done.Count);
             Assert.AreEqual(length / speed, done[1], 0.02f);
@@ -179,17 +179,15 @@ namespace ApexRacing.Tests
             var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f));
             laps.Reset(At(path, 190f));
             int counted = 0;
-            laps.LapDone += (_, clean) => { if (clean) counted++; };
+            laps.LapDone += _ => counted++;
             float place = 190f;
-            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place += 0.5f), false);  // пересекли линию
+            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place += 0.5f));  // пересекли линию
             Assert.AreEqual(1, laps.Lap);
-            for (int i = 0; i < 200; i++) laps.Step(0.01f, At(path, place -= 0.5f), false);  // вернулись за неё
+            for (int i = 0; i < 200; i++) laps.Step(0.01f, At(path, place -= 0.5f));  // вернулись за неё
             Assert.IsTrue(laps.WrongWay);
-            for (int i = 0; i < 200; i++) laps.Step(0.01f, At(path, place += 0.5f), false);  // и снова пересекли
+            for (int i = 0; i < 200; i++) laps.Step(0.01f, At(path, place += 0.5f));  // и снова пересекли
             Assert.AreEqual(1, laps.Lap, "туда-обратно через линию — не круг");
             Assert.AreEqual(0, counted);
-            laps.Step(0.01f, At(path, place), true);
-            Assert.IsFalse(laps.Clean, "выезд портит круг");
         }
 
         [Test]
@@ -199,20 +197,16 @@ namespace ApexRacing.Tests
             var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f));
             float length = path.points.Length * 4f, place = 190f;
             laps.Reset(At(path, place));
-            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place += 0.5f), false);
+            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place += 0.5f));
             Assert.AreEqual(1, laps.Lap);
             Assert.AreEqual(place - 200f, laps.InLap, 0.1f);
             // Сдали назад за линию: это всё ещё самое начало круга, а не его конец.
-            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place -= 0.5f), false);
+            for (int i = 0; i < 100; i++) laps.Step(0.01f, At(path, place -= 0.5f));
             Assert.AreEqual(0f, laps.InLap);
-            while (place < 200f + length - 1f) laps.Step(0.01f, At(path, place += 0.5f), false);
+            while (place < 200f + length - 1f) laps.Step(0.01f, At(path, place += 0.5f));
             Assert.AreEqual(1, laps.Lap);
-            bool clean = true;
-            laps.LapDone += (_, good) => clean = good;
             laps.Moved(At(path, place += 2f));       // клавиша R поставила машину сразу за линией
             Assert.AreEqual(2, laps.Lap, "гонка не закончилась бы никогда");
-            Assert.IsFalse(clean);
-            Assert.IsFalse(laps.Clean);
         }
 
         [Test]
@@ -224,8 +218,8 @@ namespace ApexRacing.Tests
             Vector3 Here() { int i = Mathf.RoundToInt(place / 4f); return At(path, place) + path.Side(i) * aside; }
             laps.Reset(Here());
             int done = 0;
-            laps.LapDone += (_, _) => done++;
-            void Go(float to) { float step = Mathf.Sign(to - place) * 0.5f; while (Mathf.Abs(to - place) > 0.3f) { place += step; laps.Step(0.01f, Here(), false); } }
+            laps.LapDone += _ => done++;
+            void Go(float to) { float step = Mathf.Sign(to - place) * 0.5f; while (Mathf.Abs(to - place) > 0.3f) { place += step; laps.Step(0.01f, Here()); } }
 
             // Чистый круг засчитан, ворота взяты все.
             Go(200f + length + 5f);
@@ -237,7 +231,7 @@ namespace ApexRacing.Tests
             float gate = 200f + length + laps.gates.gates[1].distance;
             Go(gate - 20f);
             Assert.AreEqual(1, laps.gates.Next);
-            aside = laps.gates.gates[1].half + 3f;
+            aside = laps.gates.gates[1].half + 6f;
             Go(gate + 20f);
             aside = 0f;
             Assert.IsTrue(laps.gates.Missed);
@@ -252,6 +246,47 @@ namespace ApexRacing.Tests
             Go(200f + 2f * length + 5f);
             Assert.AreEqual(2, done);
             Assert.AreEqual(3, laps.Lap);
+        }
+
+        // Уехал на траву, пропустил ворота, вернулся клавишей: плашки нет, круг засчитан и может стать лучшим.
+        [Test]
+        public void ReturnKeyHidesTheMissAndTheLapStillCounts()
+        {
+            TrackPath path = Oval();
+            var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f)) { gates = new Checkpoints(path, new Vector3(-60f, 0f, 0f)) };
+            float length = path.points.Length * 4f, place = 190f, aside = 0f;
+            Vector3 Here() => At(path, place) + path.Side(Mathf.RoundToInt(place / 4f)) * aside;
+            void Go(float to) { while (place < to) { place += 0.5f; laps.Step(0.01f, Here()); } }
+            laps.Reset(Here());
+            float gate = 200f + laps.gates.gates[1].distance;
+            Go(gate - 20f);
+            aside = laps.gates.gates[1].half + 12f;
+            Go(gate + 20f);
+            Assert.IsTrue(laps.gates.Missed);
+            aside = 0f;
+            place = gate - 25f;
+            laps.Moved(Here());
+            Assert.IsFalse(laps.gates.Missed, "после возврата плашки нет");
+            Go(gate - 5f);
+            Assert.IsFalse(laps.gates.Missed);
+            Assert.AreEqual(1, laps.gates.Next, "сами ворота ещё надо проехать");
+            Go(200f + length + 5f);
+            Assert.AreEqual(2, laps.Lap);
+            Assert.Greater(laps.BestLap, 0f, "круг в счёт, хотя машина уезжала с дороги");
+        }
+
+        // Задеть флаг краем машины достаточно, объехать его в стороне — нет.
+        [TestCase(2.8f, true), TestCase(-2.8f, true), TestCase(0f, true), TestCase(4.5f, false), TestCase(-4.5f, false)]
+        public void TouchingTheFlagIsEnough(float beyond, bool taken)
+        {
+            TrackPath path = Oval();
+            var gates = new Checkpoints(path, new Vector3(-60f, 0f, 0f));
+            Checkpoints.Gate gate = gates.gates[0];
+            Vector3 aside = gate.side * (beyond == 0f ? 0f : beyond + Mathf.Sign(beyond) * gate.half);
+            for (float at = -30f; at < 30f; at += 0.7f)
+                gates.Step(gate.place + aside + gate.along * at, gate.place + aside + gate.along * (at + 0.7f), gate.distance + at + 0.7f);
+            Assert.AreEqual(taken ? 1 : 0, gates.Next);
+            Assert.AreEqual(!taken, gates.Missed);
         }
 
         [Test]
@@ -275,7 +310,7 @@ namespace ApexRacing.Tests
                 {
                     brain.Drive(CarLab.Dt);
                     lab.Tick();
-                    laps.Step(CarLab.Dt, lab.car.transform.position, false);
+                    laps.Step(CarLab.Dt, lab.car.transform.position);
                 }
                 times.Add(laps.LastLap);
                 Debug.Log($"[INFO] мастерство {skill:0.00}: круг {laps.LastLap:0.00} с");
@@ -344,7 +379,7 @@ namespace ApexRacing.Tests
                 foreach (RivalDriver brain in brains) brain.Drive(CarLab.Dt);
                 for (int i = 1; i < cars.Count; i++) cars[i].Simulate(CarLab.Dt);
                 lab.Tick();
-                for (int i = 0; i < cars.Count; i++) counters[i].Step(CarLab.Dt, cars[i].transform.position, false);
+                for (int i = 0; i < cars.Count; i++) counters[i].Step(CarLab.Dt, cars[i].transform.position);
                 for (int i = 0; i < cars.Count; i++)
                     for (int k = 0; k < i; k++)
                     {

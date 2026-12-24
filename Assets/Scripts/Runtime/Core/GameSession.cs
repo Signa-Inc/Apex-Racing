@@ -52,6 +52,7 @@ namespace ApexRacing
         private OptionsPanel options;
         private RacePanel racePanel;
         private CreditsPanel credits;
+        private OnlinePanel online;
         private WorldMap map;
 
         public StoryMode story { get; private set; }
@@ -91,6 +92,7 @@ namespace ApexRacing
             GameOptions.Changed += UseDriving;
             driver.FollowOptions = true;
             driftHud.Session = this;
+            drift.NewBest += points => RecordBook.Submit(RecordBook.Drift, "drift", CarId, DisplayName(Setup), points);
             Places = MapPlace.Collect(this);
             markers = new GameObject("Place Markers").AddComponent<PlaceMarkers>();
             markers.session = this;
@@ -117,22 +119,9 @@ namespace ApexRacing
         private void OnDestroy() => GameOptions.Changed -= UseDriving;
 
         // Поверх меню открыто окно: стрелки и Enter — для него.
-        public bool InMenuPanel => OptionsOpen || MapOpen || credits != null && credits.IsOpen || storyScreen != null && storyScreen.IsOpen || racePanel != null && racePanel.IsOpen;
+        public bool InMenuPanel => OptionsOpen || MapOpen || credits != null && credits.IsOpen || online != null && online.IsOpen || storyScreen != null && storyScreen.IsOpen || racePanel != null && racePanel.IsOpen;
 
         private bool OptionsOpen => options != null && options.IsOpen;
-
-        // На ралли своя машина: по умолчанию Audi S1, а выберешь другую — запомнится она. На остальных трассах едет обычная.
-        public bool InRallySeat { get; private set; }
-        private readonly string[] seats = new string[2];
-
-        public void SuitCar(bool rally)
-        {
-            if (story.Seated || rally == InRallySeat || DemoRun.Active && DemoRun.CarGiven) return;
-            seats[InRallySeat ? 1 : 0] = Info.id;
-            InRallySeat = rally;
-            string last = seats[rally ? 1 : 0] ?? (DemoRun.Active ? "" : PlayerPrefs.GetString(rally ? "rally-car" : "car", ""));
-            ChooseCar(CarLibrary.Find(rally && last == "" ? CarLibrary.RallyCar : last));
-        }
 
         // Пересесть в другую машину. У каждой свои конфиги, а последний остаётся в ней до следующего раза.
         public void ChooseCar(CarInfo next)
@@ -143,8 +132,7 @@ namespace ApexRacing
             race.Stop();
             Info = next;
             SetupStore.Car = next.id;
-            seats[InRallySeat ? 1 : 0] = next.id;
-            if (!DemoRun.Active) PlayerPrefs.SetString(InRallySeat ? "rally-car" : "car", next.id);
+            if (!DemoRun.Active) PlayerPrefs.SetString("car", next.id);
             TakeCar(next);
             // В гараже ставим ровно: прежняя машина могла замереть на торможении, носом вниз.
             if (room.Shown) car.Place(room.transform.position, room.transform.rotation);
@@ -233,10 +221,15 @@ namespace ApexRacing
                 if (keys.escapeKey.wasPressedThisFrame) credits.Close();
                 return;
             }
+            if (online != null && online.IsOpen)
+            {
+                if (keys.escapeKey.wasPressedThisFrame) online.Close();
+                return;
+            }
             if (OptionsOpen)
             {
                 if (options.Listening) { options.ReadKey(keys); return; }
-                if (keys.escapeKey.wasPressedThisFrame) options.Close();
+                if (keys.escapeKey.wasPressedThisFrame) options.Back();
                 return;
             }
             if (MapOpen)
@@ -256,6 +249,7 @@ namespace ApexRacing
             }
             if (menu.IsOpen)
             {
+                if (keys.escapeKey.wasPressedThisFrame) menu.Back();
                 if (Controls.Pressed(Act.Tuning) && Time.timeScale == 0f) OpenTuning();
                 else if (Controls.Pressed(Act.Map) && Time.timeScale == 0f) OpenMap();
                 return;
@@ -296,6 +290,11 @@ namespace ApexRacing
                 if (race.Order != null && story.Last != null && story.Last.victory) BackToStory();
                 else race.Restart();
                 return;
+            }
+            if (Controls.Pressed(Act.Gearbox))
+            {
+                GameOptions.Switch("gearbox");
+                driftHud.Say(GameOptions.ManualGearbox ? $"Коробка: ручная. {Controls.Name(Act.ShiftUp)} выше, {Controls.Name(Act.ShiftDown)} ниже" : "Коробка: автомат", UiKit.Paper, null, 2.5f);
             }
             if (markers.Here != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
             {
@@ -444,9 +443,7 @@ namespace ApexRacing
                 return;
             }
             if (hud.Paused) hud.SetPaused(false);
-            bool dirt = place.course != null && place.course.Dirt;
             Area area = place.course != null ? place.course.area : place.kind == RaceKind.Drift ? Area.Drift : place.kind == RaceKind.Drag ? Area.Ground : Area.City;
-            SuitCar(dirt);
             if (menu.IsOpen)
             {
                 SuitSetup(area);
@@ -487,7 +484,7 @@ namespace ApexRacing
             if (place.course != null) race.Place.Value = System.Array.IndexOf(courses, place.course);
             Freeze(true);
             MakeRacePanel();
-            racePanel.Open(place.kind, true);
+            racePanel.Open(place.kind, true, place.course != null && place.course.Dirt);
         }
 
         // --- Сюжет ---
@@ -513,16 +510,42 @@ namespace ApexRacing
         public void BackToStory()
         {
             StoryMode.Outcome last = story.Last;
+            int chapter = last != null ? StoryBook.IndexOf(last.story) : race.Order != null ? StoryBook.IndexOf(race.Order.story) : -1;
             OpenMenu();
             story.Last = last;
-            OpenStory(last != null ? System.Array.IndexOf(StoryBook.Chapters, StoryBook.ChapterOf(last.story)) : -1);
+            OpenStory(chapter);
+        }
+
+        // «Меню» во время сюжета возвращает туда, откуда пришли: к списку соперников. Разговор после победы не теряется.
+        public void LeaveRace()
+        {
+            if (!story.Seated)
+            {
+                OpenMenu();
+                return;
+            }
+            if (story.Last != null && !story.Last.victory)
+            {
+                int chapter = StoryBook.IndexOf(story.Last.story);
+                OpenMenu();
+                OpenStory(chapter);
+                return;
+            }
+            BackToStory();
+        }
+
+        // Весь заезд с самого начала.
+        public void RestartRace()
+        {
+            if (hud.Paused) hud.SetPaused(false);
+            race.Restart();
         }
 
         public void LeaveRoadPanel() => Freeze(false);
 
         public void OpenReplay()
         {
-            if (!replay.Open()) driftHud.Say("Повторять пока нечего: сначала проедь хотя бы пару секунд", UiKit.Paper, null, 3f);
+            if (!replay.Open()) driftHud.Say("Показывать пока нечего: сначала проедь хотя бы пару секунд", UiKit.Paper, null, 3f);
         }
 
         // Снимок с дороги: время замирает, после выхода возвращаемся туда же, откуда пришли.
@@ -548,6 +571,16 @@ namespace ApexRacing
                 document.rootVisualElement.Add(credits);
             }
             credits.Open();
+        }
+
+        public void OpenOnline()
+        {
+            if (online == null)
+            {
+                online = new OnlinePanel(this);
+                document.rootVisualElement.Add(online);
+            }
+            online.Open();
         }
 
         public void OpenOptions()
@@ -674,8 +707,7 @@ namespace ApexRacing
         {
             race.Stop();
             driftHud.Hush();
-            replay.Clear();        // повтор — про поездку здесь, а не про прежнее место
-            SuitCar(area == Area.Rally);
+            replay.Clear();        // реплей — про поездку здесь, а не про прежнее место
             if (area == Area.City)
             {
                 city.NearestLane(city.Node(1, 7) + new Vector3(-62f, 0f, 0f), Vector3.right, out Vector3 place, out Quaternion rotation);
@@ -771,11 +803,11 @@ namespace ApexRacing
             chaseCamera.Snap();
         }
 
-        public void OpenRacePanel(RaceKind kind)
+        public void OpenRacePanel(RaceKind kind, bool rally = false)
         {
             MakeRacePanel();
             menu.ShowCard(false);
-            racePanel.Open(kind);
+            racePanel.Open(kind, false, rally);
         }
 
         private void MakeRacePanel()

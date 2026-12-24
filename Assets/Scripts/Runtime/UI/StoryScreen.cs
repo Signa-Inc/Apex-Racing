@@ -235,7 +235,7 @@ namespace ApexRacing
                 talk.Play(last.story.lost, null);
                 return;
             }
-            if (wanted > 0 && !Save.ChapterOpen(wanted)) talk.Play(new[] { new StoryLine("rita", "Туда пока рано. Сначала разберись с Арсеном и его людьми") }, Intro);
+            if (wanted > 0 && !Save.ChapterOpen(wanted)) talk.Play(new[] { new StoryLine("rita", $"Туда пока рано. Сначала другой район: {StoryBook.Chapters[Save.Chapter].place.ToLower()}, {StoryBook.Chapters[Save.Chapter].crew.ToLower().Replace("арсен", "Арсен").Replace("лис", "Лис")}") }, Intro);
             else Intro();
         }
 
@@ -456,7 +456,12 @@ namespace ApexRacing
             row.state.style.marginLeft = 16f;
             row.state.style.marginRight = 8f;
             row.box.Add(row.state);
-            row.box.RegisterCallback<PointerDownEvent>(e => Choose(index, false));
+            row.box.RegisterCallback<PointerDownEvent>(e =>
+            {
+                Choose(index, false);
+                // Своя машина или уже купленный мотор берутся сразу, вторая кнопка для этого не нужна.
+                if (row.car != null && Save.Owned(row.car.id) != null || row.engine != null && Save.HasEngine(EngineSwap.Clean(CarLibrary.Find(Save.car), row.engine.number))) Act();
+            });
             list.Add(row.box);
             rows.Add(row);
             return row;

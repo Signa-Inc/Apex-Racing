@@ -20,7 +20,7 @@ namespace ApexRacing
         // Куда можно поехать: крупная строка слева, справа рисунок трассы и пара слов о ней.
         private class Mode
         {
-            public string title, about;
+            public string title, about, size;      // size — длина, если трассы нет, а сказать о ней есть что
             public System.Func<TrackPath> track;   // null — рисунка нет
             public System.Action go;
             public BigRow row;
@@ -33,7 +33,7 @@ namespace ApexRacing
         private TrackSketch sketch;
         private Plate[] numbers;
         private Label pointed;
-        private Mode[] modes;
+        private Mode[] modes, top, single;         // modes — список, который сейчас на экране
         private int chosen;
 
         // Первый показ: физика несколько мгновений ставит машину на колёса, экран в это время тёмный.
@@ -71,7 +71,22 @@ namespace ApexRacing
             session.chaseCamera.AutoTurn = 5f;
             Arrange(screen.layout.size);
             Refresh();
+            SettleTape();
         }
+
+        // Пока меню скрыто, плавный сдвиг ряда не доигрывается и застревает: при появлении ставим ряд сразу на место.
+        private void SettleTape()
+        {
+            Glide(0f);
+            tape.style.translate = new Translate(-firstShown * plateStep - 1f, 0f);
+            tape.schedule.Execute(() =>
+            {
+                ShowChosen();
+                tape.schedule.Execute(() => Glide(0.18f)).ExecuteLater(60);
+            }).ExecuteLater(30);
+        }
+
+        private void Glide(float seconds) => tape.style.transitionDuration = new System.Collections.Generic.List<TimeValue> { new TimeValue(seconds) };
 
         // Убрать меню. Гараж остаётся, если дальше открывается настройка.
         public void Close(bool drive)
@@ -88,7 +103,6 @@ namespace ApexRacing
 
         public void Drive(Area area)
         {
-            session.SuitCar(area == Area.Rally);
             session.SuitSetup(area);
             Close(true);
             session.GoTo(area);
@@ -156,20 +170,6 @@ namespace ApexRacing
             Label title = Big("Apex Racing", 40f, Paper);
             title.style.marginRight = 32f;
             topBar.Add(title);
-            var gap = new VisualElement { pickingMode = PickingMode.Ignore };
-            gap.style.flexGrow = 1f;
-            topBar.Add(gap);
-            // Своя подложка: за кнопками висит яркая вывеска гаража.
-            VisualElement strip = PanelSheet.Line(topBar);
-            strip.style.backgroundColor = SolidPanel;
-            Padding(strip, 6f, 6f);
-            Round(strip, 3f);
-            foreach ((string text, System.Action action) in new (string, System.Action)[] { ("Настройки", session.OpenOptions), ("Авторы", session.OpenCredits), ("Выйти", Application.Quit) })
-            {
-                Button button = MakeButton(text, action, "btn--quiet");
-                button.style.fontSize = 21f;
-                strip.Add(button);
-            }
         }
 
         private void BuildModes()
@@ -177,25 +177,55 @@ namespace ApexRacing
             card = new VisualElement { pickingMode = PickingMode.Ignore };
             card.style.position = Position.Absolute;
             screen.Add(card);
-            modes = new[]
+            top = new[]
             {
                 new Mode { title = "Сюжет", go = session.OpenStory },
-                new Mode { title = "Гонка", about = "Против соперников. Трассу, число машин и круги выберешь перед стартом", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
-                new Mode { title = "На время", about = "Один на трассе. Рядом едет призрак твоего лучшего круга", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Trial) },
-                new Mode { title = "Драг", about = "Четверть мили по прямой. Соперник каждый раз новый, сложность выберешь перед стартом. Держи газ и ручник, на зелёный отпусти ручник", go = () => session.OpenRacePanel(RaceKind.Drag) },
+                new Mode { title = "Одиночная игра", about = "Гонки, ралли, драг, дрифт и свободная езда на любой машине", go = () => ShowList(single, 0) },
+                new Mode { title = "Мультиплеер", about = "Имя гонщика и твои рекорды. Заезды по сети появятся позже", go = session.OpenOnline },
+                new Mode { title = "Тюнинг", about = "Мотор, коробка, подвеска, шины и внешний вид. Испытания считаются сразу", go = session.OpenTuning },
+                new Mode { title = "Настройки", about = "Графика, управление, клавиши и звук", go = session.OpenOptions },
+                new Mode { title = "Авторы", about = "Чьи машины и звуки в игре", go = session.OpenCredits },
+                new Mode { title = "Выйти", about = "Всё уже сохранено", go = Application.Quit }
+            };
+            single = new[]
+            {
+                new Mode { title = "Гонка", about = "Против соперников. Трассу, число машин и круги выберешь перед стартом", track = () => session.race.RoadCourse.path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
+                new Mode { title = "На время", about = "Один на трассе. Рядом едет призрак твоего лучшего круга", track = () => session.race.RoadCourse.path, go = () => session.OpenRacePanel(RaceKind.Trial) },
+                new Mode { title = "Ралли", about = "Грунт, холмы и трамплины. Гонка с соперниками или заезд на время, на любой машине", track = () => session.rally.path, go = () => session.OpenRacePanel(RaceKind.Circuit, true) },
+                new Mode { title = "Драг", size = "402 м", about = "Четверть мили по прямой. Соперник каждый раз новый, сложность выберешь перед стартом. Держи газ и ручник, на зелёный отпусти ручник", go = () => session.OpenRacePanel(RaceKind.Drag) },
                 new Mode { title = "Дрифт", about = "Соревнование за очки или спокойная тренировка. Очки дают за угол и скорость, длинный занос их умножает", track = () => session.driftCourse.Path, go = () => session.OpenRacePanel(RaceKind.Drift) },
                 new Mode { title = "Свободная езда", about = "Город с пригородом и промзоной, село, горный перевал, лес, ралли или пустой автодром", track = () => session.CourseIn(RaceControl.FreeAreas[session.race.FreePlace.Value]).path, go = () => session.OpenRacePanel(RaceKind.None) },
                 new Mode { title = "Карта", about = "Весь мир сверху: выбери место и поезжай прямо туда", go = session.OpenMap },
-                new Mode { title = "Тюнинг", about = "Мотор, коробка, подвеска, шины и внешний вид. Испытания считаются сразу", go = session.OpenTuning }
+                new Mode { title = "Назад", about = "В главное меню", go = Back }
             };
-            for (int i = 0; i < modes.Length; i++)
+            Build(top);
+            Build(single);
+            ShowList(top, 0);
+        }
+
+        private void Build(Mode[] list)
+        {
+            for (int i = 0; i < list.Length; i++)
             {
                 int index = i;
-                Mode mode = modes[i];
+                Mode mode = list[i];
                 mode.row = new BigRow(mode.title, () => { Choose(index); mode.go(); }, () => Choose(index));
-                if (i == modes.Length - 1) mode.row.style.marginTop = 20f;     // настройка — не заезд, стоит отдельно
-                card.Add(mode.row);
+                if (i == list.Length - 1) mode.row.style.marginTop = 20f;     // выход стоит отдельно
             }
+        }
+
+        private void ShowList(Mode[] list, int index)
+        {
+            modes = list;
+            card.Clear();
+            foreach (Mode mode in modes) card.Add(mode.row);
+            if (sketch != null) Choose(index);
+        }
+
+        // Из одиночной игры — в главный список.
+        public void Back()
+        {
+            if (modes == single) ShowList(top, 1);
         }
 
         private void BuildInfo()
@@ -294,12 +324,19 @@ namespace ApexRacing
             {
                 CarInfo one = CarLibrary.All[i];
                 numbers[i] = new Plate(one.number.ToString(), 56f, 44f, 30f, numberFont);
-                var button = new Button(() => { session.ChooseCar(one); Refresh(); }) { name = "car-" + one.id, tooltip = one.title, focusable = false };
+                var button = new Button { name = "car-" + one.id, tooltip = one.title, focusable = false };
                 foreach (string old in new System.Collections.Generic.List<string>(button.GetClasses())) button.RemoveFromClassList(old);
                 button.AddToClassList("number");
                 button.style.flexShrink = 0f;             // лента длиннее окна: лишнее прокручивается, а не сжимается
                 button.Add(numbers[i]);
                 Plate plate = numbers[i];
+                // Берём машину сразу по нажатию: пока лента едет, отпустить кнопку мыши можно уже над другим номером.
+                button.RegisterCallback<PointerDownEvent>(e =>
+                {
+                    if (e.button != 0) return;
+                    session.ChooseCar(one);
+                    Refresh();
+                }, TrickleDown.TrickleDown);
                 button.RegisterCallback<PointerEnterEvent>(e =>
                 {
                     if (session.Info != one) plate.Paper = new Color(0.3f, 0.3f, 0.31f);
@@ -337,7 +374,14 @@ namespace ApexRacing
         }
 
         // Выбранная машина держится посередине ленты.
-        private void ShowChosen() => Scroll(System.Array.IndexOf(CarLibrary.All, session.Info) - shown / 2);
+        // Если она и так видна не с краю, лента стоит на месте: номера не убегают из-под мыши.
+        private void ShowChosen()
+        {
+            int index = System.Array.IndexOf(CarLibrary.All, session.Info);
+            bool left = firstShown > 0 && index < firstShown + 1, right = firstShown + shown < numbers.Length && index > firstShown + shown - 2;
+            if (left || right) Scroll(index - shown / 2);
+            else Scroll(firstShown);
+        }
 
         private static void PaintNumber(Plate plate, bool on)
         {
@@ -364,21 +408,21 @@ namespace ApexRacing
             for (int i = 0; i < modes.Length; i++) modes[i].row.Mark(i == chosen);
             Mode mode = modes[chosen];
             TrackPath track = mode.track?.Invoke();
-            // У сюжета и тюнинга нет одной трассы, показывать нечего.
-            bool tuning = chosen == modes.Length - 1 || chosen == 0;
-            sketch.style.display = tuning ? DisplayStyle.None : DisplayStyle.Flex;
+            // Там, где нет одной трассы, показывать нечего.
+            bool bare = track == null && mode.size == null;
+            sketch.style.display = bare ? DisplayStyle.None : DisplayStyle.Flex;
             sketch.Show(track);
             infoTitle.text = mode.title;
-            infoSize.style.display = tuning ? DisplayStyle.None : DisplayStyle.Flex;
-            infoSize.text = track == null ? "402 м" : $"{track.points.Length * track.spacing / 1000f:0.0} км".Replace('.', ',');
-            infoText.text = chosen == 0 ? StoryAbout() : mode.about;
+            infoSize.style.display = bare ? DisplayStyle.None : DisplayStyle.Flex;
+            infoSize.text = track == null ? mode.size : $"{track.points.Length * track.spacing / 1000f:0.0} км".Replace('.', ',');
+            infoText.text = mode.about ?? StoryAbout();
         }
 
         private string StoryAbout()
         {
             StorySave save = session.story.Save;
             StoryEvent next = save.NextIn(save.Chapter);
-            string who = next == null ? "Обе главы пройдены. Можно ехать на деньги и добирать детали" : $"Следующий соперник: {StoryBook.Person(next.rival).name}";
+            string who = next == null ? "Сюжет пройден. Можно ехать на деньги и добирать детали" : $"Следующий соперник: {StoryBook.Person(next.rival).name}";
             return $"Обгоняй соперников района, прокачивай машину и доберись до босса.\n\nГлава {save.Chapter + 1}. {StoryBook.Chapters[save.Chapter].title}\n{who}\nНа счету {StoryMode.Money(save.money)}";
         }
 
@@ -444,6 +488,7 @@ namespace ApexRacing
         {
             if (card == null) return;
             foreach (VisualElement part in new[] { card, topBar, carBox, info }) part.style.visibility = on ? Visibility.Visible : Visibility.Hidden;
+            if (on) SettleTape();
 
         }
 

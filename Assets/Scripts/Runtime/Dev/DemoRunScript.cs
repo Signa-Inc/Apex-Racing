@@ -58,6 +58,24 @@ namespace ApexRacing
                         session.AfterPlacing();
                         break;
                     }
+                    case "line":            // line cityring 40 — за столько метров до линии финиша, с оградами заезда; line drag 60
+                    {
+                        if (words[1] == "drag")
+                        {
+                            session.race.dragFinish.SetActive(true);
+                            Vector3 end = session.race.dragFinish.transform.Find("Top").position;
+                            session.car.PlaceRolling(new Vector3(end.x + 2f, 0.15f, end.z - Number(2)), Quaternion.identity, 0f);
+                        }
+                        else
+                        {
+                            Course course = System.Linq.Enumerable.First(session.courses, c => c.id == words[1]);
+                            if (course.barriers != null) course.barriers.SetActive(true);
+                            int at = course.path.NearestIndex(course.startLine) - Mathf.RoundToInt(Number(2) / course.path.spacing);
+                            session.car.PlaceRolling(course.path.Point(at) + Vector3.up * 0.1f, Quaternion.LookRotation(course.path.Direction(at)), 0f);
+                        }
+                        session.AfterPlacing();
+                        break;
+                    }
                     case "smash":           // smash Bollard скорость — разогнаться прямо в ближайший такой предмет
                     {
                         // Берём ближайший, к которому есть чистый подъезд: иначе машина упрётся в стену, а не в него.

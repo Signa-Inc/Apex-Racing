@@ -15,19 +15,24 @@ namespace ApexRacing
 
         private IEnumerator StoryRun(RenderTexture ui, VisualElement root, int part)
         {
-            if (part >= 5)
+            if (part >= 5 && part <= 7)
             {
                 yield return DriftBench(part == 5 ? 0.6f : part == 6 ? 1.4f : 2.2f);
                 yield break;
             }
             // Куски независимы: главу и первый заезд задаёт номер, до него всё считается пройденным.
-            int chapter = part < 3 ? 0 : 1, from = new[] { 0, 3, 5, 0, 3 }[part], count = new[] { 3, 2, 2, 3, 3 }[part];
+            (int chapter, int from, int count) = new[] { (0, 0, 3), (0, 3, 2), (0, 5, 2), (1, 0, 3), (1, 3, 3), (1, 0, 0), (1, 0, 0), (1, 0, 0),
+                (2, 0, 2), (2, 2, 2), (2, 4, 1), (2, 5, 1), (3, 0, 4), (3, 4, 2), (3, 6, 1), (4, 0, 2), (4, 2, 1), (4, 3, 1), (4, 4, 1), (4, 5, 1) }[part];
             StoryMode story = session.story;
+            // -ghosts: соперники не мешают, поэтому видно чистый темп. Обгонять на узкой дороге автопилот не умеет.
+            bool alone = Environment.GetCommandLineArgs().Contains("-ghosts");
+            if (alone) GameOptions.Set(GameOptions.Find("ghosts"), 1);
             CarInfo freeCar = session.Info;
             string freeName = session.Setup.name;
             for (int c = 0; c <= chapter; c++)
                 foreach (StoryEvent one in c < chapter ? StoryBook.Chapters[c].events : StoryBook.Chapters[c].events.Take(from))
                 {
+                    TakeBest(story, one);
                     while (Shop(story)) { }
                     story.Save.Settle(one, true, out _);
                 }
@@ -35,11 +40,12 @@ namespace ApexRacing
             foreach (StoryEvent one in StoryBook.Chapters[chapter].events.Skip(from).Take(count))
             {
                 int tries = 0;
-                while (!story.Save.Won(one) && tries < 3)
+                while (!story.Save.Won(one) && tries < (alone ? 1 : 3))
                 {
                     session.OpenMenu();
                     yield return null;
                     session.OpenStory(chapter);
+                    TakeBest(story, one);
                     while (Shop(story)) { }
                     StoryOdds odds = story.OddsOf(one);
                     tries++;
@@ -64,6 +70,7 @@ namespace ApexRacing
                         yield return Hold(0.1f, Key.Escape);      // дочитать разговор
                         continue;
                     }
+                    if (alone) continue;
                     // Проиграл: зарабатываем на стороне, как сделал бы игрок.
                     story.SideKind = RaceKind.Drag;
                     session.OpenMenu();
@@ -72,13 +79,22 @@ namespace ApexRacing
                     Debug.Log($"[RACE] подработка: {(story.Last.victory ? "победа" : "поражение")}, {Margin()}, заплатили {story.Last.pay}");
                     story.SideKind = null;
                 }
-                Check($"{one.id} пройден", story.Save.Won(one), tries);
+                if (!alone) Check($"{one.id} пройден", story.Save.Won(one), tries);
             }
             session.OpenMenu();
-            yield return null;
+            yield return new WaitForSecondsRealtime(0.5f);
+            Button number = root.Q<Button>("car-" + session.Info.id);
+            Check("своя машина видна в ряду номеров", number.parent.parent.worldBound.Contains(number.worldBound.center), number.worldBound.center.x);
             yield return Shot(ui, "menu");
             Check("после сюжета вернулась своя машина", session.Info == freeCar && session.Setup.name == freeName && !story.Seated, 0f);
             Check("прогресс записан", StorySave.Load().won.Count == story.Save.won.Count, story.Save.won.Count);
+        }
+
+        // С третьей главы машин несколько: игрок возьмёт ту, на которой легче.
+        private static void TakeBest(StoryMode story, StoryEvent one)
+        {
+            if (one.Drift || StoryBook.IndexOf(one) < 2) return;
+            story.Save.car = story.Save.cars.Select(c => c.id).OrderBy(id => { story.Save.car = id; return story.OddsOf(one).own; }).First();
         }
 
         // Деталь, которая за свои деньги больше всего поднимает рейтинг. Если рейтинг ничто не поднимает — самая дешёвая.
@@ -106,7 +122,7 @@ namespace ApexRacing
         {
             RaceControl race = session.race;
             if (race.Drag != null) return $"{race.Drag.Player.Total:0.00} с против {race.Drag.Rival.Total:0.00}";
-            if (race.Circuit != null) return $"место {race.Circuit.Player.place}, первый {race.Circuit.racers[0].finishTime:0.0} с, игрок {race.Circuit.Player.finishTime:0.0}";
+            if (race.Circuit != null) return $"место {race.Circuit.Player.place}, игрок {race.Circuit.Player.finishTime:0.0} с, соперники {string.Join(" ", race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => $"{r.finishTime:0.0}"))}";
             if (race.Contest != null) return string.Join(", ", race.Contest.racers.Select(r => $"{r.name} {r.Points:0}"));
             return "";
         }
@@ -168,7 +184,7 @@ namespace ApexRacing
                 }
                 else
                 {
-                    Substitute(PlayerSkill + 0.07f * Mathf.Min(2, tries - 1), race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
+                    Substitute(PlayerSkill + 0.07f * Mathf.Min(2, tries - 1), GameOptions.Ghosts ? new Vehicle[0] : race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
                     hands = stand;
                 }
                 hands.enabled = false;

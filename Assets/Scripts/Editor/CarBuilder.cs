@@ -384,15 +384,19 @@ namespace ApexRacing.EditorTools
             };
         }
 
-        // Без сжатия: файлы маленькие, а сжатая петля может щёлкать на стыке.
+        // В сборке звук сжат почти без потерь, а при загрузке распаковывается: на ходу он не стоит ничего. Стыки петель проверяет SoundTests.
         public static void ConfigureSounds()
         {
             foreach (string guid in AssetDatabase.FindAssets("t:AudioClip", new[] { SoundFolder }))
             {
-                var importer = (AudioImporter)AssetImporter.GetAtPath(AssetDatabase.GUIDToAssetPath(guid));
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = (AudioImporter)AssetImporter.GetAtPath(path);
+                // Шипение и скрежет сжатие заметно меняет, а весят эти петли всего пару мегабайт.
+                AudioCompressionFormat format = path.Contains("/Loops/") || path.EndsWith("/blowoff.wav") ? AudioCompressionFormat.PCM : AudioCompressionFormat.Vorbis;
                 AudioImporterSampleSettings settings = importer.defaultSampleSettings;
-                if (settings.compressionFormat == AudioCompressionFormat.PCM && settings.loadType == AudioClipLoadType.DecompressOnLoad) continue;
-                settings.compressionFormat = AudioCompressionFormat.PCM;
+                if (settings.compressionFormat == format && settings.quality == 1f && settings.loadType == AudioClipLoadType.DecompressOnLoad) continue;
+                settings.compressionFormat = format;
+                settings.quality = 1f;
                 settings.loadType = AudioClipLoadType.DecompressOnLoad;
                 importer.defaultSampleSettings = settings;
                 importer.SaveAndReimport();

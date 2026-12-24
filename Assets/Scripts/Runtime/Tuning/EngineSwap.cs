@@ -119,7 +119,7 @@ namespace ApexRacing
         public static int Chapter(int number)
         {
             int power = Find(number).Power, last = StoryBook.Chapters.Length;
-            return power <= 400 ? 0 : power <= 800 ? 1 : last;       // за последней главой — самые мощные
+            return power <= 400 ? 0 : power <= 550 ? 1 : power <= 650 ? 2 : power <= 800 ? 3 : last;       // за последней главой — самые мощные
         }
     }
 }

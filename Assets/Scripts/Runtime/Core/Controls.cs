@@ -6,7 +6,7 @@ namespace ApexRacing
 {
     public enum Act
     {
-        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Headlights, Horn, Camera, LookBack, Return, Tuning, Replay, Photo, Map
+        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Gearbox, Headlights, Horn, Camera, LookBack, Return, Tuning, Replay, Photo, Map
     }
 
     // Все клавиши игры в одном месте. Игрок меняет их в настройках, а остальной код спрашивает только действие.
@@ -27,9 +27,10 @@ namespace ApexRacing
             New(Act.Left, "Налево", Key.A, Key.LeftArrow), New(Act.Right, "Направо", Key.D, Key.RightArrow),
             New(Act.Handbrake, "Ручник", Key.Space), New(Act.Nitro, "Закись азота", Key.F),
             New(Act.ShiftUp, "Передача выше", Key.E), New(Act.ShiftDown, "Передача ниже", Key.Q),
+            New(Act.Gearbox, "Коробка: автомат или ручная", Key.T),
             New(Act.Headlights, "Фары", Key.H), New(Act.Horn, "Сигнал", Key.G),
             New(Act.Camera, "Сменить камеру", Key.B), New(Act.LookBack, "Смотреть назад", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
-            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Повтор", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M)
+            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Реплей", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M)
         };
 
         private const string Prefix = "key-";
@@ -37,9 +38,23 @@ namespace ApexRacing
         // До девятой версии камера была на C. Кто хоть раз менял клавиши, у того записана она: переводим на B, а C отдаём виду назад.
         static Controls()
         {
-            if (DemoRun.Active || PlayerPrefs.HasKey(Prefix + Act.LookBack)) return;
+            if (DemoRun.Active) return;
+            if (!PlayerPrefs.HasKey(Prefix + Act.Gearbox)) FindRoom(All, Act.Gearbox);
+            if (PlayerPrefs.HasKey(Prefix + Act.LookBack)) return;
             Renew(All);
             if (PlayerPrefs.HasKey(Prefix + Act.Camera)) Save();
+        }
+
+        // Новое действие появилось, а его клавишу игрок уже отдал другому: берём ближайшую свободную.
+        public static void FindRoom(Bind[] binds, Act act)
+        {
+            Bind fresh = Array.Find(binds, b => b.act == act);
+            foreach (Key key in new[] { fresh.Key, Key.X, Key.Z, Key.V, Key.N, Key.L, Key.K, Key.J, Key.Y, Key.U })
+            {
+                if (Array.Exists(binds, b => b != fresh && b.Key == key)) continue;
+                fresh.Key = key;
+                return;
+            }
         }
 
         public static void Renew(Bind[] binds)

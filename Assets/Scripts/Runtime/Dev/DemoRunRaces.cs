@@ -32,8 +32,9 @@ namespace ApexRacing
             else if (part == "replay") yield return ReplayTest(ui);
             else if (part.StartsWith("duel")) yield return Duels(part[4] - '0');
             else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
-            else if (part.StartsWith("story")) yield return StoryRun(ui, root, part[5] - '0');
+            else if (part.StartsWith("story")) yield return StoryRun(ui, root, int.Parse(part.Substring(5)));
             else if (part == "cones") yield return PushedCones();
+            else if (part == "menu") yield return MenuRun(ui, root);
             else if (part == "gates") yield return GatesTest(ui);
             else if (part == "city") yield return CityViews(ui);
             else if (part == "citytraffic") yield return CityTraffic(ui);
@@ -104,6 +105,8 @@ namespace ApexRacing
             session.menu.Open();
             yield return new WaitForSecondsRealtime(0.3f);
             yield return Shot(ui, "a1_menu");
+            yield return Click(ButtonNamed(root, "Одиночная игра"));
+            yield return Shot(ui, "a1_single");
             yield return Click(ButtonNamed(root, "Гонка"));
             yield return Shot(ui, "a2_race_panel");
             yield return Click(ButtonNamed(root, "Назад"));
@@ -112,6 +115,9 @@ namespace ApexRacing
             yield return Click(ButtonNamed(root, "Назад"));
             yield return Click(ButtonNamed(root, "Свободная езда"));
             yield return Shot(ui, "a4_free_panel");
+            yield return Click(ButtonNamed(root, "Назад"));
+            yield return Click(ButtonNamed(root, "Ралли"));
+            yield return Shot(ui, "a6_rally_panel");
             yield return Click(ButtonNamed(root, "Назад"));
             yield return Click(ButtonNamed(root, "Драг"));
             yield return Shot(ui, "a5_drag_panel");
@@ -212,6 +218,7 @@ namespace ApexRacing
             race.DriftMode.Value = 0;
             session.menu.Open();
             yield return new WaitForSecondsRealtime(0.3f);
+            yield return Click(ButtonNamed(root, "Одиночная игра"));
             yield return Click(ButtonNamed(root, "Дрифт"));
             yield return Shot(ui, "a_panel");
             yield return Click(root.Q<Button>("race-start"));
@@ -290,12 +297,13 @@ namespace ApexRacing
             yield return new WaitForSeconds(0.3f);
             Vector3 to = gate.place - car.transform.position;
             Check("R ставит машину перед воротами", Vector3.Dot(to, gate.along) > 5f && to.magnitude < 45f, to.magnitude);
+            Check("после R плашки о пропуске нет", !laps.gates.Missed && laps.gates.Next == 2, laps.gates.Next);
             yield return Shot(ui, "gate_return");
             stand.Begin(race.Line, 0.9f);
             stand.Go = true;
             stand.enabled = true;
             limit = Time.time + 20f;
-            while (laps.gates.Missed && Time.time < limit) yield return null;
+            while (laps.gates.Next < 3 && Time.time < limit) yield return null;
             Check("проехал ворота — гонка пошла дальше", !laps.gates.Missed && laps.gates.Next == 3, laps.gates.Next);
 
             Time.timeScale = 3f;

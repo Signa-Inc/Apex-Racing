@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.IO;
 using UnityEngine;
@@ -246,7 +246,7 @@ namespace ApexRacing
             yield return Shot(ui, "c1_menu");
             session.OpenOptions();
             var options = document.rootVisualElement.Q<OptionsPanel>();
-            for (int i = 0; i < 7; i++)
+            for (int i = 0; i < 8; i++)
             {
                 options.ShowTab(i);
                 yield return new WaitForSecondsRealtime(0.2f);
@@ -567,7 +567,20 @@ namespace ApexRacing
             Check($"замеры: 0–100 {report.to100:0.00} с, 402 м {report.quarterTime:0.00} с, {report.gripSlow:0.00} g, готовы за", report.done, Time.realtimeSinceStartup - start);
         }
 
-        private static Button ButtonNamed(VisualElement root, string text) => root.Query<Button>().Where(b => b.text == text).First();
+        private static Button ButtonNamed(VisualElement root, string text)
+        {
+            // «Назад» есть в нескольких окнах сразу: нужна та кнопка, которая лежит сверху и нажмётся мышью.
+            var found = root.Query<Button>().Where(b => b.text == text && Visible(b)).ToList();
+            foreach (Button b in found)
+                if (root.panel.Pick(b.worldBound.center) is VisualElement top && (top == b || b.Contains(top))) return b;
+            return found.Count > 0 ? found[0] : null;
+        }
+
+        private static bool Visible(VisualElement one)
+        {
+            for (; one != null; one = one.parent) if (one.resolvedStyle.display == DisplayStyle.None) return false;
+            return true;
+        }
 
         private IEnumerator Click(VisualElement element)
         {

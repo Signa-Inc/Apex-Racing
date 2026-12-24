@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Считает круги и сектора одной машины. Срезал или уехал назад — круг не засчитан.
+    // Считает круги и сектора одной машины. Игроку круг засчитан, если собраны все контрольные точки. Как он их собрал, неважно.
     public class LapCounter
     {
         public const int Sectors = 3;
@@ -17,7 +17,6 @@ namespace ApexRacing
         public float LapTime { get; private set; }
         public float LastLap { get; private set; }
         public float BestLap { get; private set; }
-        public bool Clean { get; private set; } = true;   // круг без срезки
         public bool WrongWay { get; private set; }
         public int Sector { get; private set; }
         public readonly float[] sectorTimes = new float[Sectors];
@@ -31,7 +30,7 @@ namespace ApexRacing
         // Пропустил ворота — дальше них путь не считается.
         public float Counted => gates != null && gates.Missed ? Mathf.Min(Progress, Mathf.Max(0, Lap - 1) * length + gates.Target.distance) : Progress;
 
-        public event Action<float, bool> LapDone;         // время и засчитан ли
+        public event Action<float> LapDone;               // время
         public event Action<int, float> SectorDone;
 
         private int index;
@@ -57,7 +56,6 @@ namespace ApexRacing
             Progress = Shortest(place - lineAt);
             Lap = Sector = 0;
             LapTime = LastLap = BestLap = sectorStart = backwards = 0f;
-            Clean = true;
             WrongWay = false;
             last = position;
             gates?.NewLap();
@@ -65,15 +63,14 @@ namespace ApexRacing
             Array.Clear(bestSectors, 0, Sectors);
         }
 
-        // Машину переставили на трассу клавишей: место новое, а круг уже не в счёт.
+        // Машину переставили на трассу клавишей. Перед пропущенными воротами её ставят так, что их снова можно проехать.
         public void Moved(Vector3 position)
         {
             float before = Progress;
             Follow(position);
-            Clean = false;
+            gates?.Forgive();
             // Поставили сразу за линией: пересечение засчитываем здесь, иначе Step его уже не увидит.
             if (Progress >= Lap * length && before < Lap * length && gates == null) Cross(0f);
-            Clean = false;
             last = position;
         }
 
@@ -86,15 +83,13 @@ namespace ApexRacing
             return step;
         }
 
-        public void Step(float dt, Vector3 position, bool offRoad)
+        public void Step(float dt, Vector3 position)
         {
             float before = Progress, step = Follow(position);
             backwards = step < -0.02f ? backwards + dt : 0f;
             // За пропущенными воротами возвращаются: это не «не туда».
             WrongWay = backwards > 0.8f && !(gates != null && gates.Missed);
             if (Lap > 0) LapTime += dt;
-            if (offRoad || Mathf.Abs(step) > 40f) Clean = false;
-
             if (Lap > 0) gates?.Step(last, position, Progress - (Lap - 1) * length);
             last = position;
 
@@ -103,7 +98,6 @@ namespace ApexRacing
             if (Progress >= edge && open && step > 0f)
             {
                 Cross(Mathf.Min(dt, dt * (Progress - edge) / step));             // линию пересекли чуть раньше конца шага
-                Clean = !offRoad;
                 return;
             }
             if (Lap > 0 && Sector < Sectors - 1 && Progress - (Lap - 1) * length >= length * (Sector + 1) / Sectors) FinishSector(LapTime);
@@ -116,8 +110,8 @@ namespace ApexRacing
                 float time = LapTime - over;
                 FinishSector(time);
                 LastLap = time;
-                if (Clean && (BestLap == 0f || time < BestLap)) BestLap = time;
-                LapDone?.Invoke(time, Clean);
+                if (BestLap == 0f || time < BestLap) BestLap = time;
+                LapDone?.Invoke(time);
             }
             Lap++;
             gates?.NewLap();
@@ -133,7 +127,7 @@ namespace ApexRacing
             sectorTimes[Sector] = took;
             sectorStart = time;
             SectorDone?.Invoke(Sector, took);
-            if (Clean && (bestSectors[Sector] == 0f || took < bestSectors[Sector])) bestSectors[Sector] = took;
+            if (bestSectors[Sector] == 0f || took < bestSectors[Sector]) bestSectors[Sector] = took;
             Sector++;
         }
     }

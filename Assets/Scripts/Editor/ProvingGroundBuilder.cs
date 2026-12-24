@@ -125,12 +125,12 @@ namespace ApexRacing.EditorTools
             session.courses = new[]
             {
                 new Course { id = "track", area = Area.Ground, title = "Полигон", about = "Скоростное кольцо с длинной прямой", path = path, startLine = new Vector3(0f, 0f, -15f) },
-                new Course { id = "city", area = Area.City, title = "Город", about = "Короткий круг по западным кварталам", path = city.circuit, startLine = city.startLine, barriers = city.barriers, outside = "заехать на тротуар" },
-                new Course { id = "rally", area = Area.Rally, title = "Ралли", about = "Грунт, холмы и трамплины", path = rally.path, startLine = rally.StartLine, outside = "съехать с дороги" },
-                new Course { id = "pass", area = Area.Pass, title = "Перевал", about = "Горная дорога: шпильки и подъём почти на 200 метров", path = pass, startLine = pass.Point(MountainRoads.StartIndex), outside = "съехать с дороги" },
+                new Course { id = "city", area = Area.City, title = "Город", about = "Короткий круг по западным кварталам", path = city.circuit, startLine = city.startLine, barriers = city.barriers },
+                new Course { id = "rally", area = Area.Rally, title = "Ралли", about = "Грунт, холмы и трамплины", path = rally.path, startLine = rally.StartLine },
+                new Course { id = "pass", area = Area.Pass, title = "Перевал", about = "Горная дорога: шпильки и подъём почти на 200 метров", path = pass, startLine = pass.Point(MountainRoads.StartIndex) },
                 new Course { id = "forest", area = Area.Forest, title = "Лесное кольцо", about = "Узкий асфальт и крутые повороты один за другим", path = forest, startLine = forest.Point(MountainRoads.StartIndex) },
-                new Course { id = "cityring", area = Area.City, title = "Большое кольцо", about = "Через весь город: 16 поворотов под прямым углом", path = city.ring, startLine = city.ringStart, barriers = city.ringBarriers, outside = "заехать на тротуар" },
-                new Course { id = "country", area = Area.Country, title = "Сельское кольцо", about = "Между полями и через деревню: быстрые повороты и узкая улица", path = country, startLine = country.Point(MountainRoads.StartIndex), outside = "съехать с дороги" }
+                new Course { id = "cityring", area = Area.City, title = "Большое кольцо", about = "Через весь город: 16 поворотов под прямым углом", path = city.ring, startLine = city.ringStart, barriers = city.ringBarriers },
+                new Course { id = "country", area = Area.Country, title = "Сельское кольцо", about = "Между полями и через деревню: быстрые повороты и узкая улица", path = country, startLine = country.Point(MountainRoads.StartIndex) }
             };
             session.districts = new[]
             {
@@ -469,6 +469,8 @@ namespace ApexRacing.EditorTools
             mesh.Quad(d, c, b, a, Vector2.right, Vector2.one, Vector2.up, Vector2.zero);
         }
 
+        private static GameObject dragFinish;
+
         private static void BuildScenery()
         {
             var parent = new GameObject("Scenery").transform;
@@ -483,6 +485,24 @@ namespace ApexRacing.EditorTools
             Block(parent, "Gantry Right", steel, new Vector3(8.6f, 3.6f, -14f), new Vector3(0.5f, 7.2f, 0.5f));
             Block(parent, "Gantry Top", dark, new Vector3(0f, 6.7f, -14f), new Vector3(17.7f, 1.3f, 0.7f));
             Block(parent, "Gantry Stripe", orange, new Vector3(0f, 5.95f, -14f), new Vector3(17.7f, 0.16f, 0.74f));
+            PropMaker.FinishSign(parent, new Vector3(0f, 6.7f, -14f), 1.2f, true);
+
+            // Финиш четверти мили: арка стоит только на время драга, на круге она сбивала бы с толку.
+            var end = new GameObject("Drag Finish").transform;
+            const float line = -15f + 402.34f;
+            foreach (float x in new[] { -8.6f, 8.6f }) Block(end, "Post", steel, new Vector3(x, 3.6f, line), new Vector3(0.5f, 7.2f, 0.5f));
+            Block(end, "Top", dark, new Vector3(0f, 6.7f, line), new Vector3(17.7f, 1.7f, 0.7f));
+            Block(end, "Stripe", orange, new Vector3(0f, 5.75f, line), new Vector3(17.7f, 0.2f, 0.74f));
+            PropMaker.FinishSign(end, new Vector3(0f, 6.7f, line), 1.6f, false);
+            // Клетка во всю ширину дороги видна издалека.
+            var cells = new MeshTools();
+            for (int x = 0; x < 12; x++)
+                for (int z = 0; z < 4; z++)
+                    if ((x + z) % 2 == 0) cells.Flat(new Vector3(-5.5f + x, 0.016f, line - 1.5f + z), 1f, 1f);
+            PropMaker.Shape(end, "Checkers", cells.Save("DragFinishLine"), Vector3.zero, Quaternion.identity, PropMaker.White);
+            end.gameObject.AddComponent<Solid>().matter = Matter.Metal;
+            end.gameObject.SetActive(false);
+            dragFinish = end.gameObject;
 
             // Боксы справа от старта.
             for (int i = 0; i < 6; i++)
@@ -946,6 +966,7 @@ namespace ApexRacing.EditorTools
                 race.rivals[i].name = "Rival " + (i + 1);
             }
             dayTime.otherCars = race.rivals.Select(rival => rival.GetComponent<CarVisual>()).ToArray();
+            race.dragFinish = dragFinish;
             race.tree = BuildDragTree(new Vector3(0f, 0f, race.startLine.z + 9f));
 
             var flags = new GameObject("Checkpoint Flags").AddComponent<GateFlags>();

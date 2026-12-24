@@ -305,7 +305,7 @@ namespace ApexRacing.EditorTools
                 built += homes;
                 foreach (int at in new[] { best - 22, best - 8, best + 8, best + 22 }) Bunting(at);
             }
-            foreach (int at in new[] { 1, 6, 12 }) Bunting(at);
+            foreach (int at in new[] { 9, 15, 21 }) Bunting(at);     // за стартовой аркой: перед ней закрывали бы вывеску
             return built;
         }
 

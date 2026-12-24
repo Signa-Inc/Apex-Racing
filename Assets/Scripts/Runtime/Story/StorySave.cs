@@ -186,7 +186,7 @@ namespace ApexRacing
             return true;
         }
 
-        public CarSetup SetupOf(string id, bool drift) => StoryParts.Setup(CarLibrary.Find(id), Array.ConvertAll(Owned(id).stages, s => (float)s), drift, Owned(id).engine);
-        public CarSpec SpecOf(string id, bool drift) => SetupOf(id, drift).Build(CarLibrary.Find(id).Stock);
+        public CarSetup SetupOf(string id, bool drift, bool dirt = false) => StoryParts.Setup(CarLibrary.Find(id), Array.ConvertAll(Owned(id).stages, s => (float)s), drift, Owned(id).engine, dirt);
+        public CarSpec SpecOf(string id, bool drift, bool dirt = false) => SetupOf(id, drift, dirt).Build(CarLibrary.Find(id).Stock);
     }
 }

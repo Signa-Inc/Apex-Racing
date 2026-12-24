@@ -69,6 +69,7 @@ namespace ApexRacing
 
         private void Awake() => vehicle = GetComponent<Vehicle>();
 
+        public event System.Action<float> NewBest;
         private void Start() => BestRun = DriftRecords.Load();
 
         private void FixedUpdate() => Sample(Time.fixedDeltaTime);
@@ -234,6 +235,7 @@ namespace ApexRacing
             {
                 BestRun = LastRun;
                 DriftRecords.Save(BestRun);
+                NewBest?.Invoke(BestRun);
             }
             Happened?.Invoke(record ? DriftEvent.NewRecord : DriftEvent.RunFinished, Mathf.RoundToInt(LastRun));
         }

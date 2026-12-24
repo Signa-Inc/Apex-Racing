@@ -28,9 +28,10 @@ namespace ApexRacing
             $"{Controls.Name(Act.Return)} возвращает машину на дорогу, а после пропущенных ворот ставит прямо перед ними",
             $"{Controls.Name(Act.Camera)} меняет камеру, {Controls.Name(Act.LookBack)} показывает, кто сзади",
             $"{Controls.Name(Act.Map)} открывает карту: на ней видны все заезды долины",
+            $"{Controls.Name(Act.Gearbox)} на ходу меняет коробку: автомат или ручная",
             "В дрифте связка очков теряется только от удара",
             $"{Controls.Name(Act.Tuning)} открывает тюнинг: там же можно поставить мотор от другой машины",
-            $"{Controls.Name(Act.Photo)} включает фоторежим, {Controls.Name(Act.Replay)} показывает повтор"
+            $"{Controls.Name(Act.Photo)} включает фоторежим, {Controls.Name(Act.Replay)} показывает реплей заезда"
         };
 
         private IEnumerator Start()

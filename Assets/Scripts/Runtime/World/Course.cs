@@ -12,7 +12,6 @@ namespace ApexRacing
         public TrackPath path;
         public Vector3 startLine;
         public GameObject barriers;          // ограждения, которые стоят только на время заезда
-        public string outside = "выехать на траву";     // за что круг не засчитают
 
         public Vector3 StartLine => startLine;
         public bool Dirt => area == Area.Rally;

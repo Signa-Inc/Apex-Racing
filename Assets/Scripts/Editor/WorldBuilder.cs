@@ -551,6 +551,7 @@ namespace ApexRacing.EditorTools
             ProvingGroundBuilder.Block(arch, "Right", dark, new Vector3(6.4f, 2.7f, 0f), new Vector3(0.7f, 6.4f, 0.7f));
             ProvingGroundBuilder.Block(arch, "Top", orange, new Vector3(0f, 5.9f, 0f), new Vector3(13.5f, 1.1f, 0.8f));
             ProvingGroundBuilder.Block(arch, "Line", white, new Vector3(0f, 5.2f, 0f), new Vector3(13.5f, 0.14f, 0.84f));
+            PropMaker.FinishSign(arch, new Vector3(0f, 5.9f, 0f), 1.05f, true);
             Vector3 along = path.Direction(3);
             arch.gameObject.AddComponent<Solid>().matter = Matter.Metal;
             arch.SetPositionAndRotation(path.Point(3), Quaternion.LookRotation(new Vector3(along.x, 0f, along.z)));

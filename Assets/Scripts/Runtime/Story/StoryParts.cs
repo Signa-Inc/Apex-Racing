@@ -49,12 +49,13 @@ namespace ApexRacing
         }
 
         // Рита ставит детали и настраивает машину под вид заезда.
-        public static CarSetup Setup(CarInfo info, float[] stages, bool drift, int swap = 0)
+        public static CarSetup Setup(CarInfo info, float[] stages, bool drift, int swap = 0, bool dirt = false)
         {
             swap = EngineSwap.Clean(info, swap);
             CarSpec stock = EngineSwap.Into(info.Stock, swap);
             // Для заноса за основу взят готовый дрифтовый конфиг, но сила, шины и вес в нём зависят от купленных деталей.
-            CarSetup setup = drift ? info.Presets[2].Copy("Сюжет") : new CarSetup { name = "Сюжет" };
+            CarSetup setup = drift ? info.Presets[2].Copy("Сюжет") : dirt ? info.Presets[5].Copy("Сюжет") : new CarSetup { name = "Сюжет" };
+            if (dirt) setup.Forget("boost");         // от раллийного конфига нужны подвеска и передачи, а не мотор
             EngineSwap.Put(setup, info, swap);
             CarSpec from = setup.Build(info.Stock);
             float engine = stages[0], tires = stages[1], weight = stages[2], gearbox = stages[3], chassis = stages[4], nitro = stages[5];
@@ -94,7 +95,18 @@ namespace ApexRacing
             setup.Set("clutch", Mathf.Max(from.gearbox.clutchCapacity, At(gearbox, 2f, 2.3f, 2.6f, 3f, 3.4f)));
 
             float stiff = At(chassis, 1f, 1.15f, 1.35f, 1.6f, 1.9f);
-            if (!drift)
+            if (dirt)
+            {
+                // На грунте подвеска остаётся высокой и мягкой, ступени лишь немного её подтягивают.
+                float firm = At(chassis, 0.9f, 0.95f, 1f, 1.05f, 1.1f);
+                foreach ((string id, float value) in new[]
+                {
+                    ("frontSpring", from.front.springRate / 1000f), ("rearSpring", from.rear.springRate / 1000f),
+                    ("frontBump", from.front.bumpDamping), ("rearBump", from.rear.bumpDamping),
+                    ("frontRebound", from.front.reboundDamping), ("rearRebound", from.rear.reboundDamping)
+                }) setup.Set(id, value * firm);
+            }
+            else if (!drift)
             {
                 foreach ((string id, float value) in new[]
                 {
@@ -126,12 +138,14 @@ namespace ApexRacing
             return stages;
         }
 
-        // Мерка силы соперников: Silvia S15 со всеми деталями такой ступени.
-        public static CarSpec Yardstick(float stage)
+        // Мерка силы соперников: машина (в первых главах Silvia S15) со всеми деталями такой ступени.
+        public static CarSpec Yardstick(float stage, string car = "s15", bool dirt = false)
         {
-            CarInfo silvia = CarLibrary.Find("s15");
-            return Setup(silvia, Even(stage), false).Build(silvia.Stock);
+            CarInfo info = CarLibrary.Find(car);
+            return Setup(info, Even(stage), false, 0, dirt).Build(info.Stock);
         }
+
+        public static CarSpec Yardstick(StoryEvent one) => Yardstick(one.power, one.mark, one.Dirt);
 
         // Одно число, чтобы сравнить машины до старта: разгон и сцепление в поворотах.
         public static int Rating(CarSpec car)

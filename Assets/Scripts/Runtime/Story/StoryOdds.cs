@@ -24,14 +24,14 @@ namespace ApexRacing
             StorySave save = story.Save;
             // Подработку Рита подбирает под машину, и вид заезда заранее не известен.
             if (one.side) return new StoryOdds { grade = 2 };
-            return For(save.SpecOf(save.car, one.Drift), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift);
+            return For(save.SpecOf(save.car, one.Drift, one.Dirt), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift);
         }
 
         public static StoryOdds For(CarSpec mine, StoryEvent one, RacingLine line, float drift = FirstDrift)
         {
             float boost = GameSession.GripBoost;
             if (one.Drift) return Drift(drift, one);
-            CarSpec mark = StoryParts.Yardstick(one.power);
+            CarSpec mark = StoryParts.Yardstick(one);
             if (one.kind == RaceKind.Drag)
                 return Grade(DragEstimate.Time(mine, boost), DragEstimate.Time(mark, boost) * StoryMode.Pace, DragEdge);
             float slow = 1f + 0.01f * (one.top - 1);  // хватает и второго места

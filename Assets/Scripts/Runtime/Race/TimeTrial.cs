@@ -13,7 +13,7 @@ namespace ApexRacing
         public float Difference { get; private set; }     // с, минус — быстрее рекорда
         public bool HasDifference => Record != null && laps.Lap > 0;
         public bool Saved { get; private set; } = true;   // последний рекорд записался на диск
-        public event Action<float, bool, bool> LapDone;   // время, засчитан, рекорд
+        public event Action<float, bool> LapDone;         // время, рекорд
 
         private readonly Vehicle car;
         private readonly GhostCar ghost;
@@ -38,7 +38,7 @@ namespace ApexRacing
 
         public void Update(float dt)
         {
-            laps.Step(dt, car.transform.position, CircuitRace.OffRoad(car));
+            laps.Step(dt, car.transform.position);
             if (laps.Lap == 0) return;
             if (laps.Lap != lap)
             {
@@ -64,9 +64,9 @@ namespace ApexRacing
             else ghost.Show(Record, laps.LapTime + sinceStep);
         }
 
-        private void Finish(float time, bool clean)
+        private void Finish(float time)
         {
-            bool best = clean && draft.points.Count > 10 && (Record == null || time < Record.time);
+            bool best = draft.points.Count > 10 && (Record == null || time < Record.time);
             if (best)
             {
                 draft.time = time;
@@ -76,7 +76,7 @@ namespace ApexRacing
                 Record = draft;
                 Saved = TrackRecords.Save(recordName, Record);
             }
-            LapDone?.Invoke(time, clean, best);
+            LapDone?.Invoke(time, best);
         }
     }
 }

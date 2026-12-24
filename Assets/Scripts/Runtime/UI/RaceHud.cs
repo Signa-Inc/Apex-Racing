@@ -34,7 +34,7 @@ namespace ApexRacing
 
         public static string Time(float seconds)
         {
-            if (seconds <= 0f) return "нет";
+            if (seconds <= 0f) return "–:––";
             int minutes = (int)(seconds / 60f);
             return minutes + ":" + (seconds - minutes * 60f).ToString("00.000", Russian);
         }
@@ -147,11 +147,10 @@ namespace ApexRacing
             buttons.style.marginLeft = -12f;
             box.Add(buttons);
             void Add(string text, Action action, bool main = false) => buttons.Add(new PlateButton(text, action, main));
-            void Again() { if (session.hud.Paused) session.hud.SetPaused(false); race.Restart(); }
-            Add("Ещё раз", Again, true);
-            Add("Повтор", session.OpenReplay);
+            Add("Повтор", session.RestartRace, true);
+            Add("Реплей", session.OpenReplay);
             Add("Тюнинг", session.OpenTuning);
-            Add("Меню", session.OpenMenu);
+            Add("Меню", session.LeaveRace);
             freeButtons = buttons;
 
             // После заезда сюжета — деньги и дорога к следующему сопернику.
@@ -165,9 +164,9 @@ namespace ApexRacing
             storyButtons.style.marginLeft = -12f;
             box.Add(storyButtons);
             storyButtons.Add(storyOn = new PlateButton("Дальше", session.BackToStory, true));
-            storyButtons.Add(new PlateButton("Ещё раз", Again, false));
-            storyButtons.Add(new PlateButton("Повтор", session.OpenReplay, false));
-            storyButtons.Add(new PlateButton("Меню", session.OpenMenu, false));
+            storyButtons.Add(new PlateButton("Повтор", session.RestartRace, false));
+            storyButtons.Add(new PlateButton("Реплей", session.OpenReplay, false));
+            storyButtons.Add(new PlateButton("К сюжету", session.LeaveRace, false));
         }
 
         private Label turnLabel;                // чья очередь стартовать в дрифте
@@ -209,7 +208,7 @@ namespace ApexRacing
             if (race.Circuit != null)
             {
                 race.Circuit.Tick += tick => Flash(tick == 0 ? "Старт" : tick.ToString(), tick == 0 ? Good : Paper, tick == 0 ? 1.2f : 1.05f, tick == 0 ? goSound : tickSound);
-                race.Circuit.Player.laps.LapDone += (time, _) =>
+                race.Circuit.Player.laps.LapDone += time =>
                 {
                     if (race.Circuit.Player.laps.Lap < race.Circuit.Laps) session.driftHud.Say($"Круг {Time(time)}", Paper, null, 3f);
                 };
@@ -231,11 +230,11 @@ namespace ApexRacing
                 race.Contest.Finished += FillDrift;
             }
             if (race.Trial != null)
-                race.Trial.LapDone += (time, clean, best) =>
+                race.Trial.LapDone += (time, best) =>
                 {
                     if (best && !race.Trial.Saved) session.driftHud.Say($"Рекорд {Time(time)}, но записать его на диск не вышло", Bad, goSound, 6f);
                     else if (best) session.driftHud.Say($"Рекорд круга {Time(time)}", Best, goSound, 5f);
-                    else session.driftHud.Say(clean ? $"Круг {Time(time)}" : $"Круг {Time(time)} не засчитан: был выезд", clean ? Paper : Bad, tickSound, 5f);
+                    else session.driftHud.Say($"Круг {Time(time)}", Paper, tickSound, 5f);
                 };
         }
 
@@ -332,7 +331,7 @@ namespace ApexRacing
             TimeTrial trial = race.Trial;
             LapCounter laps = trial.laps;
             bool started = laps.Lap > 0;
-            Head(started ? Time(laps.LapTime) : "0:00,000", started ? "круг " + laps.Lap : "до линии", laps.Clean || !started ? Paper : Bad);
+            Head(started ? Time(laps.LapTime) : "0:00,000", started ? "круг " + laps.Lap : "до линии");
             row = Line(row, "Рекорд", Time(trial.Record?.time ?? 0f), trial.Record != null ? Best : Paper);
             if (trial.HasDifference) row = Line(row, "К рекорду", Signed(trial.Difference), trial.Difference <= 0f ? Good : Bad);
             row = Line(row, "Прошлый круг", Time(laps.LastLap));
@@ -484,10 +483,10 @@ namespace ApexRacing
             resultNote.text = player.Finished && rival.Finished ? $"Разница на финише {Seconds(margin)}. Побеждает тот, кто первым пересёк линию, поэтому реакция тоже важна." : "Один из вас не доехал до финиша.";
             resultRows.Clear();
             Row(true, "", player.name, race.InfoOf(race.rivals[0]).title);
-            Row(false, "Реакция", player.elapsed < 0f ? "нет" : Seconds(player.reaction), rival.elapsed < 0f ? "нет" : Seconds(rival.reaction));
+            Row(false, "Реакция", player.elapsed < 0f ? "–" : Seconds(player.reaction), rival.elapsed < 0f ? "–" : Seconds(rival.reaction));
             for (int i = 0; i < DragRace.Marks.Length; i++)
-                Row(false, DragRace.MarkNames[i], player.splits[i] > 0f ? Seconds(player.splits[i]) : "нет", rival.splits[i] > 0f ? Seconds(rival.splits[i]) : "нет");
-            if (player.penalty > 0f) Row(false, "Штраф за фальстарты", "+" + Seconds(player.penalty), "нет");
+                Row(false, DragRace.MarkNames[i], player.splits[i] > 0f ? Seconds(player.splits[i]) : "–", rival.splits[i] > 0f ? Seconds(rival.splits[i]) : "–");
+            if (player.penalty > 0f) Row(false, "Штраф за фальстарты", "+" + Seconds(player.penalty), "–");
             Row(false, "Скорость на 201 м", $"{player.halfSpeed:0} км/ч", $"{rival.halfSpeed:0} км/ч");
             Row(false, "Скорость на финише", $"{player.finishSpeed:0} км/ч", $"{rival.finishSpeed:0} км/ч");
         }
@@ -509,7 +508,7 @@ namespace ApexRacing
             resultRows.Clear();
             Row(true, "Гонщик", "Очки", "Лучший заезд");
             foreach (DriftContest.Racer racer in contest.racers)
-                Row(false, $"{racer.place}. {racer.name}, {race.InfoOf(racer.car).title}", DriftHud.Number(racer.Points), racer.best > 0f ? DriftHud.Number(racer.best) : "нет", racer.IsPlayer);
+                Row(false, $"{racer.place}. {racer.name}, {race.InfoOf(racer.car).title}", DriftHud.Number(racer.Points), racer.best > 0f ? DriftHud.Number(racer.best) : "–", racer.IsPlayer);
         }
 
         // В сюжете сложность не выбирают, и писать о ней нечего.
@@ -527,7 +526,7 @@ namespace ApexRacing
             foreach (CircuitRace.Racer racer in circuit.racers)
             {
                 string time = racer.place == 1 ? Time(racer.finishTime) : "+" + Seconds(racer.finishTime - first, "0.0");
-                Row(false, $"{racer.place}. {racer.name}", time, racer.bestLap > 0f ? Time(racer.bestLap) : racer.laps.LastLap > 0f ? "с выездом" : "нет", racer.IsPlayer);
+                Row(false, $"{racer.place}. {racer.name}", time, Time(racer.bestLap), racer.IsPlayer);
             }
         }
 

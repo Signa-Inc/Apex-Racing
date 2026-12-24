@@ -3,11 +3,12 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Контрольные ворота одного круга. Каждые нужно проехать между флагами и по порядку.
+    // Контрольные ворота одного круга. Каждые нужно проехать по порядку: между флагами или хотя бы задев флаг краем машины.
     // Проскочил мимо — дальше ничего не засчитывается, пока не вернёшься и не проедешь через пропущенные.
     public class Checkpoints
     {
         private const float Spacing = 170f, Margin = 1.6f, Late = 8f, Height = 7f;
+        private const float Brush = 3f, Nose = 2.3f;     // полотнище флага вместе с половиной машины вбок и половина её длины
 
         public struct Gate
         {
@@ -48,16 +49,19 @@ namespace ApexRacing
             Missed = false;
         }
 
+        // Машину вернули клавишей: плашка о пропуске больше не нужна. Проскочит мимо ещё раз — появится снова.
+        public void Forgive() => Missed = false;
+
         // before и now — где машина была и где стала, inLap — сколько метров круга позади.
         public void Step(Vector3 before, Vector3 now, float inLap)
         {
             if (Complete) return;
             Gate gate = gates[Next];
             float a = Vector3.Dot(before - gate.place, gate.along), b = Vector3.Dot(now - gate.place, gate.along);
-            if (a < 0f != b < 0f && (now - before).sqrMagnitude < 400f)
+            if (Mathf.Min(a, b) <= Nose && Mathf.Max(a, b) >= -Nose && (now - before).sqrMagnitude < 400f)
             {
-                Vector3 cross = Vector3.Lerp(before, now, a / (a - b)) - gate.place;
-                if (Mathf.Abs(Vector3.Dot(cross, gate.side)) <= gate.half && Mathf.Abs(cross.y) < Height)
+                Vector3 cross = (a < 0f != b < 0f ? Vector3.Lerp(before, now, a / (a - b)) : now) - gate.place;
+                if (Mathf.Abs(Vector3.Dot(cross, gate.side)) <= gate.half + Brush && Mathf.Abs(cross.y) < Height)
                 {
                     Missed = false;
                     Next++;                              // отдельно: без слушателей Invoke не вычислил бы и аргумент

@@ -60,6 +60,7 @@ namespace ApexRacing.EditorTools
         private static bool Build(ScriptingImplementation backend)
         {
             ApplyProjectSettings();
+            SlimAssets.Apply();
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, backend);
 
             var options = new BuildPlayerOptions

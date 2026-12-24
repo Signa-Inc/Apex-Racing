@@ -132,7 +132,8 @@ namespace ApexRacing
         }
 
         // Примерное время круга на пределе. Нужно только для сравнения машин между собой.
-        public float LapEstimate(Vehicle car) => LapEstimate(car.Spec, car.gripBoost, 0.85f);
+        public const float Usual = 0.85f;
+        public float LapEstimate(Vehicle car) => LapEstimate(car.Spec, car.gripBoost, Usual);
 
         public float LapEstimate(CarSpec car, float boost, float skill)
         {

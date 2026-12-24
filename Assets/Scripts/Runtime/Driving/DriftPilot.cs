@@ -17,6 +17,18 @@ namespace ApexRacing
         public bool showy;                  // едет на том же управлении, что и игрок: не отпускает занос даже на прямых
         private float calmLeft, thinkIn;
 
+        // Со старта едет ровно и разгоняется. Боком — только с ходу. Почти остановился — сначала снова разгоняется.
+        public const float DriftFrom = 12f, DriftUntil = 4f;     // м/с
+        public bool Rolling { get; private set; }                  // ход уже набран, можно в занос
+
+        private void WatchSpeed(float speed, float target)
+        {
+            if (speed > Mathf.Min(DriftFrom, target * 0.92f)) Rolling = true;
+            else if (speed < DriftUntil) Rolling = false;
+        }
+
+        private void OnEnable() => Rolling = false;
+
         private Vehicle vehicle;
         private float lastAngle, rate;
 
@@ -41,6 +53,16 @@ namespace ApexRacing
             float offLine = Vector3.Dot(transform.position - path.Point(nearest), Vector3.Cross(Vector3.up, path.Direction(nearest))); // плюс — правее середины
             float courseError = Vector3.SignedAngle(speed > 3f ? velocity : transform.forward, aim, Vector3.up);
 
+            // Скорость, при которой шины как раз держат этот радиус.
+            float target = 40f;
+            for (float d = 0f; d < 130f; d += 6f)
+            {
+                float radius = path.RadiusAhead(nearest, d);
+                float corner = Mathf.Sqrt(gripShare * 9.81f * vehicle.CorneringGrip(speed) * radius);
+                target = Mathf.Min(target, Mathf.Sqrt(corner * corner + 2f * 4.5f * d));
+            }
+            WatchSpeed(speed, target);
+
             // Поворот, который скоро начнётся: в занос входим заранее.
             float ahead = 0f;
             for (int i = 0; i < 5; i++) ahead += path.Curvature(nearest + Mathf.RoundToInt((4f + i * speed * 0.17f) / path.spacing)) / 5f;
@@ -48,7 +70,7 @@ namespace ApexRacing
             float wanted = share * cornerAngle;
             // Ошибка: на пару секунд выравнивает машину, и связка заканчивается.
             Slip(dt);
-            if (calmLeft > 0f) wanted = share = 0f;
+            if (calmLeft > 0f || !Rolling) wanted = share = 0f;
             if (Mathf.Abs(share) > 0.3f) wanted += Mathf.Clamp(courseError * pathGain - offLine * lineGain, -18f, 18f);
 
             float now = -vehicle.SlipAngle;
@@ -62,14 +84,6 @@ namespace ApexRacing
                 ? travel + (wanted - now) * 0.55f - rate * 0.17f
                 : Mathf.Clamp(courseError * 0.6f, -20f, 20f) + travel * 0.6f;
 
-            // Скорость, при которой шины как раз держат этот радиус.
-            float target = 40f;
-            for (float d = 0f; d < 130f; d += 6f)
-            {
-                float radius = path.RadiusAhead(nearest, d);
-                float corner = Mathf.Sqrt(gripShare * 9.81f * vehicle.CorneringGrip(speed) * radius);
-                target = Mathf.Min(target, Mathf.Sqrt(corner * corner + 2f * 4.5f * d));
-            }
             float error = target - speed;
             bool deep = Mathf.Abs(now) > 12f;
             vehicle.throttle = drifting
@@ -125,12 +139,14 @@ namespace ApexRacing
             float edge = Mathf.Abs(Vector3.Dot(transform.position - path.Point(nearest), Vector3.Cross(Vector3.up, path.Direction(nearest)))) / (path.width * 0.5f);
             target *= Mathf.Lerp(1f, 0.72f, Mathf.InverseLerp(0.45f, 1f, edge)) * Mathf.Lerp(1f, 0.8f, Mathf.InverseLerp(0.9f, 1.5f, Mathf.Abs(pull)));
 
-            vehicle.arcade = vehicle.arcadeLoose = true;
-            vehicle.Assists.driverHolds = true;
+            WatchSpeed(speed, target);
+            vehicle.arcade = true;
+            vehicle.arcadeLoose = Rolling;                  // иначе газ на старте сам срывает зад
+            vehicle.Assists.driverHolds = Rolling;
             vehicle.Assists.drifting = vehicle.ArcadeDrifting;
             sideTime += dt;
             pullTime -= dt;
-            bool sliding = vehicle.ArcadeDrifting && Mathf.Abs(angle) > 9f, calm = calmLeft > 0f;
+            bool sliding = vehicle.ArcadeDrifting && Mathf.Abs(angle) > 9f, calm = calmLeft > 0f || !Rolling;
             float wanted;
             if (calm) wanted = Mathf.Clamp(pull * 0.9f - angle * 0.02f, -1f, 1f);
             else if (!sliding)
@@ -158,6 +174,7 @@ namespace ApexRacing
                 }
                 wanted = sideTime < 0.35f ? side : key * side;
             }
+            if (!Rolling) pullTime = 0f;
             stick = Mathf.MoveTowards(stick, wanted, 6f * dt);
             vehicle.arcadeStick = stick;
             vehicle.handbrake = pullTime > 0f ? 1f : 0f;

@@ -39,6 +39,7 @@ namespace ApexRacing
         public GameSession session;
         public Vehicle[] rivals;
         public DragTree tree;
+        public GameObject dragFinish;               // арка «Финиш» на четверти мили
         public GhostCar ghost;
         public Vector3 startLine = new Vector3(0f, 0f, -15f);
 
@@ -52,6 +53,9 @@ namespace ApexRacing
         public event Action Changed;                 // начался, перезапустился или закончился заезд
 
         public RaceChoice Place { get; private set; }
+        public RaceChoice Road { get; private set; }             // трасса для обычной гонки: ралли выбирают отдельным пунктом меню
+        public RaceChoice RallyFormat { get; private set; }      // гонка или на время
+        private Course[] roads;
         public RaceChoice RivalCount { get; private set; }
         public RaceChoice Laps { get; private set; }
         public RaceChoice Level { get; private set; }            // сложность: её выбирают перед каждым заездом
@@ -83,6 +87,9 @@ namespace ApexRacing
         private void Awake()
         {
             Place = new RaceChoice("place", "Трасса", 0, session.courses.Select(c => c.title).ToArray());
+            roads = session.courses.Where(c => !c.Dirt).ToArray();
+            Road = new RaceChoice("road", "Трасса", Mathf.Max(0, Array.IndexOf(roads, session.courses[Place.Value])), roads.Select(c => c.title).ToArray());
+            RallyFormat = new RaceChoice("rally-format", "Заезд", 0, "Гонка", "На время");
             RivalCount = new RaceChoice("rivals", "Соперники", 2, Enumerable.Range(1, rivals.Length).Select(i => i.ToString()).ToArray());
             Laps = new RaceChoice("laps", "Круги", 1, LapCounts.Select(l => l.ToString()).ToArray());
             Level = new RaceChoice("level", "Сложность", PlayerPrefs.GetInt("option-level", 1), "Лёгкая", "Средняя", "Сложная", "Профи");
@@ -95,6 +102,10 @@ namespace ApexRacing
         }
 
         // --- Трасса ---
+
+        public Course RoadCourse => roads[Road.Value];
+        public void UseRoad() => Place.Value = Array.IndexOf(session.courses, roads[Road.Value]);
+        public void UseRally() => Place.Value = Array.FindIndex(session.courses, c => c.Dirt);
 
         // Заезд сюжета: условия заданы им, а не строками меню.
         public RaceOrder Order { get; private set; }
@@ -138,8 +149,8 @@ namespace ApexRacing
 
         private void StartDrag(bool afterFoul)
         {
-            session.SuitCar(false);
             Prepare(RaceKind.Drag);
+            if (dragFinish != null) dragFinish.SetActive(true);
             fouls = afterFoul ? fouls + 1 : 0;
             foulTime = 0f;
             int level = LevelNow;
@@ -162,6 +173,7 @@ namespace ApexRacing
                 UnityEngine.Random.Range(2.6f, 4.4f), UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y), DragLaunch[level]);
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
             Drag.Finished += () => Finish(Drag.PlayerWon ? 1 : 2);
+            UseGhosts();
             Ready();
         }
 
@@ -192,23 +204,23 @@ namespace ApexRacing
 
         public void StartTrial()
         {
-            session.SuitCar(InRally);
             Prepare(RaceKind.Trial);
             // Выезжаем заранее: линию машина пересекает уже на скорости.
             session.PlaceForRace(Path, Path.NearestIndex(CircuitStart) - 45);
             Trial = new TimeTrial(Path, CircuitStart, session.car, ghost, RecordName, () => session.DisplayName(session.Setup));
             ghost.CopyShape(session.car.GetComponent<CarVisual>());
+            string place = Course.id;
+            Trial.LapDone += (time, best) => { if (best) RecordBook.Submit(RecordBook.Lap, place, session.CarId, session.DisplayName(session.Setup), time); };
             Ready();
         }
 
         public void StartCircuit()
         {
-            session.SuitCar(InRally);
             Prepare(RaceKind.Circuit);
             Line = LineOf(Path);
             int count = Order?.cars.Length ?? RivalCount.Value + 1;
             // Соперник сюжета сравнивается не с игроком, а с меркой: прокачка даёт настоящее преимущество.
-            float own = Order != null ? Line.LapEstimate(Bring(0, CarLibrary.Find("s15"), Order.mark)) : Line.LapEstimate(session.car) * CircuitPace[LevelNow];
+            float own = Order != null ? Line.LapEstimate(Order.mark, GameSession.GripBoost, RacingLine.Usual) : Line.LapEstimate(session.car) * CircuitPace[LevelNow];
             var cars = new List<Vehicle>();
             // Гиперкары гоняются с гиперкарами.
             CarInfo[] rank = System.Array.FindAll(CarLibrary.All, c => c.hyper == session.Info.hyper);
@@ -216,12 +228,13 @@ namespace ApexRacing
             {
                 // Первый соперник на такой же машине, дальше по очереди остальные.
                 CarInfo info = Order?.cars[i] ?? rank[(System.Array.IndexOf(rank, session.Info) + i) % rank.Length];
-                cars.Add(Bring(i, info, MatchPace(i, info, own)));
+                cars.Add(Bring(i, info, MatchPace(Line, info, own, InRally, GameSession.GripBoost)));
             }
             // Первая глава сюжета едет по-старому: её сложность подобрана так.
             bool sharp = GameOptions.Arcade && (Order == null || Order.story.sharp);
             float skill = Order == null ? (sharp ? Skills : RealSkills)[Level.Value] : (sharp ? Skills[1] : StoryMode.Skill) * Order.hand;
-            Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Order?.names ?? Names, Order?.laps ?? LapCounts[Laps.Value], skill, Order?.temper ?? Tempers[LevelNow], sharp);
+            Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Order?.names ?? Names, Order?.laps ?? LapCounts[Laps.Value], skill, Order?.temper ?? Tempers[LevelNow], sharp, GameOptions.Ghosts);
+            UseGhosts();
             session.driver.Held = true;
             Circuit.Tick += tick => { if (tick == 0) session.driver.Held = false; };
             Circuit.Finished += () => Finish(Circuit.Player.place);
@@ -233,7 +246,6 @@ namespace ApexRacing
 
         public void StartDrift()
         {
-            session.SuitCar(false);
             Prepare(RaceKind.Drift);
             int count = Order?.cars.Length ?? RivalCount.Value + 1;
             var cars = new List<Vehicle>();
@@ -263,14 +275,20 @@ namespace ApexRacing
                 else for (int bulb = DragTree.Amber1; bulb <= lamp; bulb++) tree.Set(lane, bulb, true);
         }
 
+        // Режим призраков в настройках: столкновений в заезде нет. В дрифте соперники проезжают насквозь всегда.
+        private void UseGhosts()
+        {
+            if (GameOptions.Ghosts) Vehicle.MakeGhosts(rivals.Where(r => r.gameObject.activeSelf).Append(session.car).ToArray(), true);
+        }
+
         // Ближайший по темпу конфиг и мощность, с которой круг у соперника такой же, как у игрока.
-        private CarSpec MatchPace(int index, CarInfo info, float own)
+        public static CarSpec MatchPace(RacingLine line, CarInfo info, float own, bool dirt, float boost)
         {
             CarSetup best = null;
             float closest = float.MaxValue, off = 0f;
-            foreach (int preset in InRally ? RallyPresets : CircuitPresets)
+            foreach (int preset in dirt ? RallyPresets : CircuitPresets)
             {
-                float difference = Line.LapEstimate(Bring(index, info, info.Presets[preset].Build(info.Stock))) - own;
+                float difference = line.LapEstimate(info.Presets[preset].Build(info.Stock), boost, RacingLine.Usual) - own;
                 if (Mathf.Abs(difference) >= closest) continue;
                 closest = Mathf.Abs(off = difference);
                 best = info.Presets[preset];
@@ -280,7 +298,7 @@ namespace ApexRacing
             for (int i = 0; i < 5 && Mathf.Abs(off) > 0.25f; i++)
             {
                 power = Mathf.Clamp(power * (1f + Mathf.Clamp(off * 0.045f, -0.25f, 0.25f)), 70f, 200f);
-                off = Line.LapEstimate(Bring(index, info, setup.With("power", power).Build(info.Stock))) - own;
+                off = line.LapEstimate(setup.With("power", power).Build(info.Stock), boost, RacingLine.Usual) - own;
             }
             return setup.Build(info.Stock);
         }
@@ -315,6 +333,8 @@ namespace ApexRacing
         private void Finish(int place)
         {
             if (Order != null) session.story.Finished(place);
+            else if (Drag != null && Drag.Player.Finished && !Drag.Player.foul)
+                RecordBook.Submit(RecordBook.Drag, "quarter", session.CarId, session.DisplayName(session.Setup), Drag.Player.splits[DragRace.Marks.Length - 1]);
             ShowResults = true;
             RideOn();
         }
@@ -387,6 +407,7 @@ namespace ApexRacing
         private void Clear()
         {
             TakeWheel();
+            if (Vehicle.GhostRace) Vehicle.MakeGhosts(rivals.Append(session.car).ToArray(), false);
             Kind = RaceKind.None;
             Drag = null;
             Trial = null;
@@ -401,6 +422,7 @@ namespace ApexRacing
             OwnLaunch = null;
             if (treeHome.HasValue) tree.transform.SetPositionAndRotation(treeHome.Value.position, treeHome.Value.rotation);
             tree.gameObject.SetActive(false);
+            if (dragFinish != null) dragFinish.SetActive(false);
             ghost.Hide();
             foreach (Vehicle rival in rivals)
             {
@@ -469,7 +491,7 @@ namespace ApexRacing
         private void LateUpdate()
         {
             Trial?.Draw(Time.time - Time.fixedTime);
-            if (Contest == null) return;
+            if (!Vehicle.GhostRace) return;
             foreach (Vehicle rival in rivals)
             {
                 if (!rival.gameObject.activeSelf) continue;

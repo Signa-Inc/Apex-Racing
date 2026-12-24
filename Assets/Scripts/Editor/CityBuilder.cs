@@ -1042,6 +1042,7 @@ namespace ApexRacing.EditorTools
             foreach (float x in new[] { -9f, 9f }) ProvingGroundBuilder.Block(parent, "City Gantry", Steel, StartLine + new Vector3(x, 3.6f, 1f), new Vector3(0.4f, 7.2f, 0.4f));
             ProvingGroundBuilder.Block(parent, "City Gantry Top", dark, StartLine + new Vector3(0f, 6.7f, 1f), new Vector3(18.4f, 1.2f, 0.6f));
             ProvingGroundBuilder.Block(parent, "City Gantry Stripe", orange, StartLine + new Vector3(0f, 6f, 1f), new Vector3(18.4f, 0.16f, 0.64f));
+            PropMaker.FinishSign(parent, StartLine + new Vector3(0f, 6.7f, 1f), 1.15f, true);
             parent.gameObject.SetActive(false);
             return parent.gameObject;
         }

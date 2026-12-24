@@ -24,7 +24,7 @@ namespace ApexRacing
     // Все параметры графики и экрана. Экран параметров строится по этому списку сам.
     public static class GameOptions
     {
-        public const string Game = "Игра", Picture = "Картинка", Effects = "Эффекты", Display = "Экран", Control = "Управление";
+        public const string Game = "Игра", Picture = "Графика", Effects = "Тени и эффекты", Display = "Экран", Panels = "Приборы", Control = "Управление";
         public static readonly string[] LevelNames = { "Низко", "Средне", "Высоко", "Ультра" };
 
         // Уровень, которому соответствуют все параметры сразу. −1 — игрок подобрал своё.
@@ -50,6 +50,7 @@ namespace ApexRacing
         public static bool Arcade { get; private set; }
         public static int DayPart { get; private set; } = 1;          // день, закат, ночь
         public static bool ManualGearbox { get; private set; }
+        public static bool Ghosts { get; private set; }             // соперники проезжают насквозь
         public static bool StartHelp { get; private set; } = true;    // без пробуксовки с места
         public static int AbsMode { get; private set; }               // 0 — как в настройке машины, 1 — включено, 2 — выключено
         public static int TractionMode { get; private set; }
@@ -90,31 +91,33 @@ namespace ApexRacing
                 names = new[] { "Аркада", "Реализм" }, standard = DemoRun.Realism ? 1 : 0, apply = i => Arcade = i == 0 },
             new GameOption { id = "time", group = Game, title = "Время суток", hint = "Ночью и на закате горят фонари, витрины и фары",
                 names = new[] { "День", "Закат", "Ночь" }, standard = 1, apply = i => DayPart = i },
-            new GameOption { id = "gearbox", group = Game, title = "Коробка передач", hint = "С ручной передачи переключаешь сам: E выше, Q ниже",
+            new GameOption { id = "gearbox", group = Game, title = "Коробка передач", hint = "С ручной передачи переключаешь сам. На ходу коробку меняет клавиша из раздела «Клавиши»",
                 names = new[] { "Автомат", "Ручная" }, apply = i => ManualGearbox = i == 1 },
-            new GameOption { id = "traffic", group = Game, title = "Поток в городе", hint = "Сколько машин ездит вокруг. Нагружает и процессор, и видеокарту",
-                names = new[] { "Нет", "Редкий", "Обычный", "Плотный" }, standard = 2, apply = i => { TrafficCount = new[] { 0, 12, 28, 72 }[i]; TrafficReach = new[] { 230f, 230f, 210f, 175f }[i]; } },
+            new GameOption { id = "ghosts", group = Game, title = "Соперники-призраки", hint = "Машины проезжают друг сквозь друга, столкновений нет. Работает во всех заездах и в сюжете, в дрифте включено всегда",
+                names = new[] { "Нет", "Да" }, apply = i => Ghosts = i == 1 },
+            new GameOption { id = "traffic", group = Game, title = "Машины в городе", hint = "Сколько машин ездит вокруг. Нагружает и процессор, и видеокарту",
+                names = new[] { "Нет", "Мало", "Обычно", "Много" }, standard = 2, apply = i => { TrafficCount = new[] { 0, 12, 28, 72 }[i]; TrafficReach = new[] { 230f, 230f, 210f, 175f }[i]; } },
 
             new GameOption { id = "start", group = Control, title = "Старт без пробуксовки", hint = "Есть — машина сама дозирует газ на старте. Нет — колёса срываются с места, дымят и теряют время",
                 names = new[] { "Нет", "Есть" }, standard = 1, apply = i => StartHelp = i == 1 },
             new GameOption { id = "abs", group = Control, title = "ABS", hint = "Не даёт колёсам заблокироваться на торможении", names = OwnOnOff, apply = i => AbsMode = i },
-            new GameOption { id = "traction", group = Control, title = "Контроль тяги", hint = "Убирает газ, когда ведущие колёса буксуют на ходу", names = OwnOnOff, apply = i => TractionMode = i },
-            new GameOption { id = "stability", group = Control, title = "Помощь в заносе", hint = "Подтормаживает колесо, когда машину начинает разворачивать", names = OwnOnOff, apply = i => StabilityMode = i },
-            new GameOption { id = "scale", group = Picture, title = "Масштаб картинки", hint = "Сильнее всего влияет на FPS. Больше 100% — чётче, чем экран",
+            new GameOption { id = "traction", group = Control, title = "Контроль тяги (TCS)", hint = "Убирает газ, когда ведущие колёса буксуют на ходу", names = OwnOnOff, apply = i => TractionMode = i },
+            new GameOption { id = "stability", group = Control, title = "Стабилизация (ESP)", hint = "Подтормаживает колесо, когда машину начинает разворачивать", names = OwnOnOff, apply = i => StabilityMode = i },
+            new GameOption { id = "scale", group = Picture, title = "Чёткость изображения", hint = "Сильнее всего влияет на FPS: меньше 100% быстрее, больше 100% чётче, чем экран",
                 names = Scales.Select(s => $"{s * 100f:0}%").ToArray(), levels = new[] { 1, 3, 5, 5 }, apply = i => pipeline.renderScale = Scales[i] },
-            new GameOption { id = "upscale", group = Picture, title = "Увеличение картинки", hint = "Как растянуть картинку, если масштаб меньше 100%. STP сам сглаживает края",
+            new GameOption { id = "upscale", group = Picture, title = "Улучшение при низкой чёткости", hint = "Работает, когда чёткость меньше 100%. FSR быстрее, STP аккуратнее и сам сглаживает края",
                 names = new[] { "Простое", "FSR", "STP" }, levels = new[] { 1, 1, 0, 0 }, works = () => Scales[Get("scale")] < 1f,
                 apply = _ => ApplyEdges() },
-            new GameOption { id = "edges", group = Picture, title = "Сглаживание кадра", hint = "TAA мягче всех, SMAA чётче, FXAA самое быстрое",
+            new GameOption { id = "edges", group = Picture, title = "Сглаживание краёв", hint = "TAA мягче всех, SMAA чётче, FXAA самое быстрое",
                 names = new[] { "Нет", "FXAA", "SMAA", "TAA" }, levels = new[] { 2, 2, 2, 2 }, works = () => !Stp, apply = _ => ApplyEdges() },
-            new GameOption { id = "msaa", group = Picture, title = "Сглаживание моделей (MSAA)", hint = "Ровные края машины и ограждений. С TAA и STP не нужно",
+            new GameOption { id = "msaa", group = Picture, title = "Сглаживание машин и оград (MSAA)", hint = "Ровные края машины и ограждений. С TAA и STP не нужно",
                 names = new[] { "Нет", "2×", "4×", "8×" }, levels = new[] { 0, 1, 2, 2 }, works = () => !Temporal, apply = _ => ApplyEdges() },
-            new GameOption { id = "textures", group = Picture, title = "Чёткость текстур", hint = "Меньше — экономит память видеокарты",
-                names = new[] { "Низкая", "Средняя", "Полная" }, levels = new[] { 1, 2, 2, 2 }, apply = i => QualitySettings.globalTextureMipmapLimit = 2 - i },
-            new GameOption { id = "aniso", group = Picture, title = "Чёткость асфальта вдали", hint = "Анизотропная фильтрация. Почти ничего не стоит",
+            new GameOption { id = "textures", group = Picture, title = "Качество текстур", hint = "Меньше — экономит память видеокарты",
+                names = new[] { "Низкое", "Среднее", "Полное" }, levels = new[] { 1, 2, 2, 2 }, apply = i => QualitySettings.globalTextureMipmapLimit = 2 - i },
+            new GameOption { id = "aniso", group = Picture, title = "Чёткость дороги вдали", hint = "Анизотропная фильтрация. Почти ничего не стоит",
                 names = new[] { "Нет", "4×", "8×", "16×" }, levels = new[] { 1, 2, 3, 3 }, apply = ApplyAniso },
-            new GameOption { id = "detail", group = Picture, title = "Детализация вдали", hint = "Как далеко видны конусы, столбики и другая мелочь",
-                names = new[] { "Низкая", "Средняя", "Высокая", "Ультра" }, levels = new[] { 0, 1, 2, 3 },
+            new GameOption { id = "detail", group = Picture, title = "Мелкие предметы вдали", hint = "Как далеко видны конусы, столбики и другая мелочь",
+                names = new[] { "Мало", "Средне", "Много", "Все" }, levels = new[] { 0, 1, 2, 3 },
                 apply = i =>
                 {
                     DetailReach = new[] { 120f, 200f, 350f, 600f }[i];
@@ -139,53 +142,53 @@ namespace ApexRacing
                 apply = i => pipeline.shadowDistance = new[] { 45f, 80f, 140f, 220f, 320f }[i] },
             new GameOption { id = "headlightShadows", group = Effects, title = "Тени от фар", hint = "Видны ночью: конусы и столбы отбрасывают тень",
                 names = new[] { "Нет", "Есть" }, levels = new[] { 0, 0, 1, 1 }, works = () => Get("shadows") > 0, apply = i => HeadlightShadows = i == 1 && Get("shadows") > 0 },
-            new GameOption { id = "occlusion", group = Effects, title = "Затенение щелей (SSAO)", hint = "Мягкая тень под машиной и в стыках",
-                names = new[] { "Нет", "Простое", "Полное" }, levels = new[] { 0, 1, 2, 2 }, apply = ApplyOcclusion },
-            new GameOption { id = "smoke", group = Effects, title = "Густота дыма", hint = "Больше клубов из-под шин. Заметно нагружает в дрифте",
-                names = new[] { "Низкая", "Средняя", "Высокая", "Ультра" }, levels = new[] { 0, 1, 2, 3 },
+            new GameOption { id = "occlusion", group = Effects, title = "Мягкие тени в углах (SSAO)", hint = "Мягкая тень под машиной и в стыках",
+                names = new[] { "Нет", "Простое", "Полное" }, levels = new[] { 0, 1, 1, 2 }, apply = ApplyOcclusion },
+            new GameOption { id = "smoke", group = Effects, title = "Дым из-под шин", hint = "Больше клубов из-под шин. Заметно нагружает в дрифте",
+                names = new[] { "Мало", "Средне", "Много", "Очень много" }, levels = new[] { 0, 1, 2, 3 },
                 apply = i => SmokeRate = new[] { 0.4f, 0.7f, 1f, 1.25f }[i] },
-            new GameOption { id = "lamps", group = Effects, title = "Дальность фонарей", hint = "Сколько столбов вдоль трассы светят ночью",
+            new GameOption { id = "lamps", group = Effects, title = "Свет фонарей вдали", hint = "Сколько столбов вдоль трассы светят ночью",
                 names = new[] { "90 м", "150 м", "230 м", "320 м" }, levels = new[] { 0, 1, 2, 3 },
                 apply = i => LampReach = new[] { 90f, 150f, 230f, 320f }[i] },
             new GameOption { id = "blur", group = Effects, title = "Размытие на скорости", hint = "Смазывает дорогу, машина остаётся резкой",
                 names = new[] { "Нет", "Слабое", "Сильное" }, standard = 1,
                 apply = i => Effect<MotionBlur>(e => { blurOn = i > 0; e.active = blurOn && !blurHeld; e.intensity.Override(i == 2 ? 0.34f : 0.18f); e.clamp.Override(0.03f); }) },
-            new GameOption { id = "bloom", group = Effects, title = "Свечение ярких мест", hint = "Ореол вокруг фар, солнца и огня",
+            new GameOption { id = "bloom", group = Effects, title = "Сияние огней", hint = "Ореол вокруг фар, солнца и огня",
                 names = new[] { "Нет", "Есть", "Сильное" }, standard = 1,
                 apply = i => Effect<Bloom>(e => { e.active = i > 0; e.intensity.Override(i == 2 ? 0.8f : 0.35f); }) },
-            new GameOption { id = "vignette", group = Effects, title = "Затемнение по краям", hint = "Как в кино. Выключи, если мешает",
+            new GameOption { id = "vignette", group = Effects, title = "Тёмные края кадра", hint = "Как в кино. Выключи, если мешает",
                 names = new[] { "Нет", "Есть" }, standard = 1, apply = i => Effect<Vignette>(e => e.active = i == 1) },
 
-            new GameOption { id = "mirror", group = Effects, title = "Отражения домов на кузове", hint = "В городе лак отражает улицу вокруг, а не только небо",
+            new GameOption { id = "mirror", group = Effects, title = "Отражения города на машине", hint = "В городе лак отражает улицу вокруг, а не только небо",
                 names = new[] { "Нет", "Раз в секунду", "Всегда" }, levels = new[] { 0, 1, 2, 2 }, apply = i => Mirror = i },
-            new GameOption { id = "wet", group = Effects, title = "Отражения в асфальте", hint = "Ночью дорога чуть влажная, в ней видны огни, витрины и машины",
+            new GameOption { id = "wet", group = Effects, title = "Отражения на дороге", hint = "Ночью дорога чуть влажная, в ней видны огни, витрины и машины",
                 names = new[] { "Нет", "Простые", "Чёткие", "Ультра" }, levels = new[] { 0, 1, 2, 3 }, apply = i => RoadMirror = i },
 
             new GameOption { id = "vsync", group = Display, title = "Вертикальная синхронизация", hint = "Кадр не рвётся, но FPS не выше частоты монитора",
                 names = new[] { "Выключена", "Включена", "Через кадр" }, standard = 1, apply = i => QualitySettings.vSyncCount = i },
-            new GameOption { id = "limit", group = Display, title = "Предел FPS", hint = "Работает, когда вертикальная синхронизация выключена",
+            new GameOption { id = "limit", group = Display, title = "Ограничение FPS", hint = "Работает, когда вертикальная синхронизация выключена",
                 names = Limits.Select(l => l < 0 ? "Без предела" : l.ToString()).ToArray(), works = () => Get("vsync") == 0,
                 apply = i => Application.targetFrameRate = Limits[i] },
-            new GameOption { id = "map", group = Display, title = "Миникарта", hint = "Дорога вокруг, соперники и поток",
+            new GameOption { id = "map", group = Panels, title = "Миникарта", hint = "Дорога вокруг, соперники и поток",
                 names = new[] { "Скрыта", "Показана" }, standard = 1, apply = i => ShowMap = i == 1 },
-            new GameOption { id = "clean", group = Display, title = "Чистый экран", hint = "Прячет всё: спидометр, карту, счёт и подсказки. Остаются машина и дорога, удобно для видео",
+            new GameOption { id = "clean", group = Panels, title = "Чистый экран", hint = "Прячет всё: спидометр, карту, счёт и подсказки. Остаются машина и дорога, удобно для видео",
                 names = new[] { "Нет", "Да" }, apply = i => Clean = i == 1 },
-            new GameOption { id = "timing", group = Display, title = "Замер разгона", hint = "Панель слева вверху: конфиг, время до 100 км/ч и на 402 метрах",
+            new GameOption { id = "timing", group = Panels, title = "Замер разгона", hint = "Панель слева вверху: конфиг, время до 100 км/ч и на 402 метрах",
                 names = new[] { "Скрыт", "Показан" }, apply = i => ShowTiming = i == 1 },
-            new GameOption { id = "driftPoints", group = Display, title = "Очки дрифта", hint = "«На дрифте» — на дрифт-трассе или когда выбран конфиг для дрифта",
+            new GameOption { id = "driftPoints", group = Panels, title = "Очки дрифта", hint = "«На дрифте» — на дрифт-трассе или когда выбран конфиг для дрифта",
                 names = new[] { "Скрыты", "На дрифте", "Везде" }, standard = 1, apply = i => DriftPoints = i },
-            new GameOption { id = "assists", group = Display, title = "Значки помощников", hint = "ABS, тяга, занос и азот внизу слева",
+            new GameOption { id = "assists", group = Panels, title = "Значки помощников", hint = "ABS, тяга, занос и азот внизу слева",
                 names = new[] { "Скрыты", "В работе", "Всегда" }, standard = 2, apply = i => AssistIcons = i },
-            new GameOption { id = "telemetry", group = Display, title = "Телеметрия", hint = "Температура и прижим каждой шины, перегрузка и угол заноса",
+            new GameOption { id = "telemetry", group = Panels, title = "Телеметрия", hint = "Температура и прижим каждой шины, перегрузка и угол заноса",
                 names = new[] { "Скрыта", "Показана" }, apply = i => Telemetry = i == 1 },
-            new GameOption { id = "fps", group = Display, title = "Счётчик FPS", hint = "Цифры в углу экрана",
+            new GameOption { id = "fps", group = Panels, title = "Счётчик FPS", hint = "Цифры в углу экрана",
                 names = new[] { "Скрыт", "Показан" }, apply = i => ShowFps = i == 1 },
-            new GameOption { id = "view", group = Display, title = "Угол обзора", hint = "Шире — больше видно и сильнее чувство скорости",
+            new GameOption { id = "view", group = Display, title = "Угол обзора камеры", hint = "Шире — больше видно и сильнее чувство скорости",
                 names = new[] { "−10°", "−5°", "Обычный", "+5°", "+10°", "+15°", "+20°" }, standard = 2, apply = i => FieldOfView = (i - 2) * 5f },
             new GameOption { id = "brightness", group = Display, title = "Яркость", hint = "Если ночь слишком тёмная или день слепит",
                 names = new[] { "−3", "−2", "−1", "0", "+1", "+2", "+3" }, standard = 3, apply = i => Brightness = (i - 3) * 0.2f },
 
-            new GameOption { id = "help", group = Control, title = "Помощь в управлении", hint = "Полная — машина сама ловит занос и держит угол. Без помощи клавиша просто крутит колёса",
+            new GameOption { id = "help", group = Control, title = "Помощь рулём", hint = "Полная — машина сама ловит занос и держит угол. Без помощи клавиша просто крутит колёса",
                 names = new[] { "Нет", "Половина", "Полная" }, standard = 2, works = () => Get("driving") == 1, apply = i => SteeringHelp = new[] { 0f, 0.6f, 1.25f }[i] },
             new GameOption { id = "steering", group = Control, title = "Скорость руля", hint = "Как быстро поворачиваются колёса, когда держишь клавишу",
                 names = new[] { "60%", "80%", "100%", "120%", "140%" }, standard = 2, apply = i => SteeringSpeed = 0.6f + i * 0.2f },
@@ -223,6 +226,18 @@ namespace ApexRacing
             ApplyAll(); // параметры зависят друг от друга, а применяются мгновенно
             if (DemoRun.Active) return;
             PlayerPrefs.SetInt(Prefix + option.id, option.Value);
+            PlayerPrefs.Save();
+        }
+
+        // Следующее значение одного параметра прямо на ходу: остальные не трогаем, чтобы кадр не споткнулся.
+        public static void Switch(string id)
+        {
+            GameOption option = Find(id);
+            option.Value = (option.Value + 1) % option.names.Length;
+            option.apply(option.Value);
+            Changed?.Invoke();
+            if (DemoRun.Active) return;
+            PlayerPrefs.SetInt(Prefix + id, option.Value);
             PlayerPrefs.Save();
         }
 
@@ -270,9 +285,11 @@ namespace ApexRacing
             int[] size = { 1024, 1024, 2048, 2048, 4096 };
             pipeline.mainLightShadowmapResolution = size[value];
             pipeline.additionalLightsShadowmapResolution = Mathf.Max(2048, size[value]);
-            pipeline.shadowCascadeCount = value <= 1 ? 2 : 4;
+            // Четвёртый слой заставляет ещё раз рисовать весь город, а на вид ничего не меняет.
+            pipeline.shadowCascadeCount = value <= 1 ? 2 : 3;
+            pipeline.cascade3Split = new Vector2(0.075f, 0.28f);
             sun.shadows = value == 0 ? LightShadows.None : value == 1 ? LightShadows.Hard : LightShadows.Soft;
-            sun.GetUniversalAdditionalLightData().softShadowQuality = value >= 4 ? SoftShadowQuality.High : value == 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low;
+            sun.GetUniversalAdditionalLightData().softShadowQuality = value >= 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low;     // самое мягкое стоит десятую часть кадра
         }
 
         // Качество затенения URP наружу не отдаёт, поэтому поля меняем через отражение.

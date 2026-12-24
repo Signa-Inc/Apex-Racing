@@ -9,6 +9,7 @@ namespace ApexRacing
     {
         private IEnumerator RallyViews(RenderTexture ui)
         {
+            if (!CarGiven) session.ChooseCar(CarLibrary.Find(CarLibrary.RallyCar));
             session.UsePreset(session.Presets[5]);
             session.GoTo(Area.Rally);
             yield return new WaitForSeconds(1.5f);
@@ -35,6 +36,7 @@ namespace ApexRacing
         private IEnumerator RallyTrial(RenderTexture ui)
         {
             RaceControl race = session.race;
+            if (!CarGiven) session.ChooseCar(CarLibrary.Find(CarLibrary.RallyCar));
             session.UsePreset(session.Presets[5]);
             race.Place.Value = 2;
             race.StartTrial();
@@ -94,6 +96,7 @@ namespace ApexRacing
         private IEnumerator RallyRace(RenderTexture ui)
         {
             RaceControl race = session.race;
+            if (!CarGiven) session.ChooseCar(CarLibrary.Find(CarLibrary.RallyCar));
             session.UsePreset(session.Presets[5]);
             race.Place.Value = 2;
             race.RivalCount.Value = 4;

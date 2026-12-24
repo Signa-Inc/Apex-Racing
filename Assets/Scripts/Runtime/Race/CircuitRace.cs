@@ -51,12 +51,12 @@ namespace ApexRacing
 
         private int lastTick = 4;
 
-        public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill, float temper = 0f, bool sharp = false)
+        public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill, float temper = 0f, bool sharp = false, bool ghosts = false)
         {
             Laps = laps;
             int count = rivals.Count + 1;
             int startIndex = path.NearestIndex(start);
-            Vehicle[] all = rivals.Append(player).ToArray();
+            Vehicle[] all = ghosts ? rivals.ToArray() : rivals.Append(player).ToArray();   // сквозь призрака объезжать нечего
             for (int i = 0; i < count; i++)
             {
                 bool isPlayer = i == count - 1;
@@ -78,7 +78,7 @@ namespace ApexRacing
                     racer.brain.others = all;
                     // Первые в решётке чуть сильнее: гонка не превращается в паровоз.
                     racer.brain.Begin(line, skill * (1f - i * 0.012f), side, sharp);
-                    racer.brain.temper = temper;
+                    racer.brain.temper = ghosts ? 0f : temper;
                     racer.brain.prey = player;
                 }
                 racers.Add(racer);
@@ -103,7 +103,7 @@ namespace ApexRacing
 
             foreach (Racer racer in racers)
             {
-                racer.laps.Step(dt, racer.car.transform.position, OffRoad(racer.car));
+                racer.laps.Step(dt, racer.car.transform.position);
                 racer.Note(Clock);
                 if (racer.finishTime <= 0f) racer.bestLap = racer.laps.BestLap;
                 if (racer.laps.Lap <= Laps) continue;

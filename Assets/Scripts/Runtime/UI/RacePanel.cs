@@ -15,7 +15,8 @@ namespace ApexRacing
         private ChoiceList rows;
         private RaceKind kind;
         private bool fromRoad;                      // открыли на метке прямо за рулём, а не из меню
-        private RaceChoice format;                  // на метке трассы: гонка или на время
+        private RaceChoice format;                  // на метке трассы и в ралли: гонка или на время
+        private bool rally;
         private int openedFrame;
 
         public bool IsOpen => style.display == DisplayStyle.Flex;
@@ -91,11 +92,18 @@ namespace ApexRacing
             if (Time.frameCount != openedFrame) Launch();
         }
 
-        public void Open(RaceKind raceKind, bool road = false)
+        public void Open(RaceKind raceKind, bool road = false, bool dirt = false)
         {
             kind = raceKind;
             fromRoad = road;
-            format = road && kind == RaceKind.Circuit ? new RaceChoice("format", "Заезд", 0, "Гонка", "На время") : null;
+            rally = dirt;
+            format = rally ? session.race.RallyFormat : road && kind == RaceKind.Circuit ? new RaceChoice("format", "Заезд", 0, "Гонка", "На время") : null;
+            if (rally)
+            {
+                session.race.UseRally();
+                kind = format.Value == 0 ? RaceKind.Circuit : RaceKind.Trial;
+            }
+            else if (!road && (kind == RaceKind.Circuit || kind == RaceKind.Trial)) session.race.UseRoad();
             Fill();
             rows.First();
             ShowTrack();
@@ -127,15 +135,16 @@ namespace ApexRacing
             }
             else
             {
-                title.text = kind == RaceKind.Circuit ? "Гонка" : "На время";
+                title.text = rally ? "Ралли" : kind == RaceKind.Circuit ? "Гонка" : "На время";
                 if (format != null) AddChoice(format, true);
-                if (!fromRoad) AddChoice(race.Place);
+                if (!fromRoad && !rally) AddChoice(race.Road);
             }
             bool contest = kind == RaceKind.Drift && race.DriftMode.Value == 0;
             if (kind == RaceKind.Circuit || contest) AddChoice(race.RivalCount);
             if (kind == RaceKind.Circuit) AddChoice(race.Laps);
             if (contest) AddChoice(race.Runs);
             if (kind == RaceKind.Circuit || kind == RaceKind.Drag || contest) AddChoice(race.Level);
+            if (kind == RaceKind.Circuit || kind == RaceKind.Drag) AddGhosts();
             slot.style.height = rows.contentContainer.childCount * 76;
         }
 
@@ -176,7 +185,7 @@ namespace ApexRacing
             }
             Course chosen = kind == RaceKind.None ? session.CourseIn(RaceControl.FreeAreas[race.FreePlace.Value]) : race.Course;
             sketch.Show(chosen.path);
-            course.text = chosen.title;
+            course.text = rally ? "Грунтовое кольцо" : chosen.title;
             length.text = $"{chosen.Length / 1000f:0.0} км, ширина {chosen.path.width:0} м".Replace('.', ',');
             about.text = chosen.about;
             if (kind == RaceKind.None && chosen.InCity)
@@ -191,7 +200,7 @@ namespace ApexRacing
             if (kind != RaceKind.Trial) return;
 
             TrackRecord best = TrackRecords.Load(race.RecordName);
-            about.text += $". Призрак повторяет твой лучший круг. Если {chosen.outside} всеми колёсами, круг не засчитают";
+            about.text += $". Призрак повторяет твой лучший круг. Круг в счёт, если собраны все контрольные точки";
             record.text = best == null ? "Рекорда пока нет" : $"Рекорд  {RaceHud.Time(best.time)} · {best.setup.TrimEnd('*')}";
             record.style.color = best == null ? Soft : Best;
         }
@@ -221,13 +230,27 @@ namespace ApexRacing
                 return;
             }
             bool track = kind == RaceKind.Trial || kind == RaceKind.Circuit;
-            session.SuitCar(track && session.race.InRally);
             session.SuitSetup(kind == RaceKind.Drift ? Area.Drift : track ? session.race.Course.area : Area.Ground);
             session.menu.Close(true);
             if (kind == RaceKind.Trial) session.race.StartTrial();
             else if (kind == RaceKind.Drag) session.race.StartDrag();
             else if (kind == RaceKind.Drift) session.race.StartDrift();
             else session.race.StartCircuit();
+        }
+
+        // Призраки — общий параметр из настроек: здесь он под рукой перед каждым стартом.
+        private void AddGhosts()
+        {
+            GameOption option = GameOptions.Find("ghosts");
+            Label value = null;
+            value = rows.AddStepper("Столкновения", "", _ =>
+            {
+                GameOptions.Set(option, 1 - option.Value);
+                Show();
+            }, option.id).value;
+            Show();
+
+            void Show() => value.text = option.Value == 1 ? "Нет, призраки" : "Есть";
         }
 
         // changes — от этой строки зависит, какие строки стоят ниже.
@@ -238,6 +261,7 @@ namespace ApexRacing
             {
                 choice.Value = (choice.Value + step + choice.names.Length) % choice.names.Length;
                 value.text = choice.names[choice.Value];
+                if (choice == session.race.Road) session.race.UseRoad();
                 if (choice == format) kind = format.Value == 0 ? RaceKind.Circuit : RaceKind.Trial;
                 if (changes)
                 {

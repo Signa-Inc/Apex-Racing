@@ -86,12 +86,15 @@ namespace ApexRacing
             ApplyVisible();
         }
 
+        // Окна открывают и закрывают себя сами. Новое окно вписать сюда, иначе оно всплывёт на старте заезда.
+        private static readonly string[] Windows = { "garage", "menu", "story", "options", "race-panel", "world-map", "replay", "photo", "credits", "online", "confirm" };
+
         private void ApplyVisible()
         {
             hiddenNow = Hidden;
             bool brief = Time.unscaledTime < briefUntil, visible = drivingVisible && !hiddenNow;
             foreach (VisualElement child in root.Children())
-                if (child != pause && child != telemetry && child.name != "garage" && child.name != "menu" && child.name != "story" && child.name != "options" && child.name != "race-panel" && child.name != "world-map" && child.name != "replay" && child.name != "photo" && child.name != "credits" && child != cornerFps)
+                if (child != pause && child != telemetry && child != cornerFps && System.Array.IndexOf(Windows, child.name) < 0)
                     child.style.display = visible || drivingVisible && brief && child.name == "messages" ? DisplayStyle.Flex : DisplayStyle.None;
             telemetry.style.visibility = visible ? Visibility.Visible : Visibility.Hidden;
             cornerFps.style.visibility = hiddenNow ? Visibility.Hidden : Visibility.Visible;
@@ -211,7 +214,7 @@ namespace ApexRacing
             if (!(size.x > 1f && size.y > 1f)) return;
             bool wide = size.x > size.y;
             pauseBox.style.left = 44f;
-            pauseBox.style.top = wide ? Mathf.Max(48f, size.y * 0.5f - 300f) : 120f;
+            pauseBox.style.top = wide ? Mathf.Max(48f, size.y * 0.5f - 340f) : 120f;
         }
 
         // Кнопки ставит сессия: только она знает, что они открывают.
@@ -225,8 +228,8 @@ namespace ApexRacing
             assistRow.RegisterCallback<GeometryChangedEvent>(e => map.style.bottom = 32f + e.newRect.height + 14f);
             foreach ((string text, System.Action action) in new (string, System.Action)[]
             {
-                ("Дальше", () => SetPaused(false)), ("Карта", session.OpenMap), ("Повтор", session.OpenReplay), ("Фоторежим", session.OpenPhoto),
-                ("Тюнинг", session.OpenTuning), ("Настройки", session.OpenOptions), ("Главное меню", session.OpenMenu)
+                ("Дальше", () => SetPaused(false)), ("Повтор", session.RestartRace), ("Карта", session.OpenMap), ("Реплей", session.OpenReplay), ("Фоторежим", session.OpenPhoto),
+                ("Тюнинг", session.OpenTuning), ("Настройки", session.OpenOptions), ("Главное меню", session.LeaveRace)
             })
             {
                 int index = pauseRows.Count;
@@ -237,9 +240,15 @@ namespace ApexRacing
             }
         }
 
+        private const int RestartRow = 1, TuningRow = 5, MenuRow = 7;
+
         private void ChoosePause(int index)
         {
-            pauseChosen = (index + pauseRows.Count) % pauseRows.Count;
+            int step = index < pauseChosen ? -1 : 1;
+            index = (index + pauseRows.Count) % pauseRows.Count;
+            // Вне заезда повторять нечего: строки «Повтор» нет.
+            if (pauseRows[index].style.display == DisplayStyle.None) index += step;
+            pauseChosen = index;
             for (int i = 0; i < pauseRows.Count; i++) pauseRows[i].Mark(i == pauseChosen);
         }
 
@@ -259,7 +268,10 @@ namespace ApexRacing
             Time.timeScale = paused ? 0f : 1f;
             if (paused)
             {
-                pauseRows[4].Text = session.story.Seated ? "Мастерская" : "Тюнинг";
+                bool story = session.story.Seated;
+                pauseRows[RestartRow].style.display = session.race.Kind != RaceKind.None ? DisplayStyle.Flex : DisplayStyle.None;
+                pauseRows[TuningRow].Text = story ? "Мастерская" : "Тюнинг";
+                pauseRows[MenuRow].Text = story ? "К сюжету" : "Главное меню";
                 pause.BringToFront();              // поверх итогов заезда
                 ChoosePause(0);
                 session.driftHud.Hush();

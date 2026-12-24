@@ -45,11 +45,11 @@ namespace ApexRacing
 
         // --- Машина ---
 
-        public void Sit(bool drift = false)
+        public void Sit(bool drift = false, bool dirt = false)
         {
             CarInfo info = CarLibrary.Find(Save.car);
             Seated = true;
-            session.SitStory(info, Save.SetupOf(info.id, drift));
+            session.SitStory(info, Save.SetupOf(info.id, drift, dirt));
         }
 
         public void Leave()
@@ -88,23 +88,24 @@ namespace ApexRacing
                 // Подработка: вид заезда и соперник каждый раз другие.
                 int chapter = Array.IndexOf(StoryBook.Chapters, StoryBook.ChapterOf(one));
                 var kinds = new List<RaceKind> { RaceKind.Drag, RaceKind.Circuit };
-                if (chapter > 0) kinds.Add(RaceKind.Drift);
+                if (chapter == 1) kinds.Add(RaceKind.Drift);
                 kind = SideKind ?? kinds[UnityEngine.Random.Range(0, kinds.Count)];
-                string[] places = { "track", "city", "forest", "country" };
-                course = places[UnityEngine.Random.Range(0, chapter > 0 ? 4 : 2)];
+                string[] places = SidePlaces[chapter];
+                course = places[UnityEngine.Random.Range(0, places.Length)];
                 string[] known = StoryBook.Chapters[chapter].events.SelectMany(e => e.Rivals).Distinct().ToArray();
                 rivals = new[] { known[UnityEngine.Random.Range(0, known.Length)] };
                 skill = StoryOdds.DriftSkill(Save.drift * 0.95f);     // соперник дрифтует почти как ты сам
                 day = UnityEngine.Random.Range(0, 3);
             }
-            Sit(kind == RaceKind.Drift);
+            bool dirt = kind == RaceKind.Circuit && course == "rally";
+            Sit(kind == RaceKind.Drift, dirt);
             Order = new RaceOrder
             {
                 story = one, kind = kind, laps = one.laps, runs = one.runs, temper = one.temper,
                 course = kind == RaceKind.Circuit ? Array.Find(session.courses, c => c.id == course) : null,
                 names = rivals.Select(id => StoryBook.Person(id).name).ToArray(),
                 cars = rivals.Select(id => CarLibrary.Find(StoryBook.Person(id).car)).ToArray(),
-                mark = one.side ? Save.SpecOf(Save.car, false) : StoryParts.Yardstick(one.power),
+                mark = one.side ? Save.SpecOf(Save.car, false, dirt) : StoryParts.Yardstick(one),
                 hand = HandOf(one),
                 skill = skill
             };
@@ -113,6 +114,12 @@ namespace ApexRacing
             if (session.menu.IsOpen) session.menu.Close(true);
             session.race.StartOrder(Order);
         }
+
+        // Где бывает подработка: каждая глава гоняется в своих местах.
+        private static readonly string[][] SidePlaces =
+        {
+            new[] { "track", "city" }, new[] { "track", "city", "forest", "country" }, new[] { "country", "rally" }, new[] { "city", "cityring" }, new[] { "forest", "pass" }
+        };
 
         public RaceKind? SideKind { get; set; }          // проверкам нужен определённый вид
 

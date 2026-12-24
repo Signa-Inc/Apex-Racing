@@ -157,16 +157,19 @@ namespace ApexRacing
     {
         public event Action Closed;
         private const string Sound = "Звук", KeysTab = "Клавиши";
-        private static readonly string[] Tabs = { GameOptions.Game, GameOptions.Control, GameOptions.Picture, GameOptions.Effects, GameOptions.Display, KeysTab, Sound };
+        private static readonly string[] Tabs = { GameOptions.Game, GameOptions.Picture, GameOptions.Effects, GameOptions.Display, GameOptions.Panels, GameOptions.Control, KeysTab, Sound };
         private readonly List<Action> refresh = new();
         private readonly ChoiceList[] pages = new ChoiceList[Tabs.Length];
         private readonly BigRow[] tabs = new BigRow[Tabs.Length];
         private readonly Label help = Text("", 20, Soft);
         private ChoiceList active;
+        private readonly GameSession session;
+        private readonly ConfirmBox confirm = new();
         private Action readScreen;
 
         public OptionsPanel(GameSession session, Font numberFont)
         {
+            this.session = session;
             name = "options";
             focusable = true;
             VisualElement sheet = PanelSheet.Create(this);
@@ -193,6 +196,7 @@ namespace ApexRacing
                 foreach (GameOption option in GameOptions.All.Where(o => o.group == Tabs[i])
                              .OrderBy(o => o.id switch { "blur" or "vsync" => 0, "limit" => 1, _ => 2 }))
                     AddOption(page, option);
+                if (Tabs[i] == GameOptions.Game) AddReset(page);
             }
             AddVolume("Общая громкость", "Громкость всех звуков игры", () => AudioListener.volume, session.SetVolume);
             AddVolume("Мотор и турбина", "Звук двигателя и наддува", () => CarAudio.EngineVolume, v => CarAudio.EngineVolume = v);
@@ -211,6 +215,7 @@ namespace ApexRacing
             help.style.flexBasis = 0;
             footer.Add(help);
             ShowTab(0);
+            Add(confirm);
 
             // На узком экране разделы ложатся строками сверху: рядом со списком им нет места.
             sheet.RegisterCallback<GeometryChangedEvent>(e =>
@@ -241,9 +246,36 @@ namespace ApexRacing
         private void Navigate(NavigationMoveEvent e)
         {
             // Ждём клавишу: стрелка сейчас — ответ игрока, а не переход по строкам.
-            if (listening != null) { e.StopPropagation(); focusController.IgnoreEvent(e); return; }
+            if (listening != null || confirm.IsOpen) { e.StopPropagation(); focusController.IgnoreEvent(e); return; }
             active.Navigate(e);
         }
+
+        // Esc: сначала закрывает вопрос, потом окно.
+        public void Back()
+        {
+            if (confirm.IsOpen) confirm.Close();
+            else Close();
+        }
+
+        // --- Прогресс ---
+
+        private void AddReset(ChoiceList page)
+        {
+            VisualElement row = page.AddRow("Прогресс сюжета", "Начать сюжет с первой главы. Рекорды, конфиги и настройки останутся", _ => { });
+            row.name = "reset-progress";
+            row.Add(MakeButton("Сбросить прогресс", AskReset, "btn--key"));
+        }
+
+        private void AskReset() => confirm.Ask("Сбросить прогресс?",
+            "Деньги, машины, детали и победы в сюжете пропадут, начнёшь с первой главы. Вернуть их будет нельзя. Рекорды, конфиги и настройки останутся", "Сбросить", () =>
+            {
+                bool racing = session.story.Seated;
+                session.story.Reset();
+                help.text = "Прогресс сброшен, сюжет начнётся с первой главы";
+                if (!racing) return;
+                Close();
+                session.OpenMenu();              // заезд старого прогресса продолжать не с чем
+            });
 
         // --- Клавиши ---
 
@@ -304,6 +336,7 @@ namespace ApexRacing
         {
             if (!IsOpen) return;
             listening = null;
+            confirm.Close();
             panel?.visualTree.UnregisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
             style.display = DisplayStyle.None;
             if (!DemoRun.Active) PlayerPrefs.Save();
@@ -334,7 +367,7 @@ namespace ApexRacing
                 GameOptions.SetLevel(Mathf.Clamp(level, 0, GameOptions.LevelNames.Length - 1));
                 Refresh();
             }
-            VisualElement row = page.AddRow("Качество", "Готовый набор настроек картинки и эффектов",
+            VisualElement row = page.AddRow("Качество", "Готовый набор графики, теней и эффектов сразу",
                 step => Apply(GameOptions.Level < 0 ? (step > 0 ? 0 : GameOptions.LevelNames.Length - 1) : GameOptions.Level + step));
             Label caption = row.Q<Label>();
             refresh.Add(() => caption.text = GameOptions.Level < 0 ? "Качество: своё" : "Качество");
@@ -383,7 +416,7 @@ namespace ApexRacing
                 sizes.AddRange(Screen.resolutions.Select(r => new Vector2Int(r.width, r.height)).Append(now).Distinct().OrderBy(s => s.x * s.y));
                 size = sizes.IndexOf(now);
             };
-            var sizeStep = page.AddStepper("Разрешение", "Самая чёткая картинка при родном разрешении монитора", step =>
+            var sizeStep = page.AddStepper("Разрешение", "Чётче всего при родном разрешении монитора", step =>
             {
                 if (size + step < 0 || size + step >= sizes.Count) return;
                 size += step;

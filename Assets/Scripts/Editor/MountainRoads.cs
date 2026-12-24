@@ -485,6 +485,7 @@ namespace ApexRacing.EditorTools
             ProvingGroundBuilder.Block(arch, "Right", PropMaker.Steel, new Vector3(leg, 3f, 0f), new Vector3(0.45f, 7.4f, 0.45f));
             ProvingGroundBuilder.Block(arch, "Top", PropMaker.Dark, new Vector3(0f, 6.4f, 0f), new Vector3(leg * 2f + 0.8f, 1.2f, 0.7f));
             ProvingGroundBuilder.Block(arch, "Line", ProvingGroundBuilder.Paint("BuildingOrange", new Color(0.85f, 0.3f, 0.05f)), new Vector3(0f, 5.7f, 0f), new Vector3(leg * 2f + 0.8f, 0.16f, 0.74f));
+            PropMaker.FinishSign(arch, new Vector3(0f, 6.4f, 0f), 1.15f, true);
             var line = new MeshTools();
             int cells = Mathf.RoundToInt((path.width - 1f) / 0.9f);
             for (int x = 0; x < cells; x++)

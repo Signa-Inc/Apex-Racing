@@ -81,6 +81,7 @@ namespace ApexRacing
         {
             session.driver.enabled = false;
             Vehicle car = session.car;
+            car.arcade = false;                       // в аркаде колёса крутит само управление, а здесь угол задаём сами
             CarVisual visual = car.GetComponent<CarVisual>();
             foreach (CarInfo info in CarLibrary.All.Where((_, i) => i % 3 == part))
             {
