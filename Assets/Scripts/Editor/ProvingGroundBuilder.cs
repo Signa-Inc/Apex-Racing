@@ -41,6 +41,31 @@ namespace ApexRacing.EditorTools
             new Vector2(-324, -170)
         };
 
+        private static readonly string[] LinkNames = { "south", "north", "valley", "field", "grove", "hills" };
+
+        private static District Name(string title, float x, float z) => new District { title = title, place = new Vector3(x, 0f, z) };
+
+        // Картинки карты и светящийся материал меток: игра берёт их из Resources.
+        private static void ConfigureMap()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources/Map" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+                bool relief = path.EndsWith("relief.png");
+                if (importer.wrapMode == TextureWrapMode.Clamp && importer.mipmapEnabled && importer.maxTextureSize == (relief ? 2048 : 256)) continue;
+                importer.wrapMode = TextureWrapMode.Clamp;
+                importer.alphaIsTransparency = !relief;
+                importer.mipmapEnabled = true;
+                importer.maxTextureSize = relief ? 2048 : 256;
+                importer.textureCompression = relief ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
+                importer.SaveAndReimport();
+            }
+            const string marker = "Assets/Resources/Map/Marker.mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(marker) == null)
+                AssetDatabase.CreateAsset(new Material(AssetDatabase.LoadAssetAtPath<Shader>("Assets/Art/Shaders/Marker.shader")), marker);
+        }
+
         [MenuItem("Tools/Apex Racing/Rebuild Proving Ground")]
         public static void Build()
         {
@@ -49,12 +74,24 @@ namespace ApexRacing.EditorTools
             ConfigurePipeline();
             ConfigureTextures();
             ConfigureLayers();
+            ConfigureMap();
             foreach (string cube in new[] { "SkyReflection", "SkyReflectionDay", "SkyReflectionNight", "GarageReflection" }) ConfigureReflection(cube);
             CarBuilder.ConfigureModel();
             CarBuilder.ConfigureSounds();
             GarageBuilder.ConfigureProps();
             CityBuilder.ConfigureTextures();
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Соединительные дороги: сначала запоминаем, где они кончаются, чтобы там не вырос отбойник или щит.
+            MountainRoads.Gates.Clear();
+            RallyScenery.Ways.Clear();
+            foreach (string link in LinkNames)
+            {
+                float[] n = WorldBuilder.Read<float>(link);
+                for (int i = 0; i + 2 < n.Length; i += 3) RallyScenery.Ways.Add(new Vector3(n[i], n[i + 1], n[i + 2]));
+                MountainRoads.Gates.Add(new Vector3(n[0], n[1], n[2]));
+                MountainRoads.Gates.Add(new Vector3(n[n.Length - 3], n[n.Length - 2], n[n.Length - 1]));
+            }
 
             TrackPath path = BuildRoad();
             Rally rally = WorldBuilder.Build();
@@ -76,6 +113,9 @@ namespace ApexRacing.EditorTools
             session.city = CityBuilder.Build(dayTime, lamps, session);
             TrackPath pass = MountainRoads.Build("pass", 9.2f, false, rally.terrain, WorldBuilder.Read<float>("pass"));
             TrackPath forest = MountainRoads.Build("forest", 11.2f, true, rally.terrain, WorldBuilder.Read<float>("forest"));
+            TrackPath country = MountainRoads.Build("country", 8.8f, false, rally.terrain, WorldBuilder.Read<float>("country"));
+            session.links = LinkNames.Select(link => MountainRoads.Build(link, 8f, false, rally.terrain, WorldBuilder.Read<float>(link), true)).ToArray();
+            Countryside.Build(rally.terrain, country, session.links);
             City city = session.city;
             session.courses = new[]
             {
@@ -84,7 +124,14 @@ namespace ApexRacing.EditorTools
                 new Course { id = "rally", area = Area.Rally, title = "Ралли", about = "Грунт, холмы и трамплины", path = rally.path, startLine = rally.StartLine, outside = "съехать с дороги" },
                 new Course { id = "pass", area = Area.Pass, title = "Перевал", about = "Горная дорога: шпильки и подъём почти на 200 метров", path = pass, startLine = pass.Point(MountainRoads.StartIndex), outside = "съехать с дороги" },
                 new Course { id = "forest", area = Area.Forest, title = "Лесное кольцо", about = "Узкий асфальт и крутые повороты один за другим", path = forest, startLine = forest.Point(MountainRoads.StartIndex) },
-                new Course { id = "cityring", area = Area.City, title = "Большое кольцо", about = "Через весь город: 16 поворотов под прямым углом", path = city.ring, startLine = city.ringStart, barriers = city.ringBarriers, outside = "заехать на тротуар" }
+                new Course { id = "cityring", area = Area.City, title = "Большое кольцо", about = "Через весь город: 16 поворотов под прямым углом", path = city.ring, startLine = city.ringStart, barriers = city.ringBarriers, outside = "заехать на тротуар" },
+                new Course { id = "country", area = Area.Country, title = "Сельское кольцо", about = "Между полями и через деревню: быстрые повороты и узкая улица", path = country, startLine = country.Point(MountainRoads.StartIndex), outside = "съехать с дороги" }
+            };
+            session.districts = new[]
+            {
+                Name("Полигон", 170f, 420f), Name("Дрифт-трасса", -520f, 230f), Name("Деловой центр", 1290f, 170f), Name("Старый город", 850f, -10f),
+                Name("Пригород", 950f, -340f), Name("Промзона", 1510f, -340f), Name("Поля", 1540f, -960f), Name("Деревня", 1590f, -1400f),
+                Name("Перевал", 160f, -960f), Name("Лес", -1230f, -60f), Name("Холмы", 620f, 1330f), Name("Озеро", -940f, 1520f)
             };
             dayTime.trackLamps = lamps.ToArray();
             dayTime.wetRoads = wetRoads.ToArray();
@@ -212,7 +259,7 @@ namespace ApexRacing.EditorTools
             }
 
             Material wall = Paint("BuildingWall", new Color(0.5f, 0.52f, 0.54f));
-            Material glass = Metal("BuildingGlass", new Color(0.05f, 0.07f, 0.09f), 0.92f);
+            Material glass = Metal("BuildingGlass", new Color(0.05f, 0.07f, 0.09f), 0.8f);
             Material stripe = Paint("BuildingOrange", new Color(0.85f, 0.3f, 0.05f));
             // Судейская вышка в центре, откуда видны все повороты.
             var tower = new Vector3(-545f, 0f, -45f);
@@ -406,6 +453,7 @@ namespace ApexRacing.EditorTools
             if (point.x > Link.xMin - 12f && point.x < Link.xMax && point.z > Link.yMin - 1f && point.z < Link.yMax + 1f) return true;
             Rect city = CityBuilder.Link;                // выезд в город
             if (point.x > city.xMin - 12f && point.x < city.xMax && point.z > city.yMin - 1f && point.z < city.yMax + 1f) return true;
+            if (MountainRoads.AtGate(point, 13f)) return true;
             int nearest = path.NearestIndex(point);
             return Vector3.Distance(path.Point(nearest), point) < RoadWidth * 0.5f + 5.5f;
         }
@@ -422,7 +470,7 @@ namespace ApexRacing.EditorTools
             Material steel = Metal("MastSteel", new Color(0.4f, 0.42f, 0.45f), 0.45f);
             Material dark = Paint("GantryDark", new Color(0.06f, 0.07f, 0.08f));
             Material wall = Paint("BuildingWall", new Color(0.5f, 0.52f, 0.54f));
-            Material glass = Metal("BuildingGlass", new Color(0.05f, 0.07f, 0.09f), 0.92f);
+            Material glass = Metal("BuildingGlass", new Color(0.05f, 0.07f, 0.09f), 0.8f);
             Material orange = Paint("BuildingOrange", new Color(0.85f, 0.3f, 0.05f));
 
             // Стартовая арка.
@@ -690,7 +738,7 @@ namespace ApexRacing.EditorTools
                 new DayTime.Look
                 {
                     name = "День", sky = SkyPicture("kloofendal_48d_partly_cloudy_puresky_4k"), reflection = Reflection("SkyReflectionDay"),
-                    skyPower = 1.05f, reflectionPower = 0.8f,
+                    skyPower = 1.05f, reflectionPower = 0.5f,
                     ambientSky = new Color(0.60f, 0.72f, 0.92f) * 0.95f, ambientEquator = new Color(0.62f, 0.66f, 0.72f) * 0.75f, ambientGround = new Color(0.24f, 0.24f, 0.22f),
                     fog = new Color(0.66f, 0.72f, 0.80f), fogDensity = 0.00038f,
                     sunColor = new Color(1f, 0.96f, 0.89f), sunPower = 3.4f, sunAngles = SunRotation(0.595f, 44f).eulerAngles, exposure = 0.22f,
@@ -700,27 +748,27 @@ namespace ApexRacing.EditorTools
                 {
                     // Солнце на снимке — доля ширины 0.675. Свет поднят чуть выше диска, чтобы тени были длинными, но не бесконечными.
                     name = "Закат", sky = SkyPicture("sunset_fire_4k"), reflection = Reflection("SkyReflection"),
-                    skyPower = 0.85f, reflectionPower = 0.85f,
+                    skyPower = 0.85f, reflectionPower = 0.5f,
                     ambientSky = new Color(0.56f, 0.60f, 0.80f) * 0.95f, ambientEquator = new Color(0.86f, 0.68f, 0.60f) * 0.72f, ambientGround = new Color(0.30f, 0.25f, 0.22f),
                     fog = new Color(0.90f, 0.66f, 0.50f), fogDensity = 0.00055f,
                     sunColor = new Color(1f, 0.70f, 0.40f), sunPower = 5f, sunAngles = SunRotation(0.675f, 10.5f).eulerAngles, exposure = 0.6f,
-                    smoke = new Color(0.90f, 0.78f, 0.72f), windows = 0.85f, lampGlow = 0.5f, wet = 0.16f,
+                    smoke = new Color(0.90f, 0.78f, 0.72f), windows = 0.85f, lampGlow = 0.5f,
                     shadowTint = new Color(0.47f, 0.48f, 0.54f), lightTint = new Color(0.54f, 0.50f, 0.46f), saturation = 10f, contrast = 6f
                 },
                 new DayTime.Look
                 {
                     name = "Ночь", sky = SkyPicture("night_city_4k"), reflection = Reflection("SkyReflectionNight"),
-                    skyPower = 1.05f, reflectionPower = 0.8f,
+                    skyPower = 1.05f, reflectionPower = 0.5f,
                     ambientSky = new Color(0.15f, 0.20f, 0.34f), ambientEquator = new Color(0.17f, 0.17f, 0.25f), ambientGround = new Color(0.075f, 0.07f, 0.085f),
                     fog = new Color(0.13f, 0.14f, 0.21f), fogDensity = 0.0011f,
                     sunColor = new Color(0.50f, 0.66f, 1f), sunPower = 1.1f, sunAngles = SunRotation(0.30f, 38f).eulerAngles, exposure = 1.12f,
-                    smoke = new Color(0.17f, 0.175f, 0.21f), lamps = true, windows = 1.7f, wet = 0.42f,
+                    smoke = new Color(0.17f, 0.175f, 0.21f), lamps = true, windows = 1.7f, wet = 0.14f,
                     shadowTint = new Color(0.45f, 0.48f, 0.56f), lightTint = new Color(0.53f, 0.51f, 0.47f), saturation = 16f, contrast = 6f
                 }
             };
             dayTime.garageLook = new DayTime.Look
             {
-                name = "Гараж", reflection = Reflection("GarageReflection"), reflectionPower = 0.55f,
+                name = "Гараж", reflection = Reflection("GarageReflection"), reflectionPower = 0.32f,
                 ambientSky = new Color(0.34f, 0.35f, 0.37f), ambientEquator = new Color(0.26f, 0.26f, 0.27f), ambientGround = new Color(0.15f, 0.145f, 0.14f),
                 exposure = 0.55f
             };
@@ -737,9 +785,6 @@ namespace ApexRacing.EditorTools
             bloom.intensity.Override(0.5f);
             bloom.threshold.Override(1.1f);
             bloom.scatter.Override(0.72f);
-            var flare = Add<ScreenSpaceLensFlare>(profile);
-            flare.intensity.Override(0.12f);
-            flare.streaksIntensity.Override(0f);
             var color = Add<ColorAdjustments>(profile);
             color.postExposure.Override(0.25f);
             color.contrast.Override(0f);
@@ -1042,7 +1087,7 @@ namespace ApexRacing.EditorTools
             material.EnableKeyword("_NORMALMAP");
             material.SetFloat("_BumpScale", normal);
             material.SetColor("_BaseColor", tint);
-            material.SetFloat("_Smoothness", texture == "asphalt_track" ? 0.32f : 0.08f);
+            material.SetFloat("_Smoothness", texture == "asphalt_track" ? 0.14f : 0.05f);
             material.SetFloat("_Metallic", 0f);
             material.SetTextureScale("_BaseMap", Vector2.one * tiling);
             return material;

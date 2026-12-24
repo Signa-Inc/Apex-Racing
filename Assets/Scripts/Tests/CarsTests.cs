@@ -58,6 +58,7 @@ namespace ApexRacing.Tests
         [TestCase("gt3", 3.5f, 11.4f, 318f)]
         [TestCase("f40", 4.1f, 11.9f, 320f)]
         [TestCase("vanta", 2.4f, 9.5f, 370f)]
+        [TestCase("ronin", 3.8f, 11.3f, 310f)]
         public void NewCarsMatchRoadTests(string car, float to100, float quarter, float top)
         {
             CarReport report = Measure(car, 0);

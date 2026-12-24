@@ -94,14 +94,6 @@ namespace ApexRacing
             session.GoTo(area);
         }
 
-        private void StartDrag()
-        {
-            session.SuitCar(false);
-            session.SuitSetup(Area.Ground);
-            Close(true);
-            session.race.StartDrag();
-        }
-
         private void Build()
         {
             VisualElement root = GetComponent<UIDocument>().rootVisualElement;
@@ -189,9 +181,10 @@ namespace ApexRacing
             {
                 new Mode { title = "Гонка", about = "Против соперников. Трассу, число машин и круги выберешь перед стартом", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
                 new Mode { title = "На время", about = "Один на трассе. Рядом едет призрак твоего лучшего круга", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Trial) },
-                new Mode { title = "Драг", about = "Четверть мили по прямой. Соперник каждый раз новый, а силы равны. Держи газ и ручник, на зелёный отпусти ручник", go = StartDrag },
-                new Mode { title = "Дрифт", about = "Очки за угол и скорость. Чем дольше занос, тем больше множитель", track = () => session.driftCourse.Path, go = () => Drive(Area.Drift) },
-                new Mode { title = "Свободная езда", about = "Город с машинами, горный перевал, лес, ралли или пустой автодром", track = () => session.CourseIn(RaceControl.FreeAreas[session.race.FreePlace.Value]).path, go = () => session.OpenRacePanel(RaceKind.None) },
+                new Mode { title = "Драг", about = "Четверть мили по прямой. Соперник каждый раз новый, сложность выберешь перед стартом. Держи газ и ручник, на зелёный отпусти ручник", go = () => session.OpenRacePanel(RaceKind.Drag) },
+                new Mode { title = "Дрифт", about = "Соревнование за очки или спокойная тренировка. Очки дают за угол и скорость, длинный занос их умножает", track = () => session.driftCourse.Path, go = () => session.OpenRacePanel(RaceKind.Drift) },
+                new Mode { title = "Свободная езда", about = "Город с пригородом и промзоной, село, горный перевал, лес, ралли или пустой автодром", track = () => session.CourseIn(RaceControl.FreeAreas[session.race.FreePlace.Value]).path, go = () => session.OpenRacePanel(RaceKind.None) },
+                new Mode { title = "Карта", about = "Весь мир сверху: выбери место и поезжай прямо туда", go = session.OpenMap },
                 new Mode { title = "Тюнинг", about = "Мотор, коробка, подвеска, шины и внешний вид. Испытания считаются сразу", go = session.OpenTuning }
             };
             for (int i = 0; i < modes.Length; i++)

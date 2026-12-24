@@ -453,29 +453,36 @@ for side in [-1,1]:
     wheel(True,side)
     wheel(False,side)
 
-# Swept, layered lamp cassettes on the fender crowns.
+# Slim blade lamps along the leading edge of the fender: narrow at the nose, a little deeper where they wrap round the corner.
+def lamp_depth(s):return .034+.046*s+.050*s**2
 def lamp(s,t,height=0):
-    u=.515+s*.417
-    y=-2.013+.113*s+.039*s**3+t*(.043+.185*sin(s*pi*.74))
+    u=.485+s*.482
+    y=-1.992+.018*s+.150*s**2.4+t*lamp_depth(s)
     p=deck(y,u)
     p.z+=height
     return p
-ls=[0,.04,.14,.29,.45,.6,.73,.85,.94,1]
-panel('Lamp bed',[[lamp(s,t,.001) for t in [0,.16,.46,.78,1]] for s in ls],'Black',.014,1)
-panel('Clear fairing',[[lamp(s,t,.013+.032*sin(pi*t)**.65*sin(pi*s)**.7) for t in [0,.18,.5,.82,1]] for s in ls],'GlassLight',.002,1)
+ls=[0,.05,.14,.27,.41,.55,.69,.82,.93,1]
+panel('Lamp bed',[[lamp(s,t,.001) for t in [0,.16,.46,.78,1]] for s in ls],'Black',.012,1)
+panel('Clear fairing',[[lamp(s,t,.011+.014*sin(pi*t)**.65*sin(pi*s)**.5) for t in [0,.18,.5,.82,1]] for s in ls],'GlassLight',.002,1)
 for t in [0,1]:
-    tube('Headlamp gasket',[lamp(s,t,.012) for s in seq(0,1,25)],.005,'Black',True,6)
+    tube('Headlamp gasket',[lamp(s,t,.010) for s in seq(0,1,25)],.004,'Black',True,6)
 for s in [0,1]:
-    tube('End cap',[lamp(s,t,.011) for t in seq(0,1,10)],.005,'Black',True,6)
-tube('Ice blade',[lamp(s,.132,.016) for s in seq(.033,.93,32)]+[lamp(.94,t,.016) for t in seq(.18,.75,9)],.006,'Light',True,8)
-for s in [.37,.567,.759]:
-    c=lamp(s,.545,.014)
-    d=V((.15,-.68,.74)).normalized()
-    axis_cyl('LED optic',c,d,.027,.014,'RimDark',20,True,.002)
-    lathe('Lens bezel',c,d,[(.006,.026),(.008,.024),(.009,.019),(.006,.018)],'Chrome',24,True)
-    axis_cyl('Projector',c+d*.009,d,.017,.005,'GlassLight',24,True,.002)
-    axis_cyl('Matrix chip',c+d*.007,d,.011,.002,'Light',16,True)
-    tube('Pixel marker',[lamp(s+q,.84,.017) for q in [-.058,.01,.058]],.004,'Light',True,6)
+    tube('End cap',[lamp(s,t,.009) for t in seq(0,1,10)],.004,'Black',True,6)
+# Daylight signature: one line along the lower lip that turns up at the outer end.
+tube('Ice blade',[lamp(s,.17,.013) for s in seq(.03,.93,32)]+[lamp(.955,t,.013) for t in seq(.24,.80,9)],.0052,'Light',True,8)
+for s in [.44,.61,.78]:
+    k=lamp_depth(s)/.090
+    c=lamp(s,.60,.010)
+    d=V((.12,-.80,.59)).normalized()
+    axis_cyl('LED optic',c,d,.024*k,.012,'RimDark',20,True,.002)
+    lathe('Lens bezel',c,d,[(.006,.0235*k),(.008,.0215*k),(.009,.017*k),(.006,.016*k)],'Chrome',24,True)
+    axis_cyl('Projector',c+d*.009,d,.0155*k,.005,'GlassLight',24,True,.002)
+    axis_cyl('Matrix chip',c+d*.007,d,.010*k,.002,'Light',16,True)
+# The same light runs down the outer edge of the side intakes, so the car is recognised from far away.
+corner=[(.700,.349),(.80,.357),(.868,.360),(.889,.348),(.893,.320),(.886,.27),(.874,.212)]
+path=[facepos(False,u,z,.012) for u,z in corner]
+tube('Corner blade housing',spline(path,4),.0105,'Black',True,8)
+tube('Corner blade',[p+V((0,-.0075,0)) for p in spline(path,4)],.0056,'Light',True,8)
 # Wing mirror with a knife-section arm and recessed reflector.
 tube('Stalk',spline([(.772,-.55,.694),(.84,-.532,.716),(.92,-.503,.785),(.989,-.475,.797)]),.018,'Black',True,10)
 def pod(t,v):

@@ -106,6 +106,7 @@ CARS = {
     "gt3":       dict(use=("i6",), cyl=6, twin=0, low=-2, high=4, body=-2, lab=.3, drive=1.1),
     "f40":       dict(use=("v8",), cyl=8, twin=0, low=1, high=2, body=1, lab=.3, drive=1.4),
     "vanta":     dict(use=("i6",), cyl=5, twin=1 / 10, low=0, high=2, body=1, lab=.2, drive=1.2),
+    "ronin":     dict(use=("i6",), cyl=6, twin=0, low=3, high=2, body=2, lab=.45, drive=1.5),
     "chiron":    dict(use=("v8",), cyl=8, twin=1 / 16, low=6, high=-4, body=3, lab=.3, drive=1.3),
     "laferrari": dict(use=("i6",), cyl=6, twin=1 / 12, low=-1, high=3, body=-1, lab=.15, drive=1.05),
     "revuelto":  dict(use=("i6",), cyl=6, twin=1 / 12, low=2, high=1, body=2, lab=.25, drive=1.45),

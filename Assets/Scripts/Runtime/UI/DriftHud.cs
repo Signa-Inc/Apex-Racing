@@ -16,7 +16,8 @@ namespace ApexRacing
         public GameSession Session { get; set; }
 
         // Очки нужны там, где дрифтуют: на дрифт-трассе или с конфигом для заноса. В остальных местах они только мешают.
-        public bool Counting => GameOptions.DriftPoints == 2 || GameOptions.DriftPoints == 1
+        private bool Contest => Session != null && Session.race.Kind == RaceKind.Drift;
+        public bool Counting => Contest || GameOptions.DriftPoints == 2 || GameOptions.DriftPoints == 1
             && (Session == null || Session.car.Spec.driveline.rearDiff.welded || Session.Place == Area.Drift);
         private bool counting = true;
         private float checkIn;
@@ -162,7 +163,7 @@ namespace ApexRacing
                 pauseFill.style.width = Length.Percent(score.PauseLeft * 100f);
             }
 
-            bool hasRun = counting && score.enabled && (score.RunActive || score.LastRun > 0f || score.Total > 0f);
+            bool hasRun = counting && !Contest && score.enabled && (score.RunActive || score.LastRun > 0f || score.Total > 0f);
             runBox.style.visibility = hasRun ? Visibility.Visible : Visibility.Hidden;
             runName.text = score.RunActive ? "Заезд" : score.LastRun > 0f ? "Прошлый заезд" : "Дрифт";
             runLabel.text = Number(score.RunActive ? score.RunPoints : score.LastRun > 0f ? score.LastRun : score.Total);

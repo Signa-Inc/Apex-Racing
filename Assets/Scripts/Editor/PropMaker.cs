@@ -70,7 +70,7 @@ namespace ApexRacing.EditorTools
         private static readonly Dictionary<string, Mesh> made = new Dictionary<string, Mesh>();
         public static void Forget() => made.Clear();
 
-        private static Mesh Get(string name, System.Action<MeshTools> build)
+        public static Mesh Get(string name, System.Action<MeshTools> build)
         {
             if (made.TryGetValue(name, out Mesh ready) && ready != null) return ready;
             var mesh = new MeshTools();
@@ -310,7 +310,7 @@ namespace ApexRacing.EditorTools
                 Box(m, new Vector3(0f, 1.24f, 0f), new Vector3(0.18f, 0.32f, 0.14f), Quaternion.identity, 0);
                 Box(m, new Vector3(0f, 1.3f, 0.072f), new Vector3(0.12f, 0.1f, 0.01f), Quaternion.identity, 1);
             });
-            Make(parent, "Parking Meter", mesh, place, turn, Matter.Metal, 16f, 2f, Steel, ProvingGroundBuilder.Metal("BuildingGlass", new Color(0.05f, 0.07f, 0.09f), 0.92f));
+            Make(parent, "Parking Meter", mesh, place, turn, Matter.Metal, 16f, 2f, Steel, ProvingGroundBuilder.Metal("BuildingGlass", new Color(0.05f, 0.07f, 0.09f), 0.8f));
         }
 
         // kind: 0 — «стоянка», 1 — «осторожно», 2 — «въезд запрещён».

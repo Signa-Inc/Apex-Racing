@@ -80,9 +80,6 @@ namespace ApexRacing
         private Label carLabel, setupLabel, noticeLabel, compareLabel, testLabel;
         private PowerChart chart;
 
-        private bool expert;
-        private Button expertButton;
-        private Label modeLabel;
         private string openGroup = "Двигатель";
         private readonly List<Action> rowRefresh = new List<Action>();
         private List<CarSetup> mine = new List<CarSetup>();
@@ -106,10 +103,7 @@ namespace ApexRacing
         {
             if (IsOpen) return;
             if (screen == null)
-            {
-                expert = true;         // простой режим («Новичок») есть, но кнопку убрали: показываем все настройки
                 Build();
-            }
             IsOpen = true;
             Time.timeScale = 0f;
 
@@ -300,17 +294,6 @@ namespace ApexRacing
             rightCard.style.backgroundColor = SolidPanel;
             Padding(rightCard, 24, 24);
             screen.Add(rightCard);
-            VisualElement modes = PanelSheet.Line(rightCard);
-            modes.style.marginBottom = 16;
-            expertButton = MakeButton("Профи", () => SetExpert(true), "btn--small");
-            expertButton.style.width = 100;
-            modes.Add(expertButton);
-            modeLabel = Text("", 16, Soft);
-            modeLabel.style.whiteSpace = WhiteSpace.Normal;
-            modeLabel.style.flexShrink = 1;
-            modeLabel.style.marginLeft = 12;
-            modes.Add(modeLabel);
-
             tabs = PanelSheet.Line(rightCard);
             tabs.style.flexWrap = Wrap.Wrap;
             FillTabs();
@@ -322,25 +305,15 @@ namespace ApexRacing
             rightCard.Add(rows);
         }
 
-        private List<TuneItem> ShownItems => expert ? TuningCatalog.Items : SimpleTuning.Items;
+        private static List<TuneItem> ShownItems => TuningCatalog.Items;
 
         private void FillTabs()
         {
             tabs.Clear();
-            List<string> groups = expert ? TuningCatalog.Groups : SimpleTuning.Groups;
+            List<string> groups = TuningCatalog.Groups;
             foreach (string group in groups) AddTab(group);
             AddTab(LookGroup);
             if (openGroup != LookGroup && !groups.Contains(openGroup)) openGroup = groups[0];
-            expertButton.EnableInClassList("btn--on", expert);
-            modeLabel.text = expert ? "Все настройки, каждая отдельно" : "Главное, простыми словами";
-        }
-
-        // «Новичок» видит главное, «Профи» – всё. Сама настройка машины одна и та же.
-        public void SetExpert(bool on)
-        {
-            expert = on;
-            FillTabs();
-            ShowGroup(openGroup);
         }
 
         private void AddTab(string group)

@@ -131,6 +131,14 @@ var motors = new[]
         muffler = 1.4, mufflerLength = 0.28, turbine = 0, pressure = 5.8, rough = 0.03, intake = 0.55, intakeLength = 0.3,
         air = 0.26, drive = 1.9, low = 1.0, high = 1.4, rooms = new[] { ("sharp_01", 0.7), ("minimal_muffling_03", 0.6) }, dry = 0.5
     },
+    // Apex Ronin: рядная «шестёрка» 3.0, одна большая турбина и прямая труба. Хриплый рёв, на верху переходит в вой.
+    new MotorSpec
+    {
+        id = "ronin", limiter = 8200, firing = Even(6), bank = One(6), header = new[] { 0.42, 0.36, 0.45, 0.38, 0.43, 0.35 },
+        bore = 0.087, stroke = 0.084, headerDiameter = 0.042, pipeDiameter = 0.08, tailDiameter = 0.12, middle = 1.6, tail = 0.4,
+        muffler = 1.35, mufflerLength = 0.25, turbine = 0.42, pressure = 6.3, rough = 0.06, intake = 0.3, intakeLength = 0.26,
+        air = 0.5, drive = 2.5, low = 1.3, high = 1.2, rooms = new[] { ("minimal_muffling_02", 0.9), ("sharp_01", 0.35) }, dry = 0.5
+    },
     // W16 8.0 с четырьмя турбинами: шестнадцать мягких вспышек сливаются в низкий плотный гул.
     new MotorSpec
     {

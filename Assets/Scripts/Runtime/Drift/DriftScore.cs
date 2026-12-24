@@ -34,6 +34,25 @@ namespace ApexRacing
         public float BestRun { get; private set; }
         public float RunTime { get; private set; }
 
+        // Соревнование: вылет сжигает связку, но заезд не обрывает. Рекорд пишет только игрок.
+        public bool InContest { get; private set; }
+        private bool own = true;                           // машина игрока
+        public float RunShare => course == null ? 0f : Mathf.Clamp01(progress / (float)course.Path.points.Length);   // какую часть круга уже проехал
+
+        public void BeginContest(bool player)
+        {
+            own = player;
+            ResetRun(true);
+            InContest = true;
+        }
+
+        public void EndContest()
+        {
+            InContest = false;
+            ResetRun(true);
+            own = true;
+        }
+
         public event Action<DriftEvent, int> Happened;
 
         private Vehicle vehicle;
@@ -146,26 +165,36 @@ namespace ApexRacing
             if (!onCourse)
             {
                 lastIndex = -1;
-                if (RunActive) CancelRun();
+                if (RunActive && !InContest) CancelRun();
                 return;
             }
             float before = lineDistance;
             lineDistance = Vector3.Dot(transform.position - course.Path.Point(0), course.Path.Direction(0));
             int count = course.Path.points.Length;
-            if (lastIndex < 0) { lastIndex = nearest; return; }
+            if (lastIndex < 0)
+            {
+                lastIndex = nearest;
+                if (InContest && RunActive) progress = nearest;       // вернулся на трассу: круг продолжается с этого места
+                return;
+            }
             int step = nearest - lastIndex;
             if (step > count / 2) step -= count;
             if (step < -count / 2) step += count;
             bool crossed = (nearest < 4 || nearest > count - 4) && before < 0f && lineDistance >= 0f;
             lastIndex = nearest;
-            if (Mathf.Abs(step) > 8) { if (RunActive) CancelRun(); return; } // машину переставили
+            if (Mathf.Abs(step) > 8)
+            {
+                if (RunActive && InContest) progress = nearest;
+                else if (RunActive) CancelRun();
+                return;
+            } // машину переставили
 
             if (RunActive)
             {
                 RunTime += dt;
                 progress += step;
                 if (crossed && progress >= count - 8) FinishRun();
-                else if (progress < -8) CancelRun();
+                else if (progress < -8 && !InContest) CancelRun();
                 else
                 {
                     float place = Place(nearest);
@@ -184,7 +213,7 @@ namespace ApexRacing
         {
             if (Chain > 0f) BankChain();
             RunActive = true;
-            LooseProp.PutAllBack();     // столбики, сбитые в прошлой попытке
+            if (own) LooseProp.PutAllBack();     // столбики, сбитые в прошлой попытке
             RunPoints = RunTime = 0f;
             progress = 0;
             furthest = float.MinValue;
@@ -197,7 +226,7 @@ namespace ApexRacing
             if (Chain > 0f) BankChain();
             RunActive = false;
             LastRun = RunPoints;
-            bool record = LastRun > BestRun;
+            bool record = own && LastRun > BestRun;
             if (record)
             {
                 BestRun = LastRun;
@@ -245,6 +274,13 @@ namespace ApexRacing
         // Машину переставили клавишей: недоделанный занос и заезд не считаются.
         public void ResetRun(bool forgetResult = false)
         {
+            if (InContest && RunActive)
+            {
+                LoseChain();
+                newGround = true;
+                lastIndex = -1;
+                return;
+            }
             ClearChain();
             CancelRun();
             ForgetClips();

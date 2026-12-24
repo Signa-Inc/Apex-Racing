@@ -48,7 +48,6 @@ namespace ApexRacing
         public static float SteeringHelp { get; private set; } = 1.25f;
         public static float DriftSteering { get; private set; } = 1f;
         public static bool Arcade { get; private set; }
-        public static int Difficulty { get; private set; } = 1;       // 0 — лёгкая, 3 — профи
         public static int DayPart { get; private set; } = 1;          // день, закат, ночь
         public static bool ManualGearbox { get; private set; }
         public static bool StartHelp { get; private set; } = true;    // без пробуксовки с места
@@ -89,8 +88,6 @@ namespace ApexRacing
         {
             new GameOption { id = "driving", group = Game, title = "Вождение", hint = "Аркада — машина цепкая и послушная, дрифт лёгкий и долгий. Реализм — настоящие шины, ошибок не прощает",
                 names = new[] { "Аркада", "Реализм" }, standard = DemoRun.Realism ? 1 : 0, apply = i => Arcade = i == 0 },
-            new GameOption { id = "level", group = Game, title = "Сложность", hint = "Мастерство соперников в гонке и в драге. Машины у них под стать твоей",
-                names = new[] { "Лёгкая", "Средняя", "Сложная", "Профи" }, standard = 1, apply = i => Difficulty = i },
             new GameOption { id = "time", group = Game, title = "Время суток", hint = "Ночью и на закате горят фонари, витрины и фары",
                 names = new[] { "День", "Закат", "Ночь" }, standard = 1, apply = i => DayPart = i },
             new GameOption { id = "gearbox", group = Game, title = "Коробка передач", hint = "С ручной передачи переключаешь сам: E выше, Q ниже",
@@ -163,7 +160,7 @@ namespace ApexRacing
 
             new GameOption { id = "mirror", group = Effects, title = "Отражения домов на кузове", hint = "В городе лак отражает улицу вокруг, а не только небо",
                 names = new[] { "Нет", "Раз в секунду", "Всегда" }, levels = new[] { 0, 1, 2, 2 }, apply = i => Mirror = i },
-            new GameOption { id = "wet", group = Effects, title = "Отражения в асфальте", hint = "Ночью и на закате дорога влажная, в ней видны огни, витрины и машины",
+            new GameOption { id = "wet", group = Effects, title = "Отражения в асфальте", hint = "Ночью дорога чуть влажная, в ней видны огни, витрины и машины",
                 names = new[] { "Нет", "Простые", "Чёткие", "Ультра" }, levels = new[] { 0, 1, 2, 3 }, apply = i => RoadMirror = i },
 
             new GameOption { id = "vsync", group = Display, title = "Вертикальная синхронизация", hint = "Кадр не рвётся, но FPS не выше частоты монитора",

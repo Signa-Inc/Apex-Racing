@@ -14,6 +14,8 @@ namespace ApexRacing
         private readonly PlateButton start;
         private ChoiceList rows;
         private RaceKind kind;
+        private bool fromRoad;                      // открыли на метке прямо за рулём, а не из меню
+        private RaceChoice format;                  // на метке трассы: гонка или на время
         private int openedFrame;
 
         public bool IsOpen => style.display == DisplayStyle.Flex;
@@ -89,9 +91,23 @@ namespace ApexRacing
             if (Time.frameCount != openedFrame) Launch();
         }
 
-        public void Open(RaceKind raceKind)
+        public void Open(RaceKind raceKind, bool road = false)
         {
             kind = raceKind;
+            fromRoad = road;
+            format = road && kind == RaceKind.Circuit ? new RaceChoice("format", "Заезд", 0, "Гонка", "На время") : null;
+            Fill();
+            rows.First();
+            ShowTrack();
+            BringToFront();
+            style.display = DisplayStyle.Flex;
+            panel?.visualTree.RegisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
+            panel?.visualTree.RegisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
+            Focus();
+        }
+
+        private void Fill()
+        {
             openedFrame = Time.frameCount;
             RaceControl race = session.race;
             slot.Clear();
@@ -103,29 +119,61 @@ namespace ApexRacing
                 title.text = "Свободная езда";
                 AddChoice(race.FreePlace);
             }
+            else if (kind == RaceKind.Drag) title.text = "Драг";
+            else if (kind == RaceKind.Drift)
+            {
+                title.text = "Дрифт";
+                AddChoice(race.DriftMode, true);
+            }
             else
             {
                 title.text = kind == RaceKind.Circuit ? "Гонка" : "На время";
-                AddChoice(race.Place);
+                if (format != null) AddChoice(format, true);
+                if (!fromRoad) AddChoice(race.Place);
             }
-            if (kind == RaceKind.Circuit)
-            {
-                AddChoice(race.RivalCount);
-                AddChoice(race.Laps);
-            }
+            bool contest = kind == RaceKind.Drift && race.DriftMode.Value == 0;
+            if (kind == RaceKind.Circuit || contest) AddChoice(race.RivalCount);
+            if (kind == RaceKind.Circuit) AddChoice(race.Laps);
+            if (contest) AddChoice(race.Runs);
+            if (kind == RaceKind.Circuit || kind == RaceKind.Drag || contest) AddChoice(race.Level);
             slot.style.height = rows.contentContainer.childCount * 76;
-            rows.First();
-            ShowTrack();
-            BringToFront();
-            style.display = DisplayStyle.Flex;
-            panel?.visualTree.RegisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
-            panel?.visualTree.RegisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
-            Focus();
         }
+
+        private static readonly string[] LevelNotes =
+        {
+            "Соперники осторожничают и часто ошибаются", "Соперники едут ровно, но место уступают", "Соперники едут быстро, ошибаться нельзя", "Соперники едут на пределе"
+        };
+
+        private static readonly string[] DragNotes =
+        {
+            "Соперник заметно медленнее, можно ошибиться на старте", "Соперник едет почти наравне с тобой", "Соперник чуть быстрее: нужен чистый старт", "Соперник быстрее: выиграет только идеальный заезд"
+        };
 
         private void ShowTrack()
         {
             RaceControl race = session.race;
+            record.style.display = DisplayStyle.None;
+            if (kind == RaceKind.Drag)
+            {
+                sketch.Show(null);
+                course.text = "Четверть мили";
+                length.text = "402 метра по прямой";
+                about.text = DragNotes[race.Level.Value] + ". Соперник каждый раз другой, и его машину готовят под твою: мотор, шины, вес";
+                return;
+            }
+            if (kind == RaceKind.Drift)
+            {
+                TrackPath drift = session.driftCourse.Path;
+                sketch.Show(drift);
+                course.text = "Дрифт-трасса";
+                length.text = $"{drift.points.Length * drift.spacing / 1000f:0.0} км, ширина {drift.width:0} м".Replace('.', ',');
+                about.text = race.DriftMode.Value == 0 ? "Машины уходят на трассу по одной, ты последний. Побеждает тот, у кого больше очков за все заезды. " + LevelNotes[race.Level.Value]
+                    : "Без соперников и без времени. Очки за угол и скорость, чем дольше занос, тем больше множитель";
+                record.text = session.drift.BestRun > 0f ? $"Рекорд  {DriftHud.Number(session.drift.BestRun)}" : "Рекорда пока нет";
+                record.style.color = session.drift.BestRun > 0f ? Best : Soft;
+                record.style.display = DisplayStyle.Flex;
+                return;
+            }
             Course chosen = kind == RaceKind.None ? session.CourseIn(RaceControl.FreeAreas[race.FreePlace.Value]) : race.Course;
             sketch.Show(chosen.path);
             course.text = chosen.title;
@@ -138,7 +186,7 @@ namespace ApexRacing
                 sketch.Show(session.city.ring);
                 length.text = $"{session.city.xs.Length} улиц на {session.city.zs.Length}";
             }
-            if (kind == RaceKind.Circuit) about.text += $". Стартуешь последним. Сложность: {GameOptions.Find("level").ValueName.ToLower()}, меняется в настройках";
+            if (kind == RaceKind.Circuit) about.text += ". Стартуешь последним. " + LevelNotes[race.Level.Value];
             record.style.display = kind == RaceKind.Trial ? DisplayStyle.Flex : DisplayStyle.None;
             if (kind != RaceKind.Trial) return;
 
@@ -154,7 +202,8 @@ namespace ApexRacing
             panel?.visualTree.UnregisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
             panel?.visualTree.UnregisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
             style.display = DisplayStyle.None;
-            session.menu.ShowCard(true);
+            if (fromRoad) session.LeaveRoadPanel();
+            else session.menu.ShowCard(true);
         }
 
         private void Launch()
@@ -166,20 +215,35 @@ namespace ApexRacing
                 session.menu.Drive(RaceControl.FreeAreas[session.race.FreePlace.Value]);
                 return;
             }
-            session.SuitCar(session.race.InRally);
-            session.SuitSetup(session.race.Course.area);
+            if (kind == RaceKind.Drift && session.race.DriftMode.Value == 1)
+            {
+                session.menu.Drive(Area.Drift);
+                return;
+            }
+            bool track = kind == RaceKind.Trial || kind == RaceKind.Circuit;
+            session.SuitCar(track && session.race.InRally);
+            session.SuitSetup(kind == RaceKind.Drift ? Area.Drift : track ? session.race.Course.area : Area.Ground);
             session.menu.Close(true);
             if (kind == RaceKind.Trial) session.race.StartTrial();
+            else if (kind == RaceKind.Drag) session.race.StartDrag();
+            else if (kind == RaceKind.Drift) session.race.StartDrift();
             else session.race.StartCircuit();
         }
 
-        private void AddChoice(RaceChoice choice)
+        // changes — от этой строки зависит, какие строки стоят ниже.
+        private void AddChoice(RaceChoice choice, bool changes = false)
         {
             Label value = null;
             void Turn(int step)
             {
                 choice.Value = (choice.Value + step + choice.names.Length) % choice.names.Length;
                 value.text = choice.names[choice.Value];
+                if (choice == format) kind = format.Value == 0 ? RaceKind.Circuit : RaceKind.Trial;
+                if (changes)
+                {
+                    Fill();
+                    rows.First();
+                }
                 ShowTrack();
             }
             value = rows.AddStepper(choice.title, "", Turn, choice.id).value;

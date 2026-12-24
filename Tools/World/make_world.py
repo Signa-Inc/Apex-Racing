@@ -1,12 +1,13 @@
-# Холмы вокруг полигона, раллийная дорога, перевал, лесное кольцо, деревья, трава и камни. Результат читает WorldBuilder.cs.
+# Холмы вокруг полигона, раллийная дорога, перевал, лесное и сельское кольца, поля, соединительные дороги, деревья, трава и камни.
+# Результат читает WorldBuilder.cs, поля и дороги между местами — Countryside.cs.
 # Запуск из корня проекта: python -P Tools/World/make_world.py [картинка для просмотра]
-import re, sys
+import os, re, sys
 import numpy as np
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 from PIL import Image
 
-OUT = 'Assets/Art/World/'
+OUT = os.environ.get('WORLD_OUT', 'Assets/Art/World/')
 N, STEP = 2049, 2.0                       # точек по стороне, м между ними
 X0, Z0 = 290 - 2048, 320 - 2048           # угол карты
 HEIGHT, GROUND = 420.0, -0.03             # полная высота карты и уровень плоской части
@@ -70,7 +71,7 @@ roads = flat.copy()
 block(-180, -5, -20, 140); block(-314, -179, -7, 7); block(0, 45, -30, 115); block(-570, -520, -70, -20)
 block(470, 675, 440, 460)
 paved = nd.distance_transform_edt(flat).astype(np.float32) * STEP      # до асфальта полигона
-CITY = (640, 1853, -212, 633)                # x от и до, z от и до: те же числа, что в CityBuilder
+CITY = (640, 1853, -572, 633)                # x от и до, z от и до: те же числа, что в CityBuilder
 block(*CITY)
 away = nd.distance_transform_edt(flat).astype(np.float32) * STEP       # до любой постройки
 GARAGE = 60
@@ -165,6 +166,13 @@ def bends(line, step):
     u, v = line - a, b - line
     return np.arctan2(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0], (u * v).sum(1)) / (3 * step)
 
+# Долина к югу от города: вместо случайных холмов — пологие увалы, на которых помещаются поля.
+def within(x0, x1, z0, z1, feather): return smooth(0, feather, X - x0) * smooth(0, feather, x1 - X) * smooth(0, feather, Z - z0) * smooth(0, feather, z1 - Z)
+rng, main = np.random.default_rng(77), rng
+vale = within(960, 2130, -1560, -560, 150)
+land = land * (1 - vale) + (2 + 11 * smooth(0.25, 0.75, noise(560, 3, 0.35))) * smooth(28, 150, away) * vale
+rng = main
+
 PASS = [(-150, -560, 60), (360, -545, 70), (600, -600, 60), (680, -700, 45),
     (390, -745, 17), (384, -780, 17), (690, -815, 17), (694, -851, 17), (420, -900, 17), (416, -935, 17), (730, -965, 18), (734, -1002, 18),
     (560, -1050, 50), (430, -1025, 40), (300, -1110, 40), (370, -1230, 35), (250, -1330, 45), (120, -1270, 35), (30, -1375, 40), (-110, -1385, 50),
@@ -174,12 +182,19 @@ FOREST = [(-1020, 640, 60), (-1020, 250, 45), (-930, 150, 30), (-1010, 60, 28), 
     (-1120, -560, 32), (-1290, -540, 45), (-1330, -390, 18), (-1230, -330, 18), (-1260, -215, 26), (-1400, -200, 40), (-1480, -60, 60), (-1360, 40, 24), (-1420, 150, 24),
     (-1300, 230, 30), (-1200, 130, 26), (-1130, 230, 30), (-1210, 380, 35), (-1420, 380, 30), (-1470, 500, 24), (-1360, 570, 24), (-1340, 720, 45), (-1150, 800, 60)]
 
+COUNTRY = [(1250, -694, 60), (1520, -680, 80), (1640, -790, 40), (1800, -700, 45), (1950, -780, 50), (1900, -930, 35), (1980, -1060, 45), (1920, -1290, 55), (1590, -1290, 150),
+    (1240, -1370, 55), (1110, -1250, 45), (1230, -1120, 35), (1130, -1000, 40), (1200, -860, 45), (1130, -700, 45)]
+# Дороги между местами. Концы лежат на полотне двух дорог, высота концов берётся оттуда же.
+LINKS = {'south': [(1450, -517), (1450, -600), (1450, -684)], 'north': [(1450, 577), (1450, 740), (1392, 880), (1305, 992)],
+    'valley': [(50, -428), (56, -490), (60, -553)], 'field': [(655, -664), (800, -702), (960, -738), (1080, -766), (1163, -778)],
+    'grove': [(-712, 62), (-800, 40), (-880, -5), (-966, -8)], 'hills': [(150, 1060), (152, 1140), (178, 1222)]}
+
 def grade(up, step, most):
     """Профиль без подъёмов круче most."""
     n = len(up); gap = np.abs(np.arange(n)[:, None] - np.arange(n)[None]); gap = np.minimum(gap, n - gap) * step * most
     return ((up[None] + gap).min(1) + (up[None] - gap).max(1)) / 2
 
-def carve(land, line, up, half, reach):
+def carve(land, line, up, half, reach, closed=True):
     """Подгоняет холм под дорогу: рядом земля вровень с полотном, дальше склон без ступенек между соседними витками."""
     lo, hi = line.min(0) - reach - 40, line.max(0) + reach + 40
     a, b = cell(lo[0], lo[1]), cell(hi[0], hi[1])
@@ -194,7 +209,7 @@ def carve(land, line, up, half, reach):
         base[k:k + 4000] = (w * up).sum(1) / w.sum(1)
     shape = x[coarse].shape
     base = nd.map_coordinates(base.reshape(shape), [np.arange(x.shape[0])[:, None] / 4 * np.ones(x.shape), np.arange(x.shape[1])[None] / 4 * np.ones(x.shape)], order=1, mode='nearest')
-    ring = np.vstack([line, line[:1]]); n = len(line); at = np.arange(0, n, 0.25)
+    ring = np.vstack([line, line[:1]]); n = len(line); at = np.arange(0, n if closed else n - 1, 0.25)
     road = np.stack([np.interp(at, np.arange(n + 1), ring[:, k]) for k in (0, 1)], 1); tall = np.interp(at, np.arange(n + 1), np.r_[up, up[0]])
     d, i = cKDTree(road).query(np.stack([x.ravel(), z.ravel()], 1), workers=2)
     d = d.reshape(x.shape).astype(np.float32); target = tall[i].reshape(x.shape)
@@ -229,6 +244,88 @@ for name, corners, half, most, reach in (('pass', PASS, 4.6, 0.10, 330), ('fores
     k = bends(line, gap)
     paths[name] = (line, tall, half, carve(land, line, tall, half, reach))
     print(f'{name}: {len(line) * gap:.0f} m, height {tall.min():.0f}..{tall.max():.0f} m, steepest {100 * abs(np.diff(tall)).max() / gap:.1f}%, tightest R {1 / abs(k).max():.1f} m, bends tighter than 40 m: {nd.label(abs(k) > 1 / 40)[1]}')
+# --- Сельское кольцо, соединительные дороги и поля ---
+rng, main = np.random.default_rng(78), rng
+soft = nd.gaussian_filter(land, 18)
+line, gap = rounded(COUNTRY, 4.0)
+tall = nd.gaussian_filter1d(grade(nd.gaussian_filter1d(np.maximum(natural(line), 1.5), 10, mode='wrap'), gap, 0.05), 9, mode='wrap')
+near0 = np.exp(-(((np.arange(len(line)) - 6 + len(line) // 2) % len(line) - len(line) // 2) * gap / 45.0) ** 2)
+tall = tall * (1 - near0) + tall[6] * near0
+old = land.copy(); hold = smooth(60, 20, paths['pass'][3])
+paths['country'] = (line, tall, 4.4, carve(land, line, tall, 4.4, 130))
+land = land * (1 - hold) + old * hold
+print(f"country: {len(line) * gap:.0f} m, height {tall.min():.0f}..{tall.max():.0f} m, tightest R {1 / abs(bends(line, gap)).max():.1f} m")
+
+# К городу и полигону холмы спускаются полого: дальше эта полоса становится плоской, и без спуска на краю получался отвесный обрыв.
+near = np.minimum.reduce([d for _, _, _, d in paths.values()] + [far])
+land = land * np.maximum(smooth(30, 125, away), smooth(42, 12, near) * smooth(28, 50, away))
+
+ends = [(l, t) for l, t, _, _ in paths.values()] + [(way, up)]
+def level_at(p):
+    best = min(((np.hypot(*(l - p).T).min(), t[np.argmin(np.hypot(*(l - p).T))]) for l, t in ends), key=lambda v: v[0])
+    return best[1] if best[0] < 12 else None                               # None — полигон и город, они лежат на нуле
+others = np.minimum(np.minimum(far, paved), np.minimum.reduce([d for _, _, _, d in paths.values()]))
+links = {}
+for name, corners in LINKS.items():
+    P = np.array(corners, float); dense = []
+    Q = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    for i in range(1, len(Q) - 2):
+        for u in np.linspace(0, 1, 60, endpoint=False):
+            a, b, c, d = Q[i - 1:i + 3]
+            dense.append(0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3))
+    dense = np.array(dense + [P[-1]]); ran = np.r_[0, np.cumsum(np.linalg.norm(np.diff(dense, axis=0), axis=1))]
+    count_ = int(round(ran[-1] / 4)) + 1; at = np.linspace(0, ran[-1], count_)
+    line = np.stack([np.interp(at, ran, dense[:, k]) for k in (0, 1)], 1); gap = ran[-1] / (count_ - 1)
+    h0, h1 = level_at(P[0]), level_at(P[-1])
+    # У полигона и города земля плоская ещё 30 м, подъём начинается за ними.
+    clear = np.flatnonzero(nd.map_coordinates(away, [(line[:, 1] - Z0) / STEP, (line[:, 0] - X0) / STEP], order=1) > 33)
+    a, b = 0.02 if h0 is not None else clear[0] / count_, 0.98 if h1 is not None else clear[-1] / count_
+    h0, h1 = h0 or 0.0, h1 or 0.0
+    t = np.linspace(0, 1, count_); u = np.clip((t - a) / (b - a), 0, 1)
+    straight = h0 + (h1 - h0) * nd.gaussian_filter1d(u, max(1.5, 0.05 * count_), mode='nearest')
+    tall = straight + np.clip(natural(line) - straight, -12, 12) * smooth(a, 0.5, t) * smooth(b, 0.5, t) * min(0.5, ran[-1] / 700)
+    tall = straight + nd.gaussian_filter1d(tall - straight, 6, mode='nearest') * smooth(0, 0.1, t) * smooth(1, 0.9, t)
+    old = land.copy(); hold = np.maximum(smooth(26, 10, others), smooth(46, 32, away))
+    d = carve(land, line, tall, 4.0, 90, closed=False)
+    land = land * (1 - hold) + old * hold
+    links[name] = (line, tall, 4.0, d)
+    print(f'link {name}: {ran[-1]:.0f} m, height {h0:.0f}..{h1:.0f} m, steepest {100 * abs(np.diff(tall)).max() / gap:.1f}%')
+
+# Поля: ряды прямоугольников под одним углом, где не мешают дороги и деревня. Каждое лежит на своей ровной плоскости.
+country = np.minimum(paths['country'][3], np.minimum.reduce([links['south'][3], links['field'][3]]))
+VILLAGE = (1235, 1905, -1420, -1225)
+homes = within(VILLAGE[0] - 10, VILLAGE[1] + 10, VILLAGE[2], VILLAGE[3], 6)
+FIELD_ANGLE = 7.0
+fields, tilled = [], np.zeros((N, N), np.float32)
+c, s = np.cos(np.radians(FIELD_ANGLE)), np.sin(np.radians(FIELD_ANGLE))
+U, V = (X - 1550) * c - (Z + 1000) * s, (X - 1550) * s + (Z + 1000) * c      # оси вдоль и поперёк полей
+flank = paths['pass'][3]
+row = -620.0
+while row < 480:
+    deep = float(rng.choice([72, 88, 104])); u = -560.0 + rng.random() * 30
+    while u < 620:
+        placed = False
+        for wide in (190.0, 150.0, 110.0, 76.0):
+            inside = (U > u) & (U < u + wide) & (V > row) & (V < row + deep)
+            if inside.sum() < 100 or country[inside].min() < 17 or away[inside].min() < 45 or flank[inside].min() < 300 or homes[inside].max() > 0.5 or vale[inside].min() < 0.55: continue
+            a, b = X[inside], Z[inside]; h = land[inside]
+            if np.ptp(h) > 13: continue
+            k = np.linalg.lstsq(np.stack([a - 1550, b + 1000, np.ones(len(a))], 1), h, rcond=None)[0]
+            out = np.maximum(np.maximum(u - U, U - u - wide), np.maximum(row - V, V - row - deep))
+            near = smooth(16, 0, out)
+            plane = k[0] * (X - 1550) + k[1] * (Z + 1000) + k[2]
+            land = land * (1 - near) + plane * near
+            mu, mv = u + wide / 2, row + deep / 2
+            fields.append((1550 + mu * c + mv * s, -1000 - mu * s + mv * c, wide, deep, FIELD_ANGLE, int(rng.choice([0, 0, 1, 2, 2, 3]))))
+            tilled = np.maximum(tilled, smooth(3, 0, out)); placed = True
+            u += wide + 9
+            break
+        if not placed: u += 12
+    row += deep + 9
+print(f'fields {len(fields)}, {sum(f[2] * f[3] for f in fields) / 1e4:.0f} ha')
+paths.update(links)
+rng = main
+
 # Общее расстояние до ближайшей дороги, приведённое к ширине раллийной: ниже им пользуются лес, трава и камни.
 tarmac = np.full((N, N), 1e3, np.float32)
 for line, tall, half, d in paths.values(): tarmac = np.minimum(tarmac, d - half + ROAD)
@@ -246,7 +343,19 @@ for _ in range(220):
 gentle = nd.gaussian_filter(gentle, 1.6)
 land = gentle + (land - gentle) * smooth(0.35, 0.8, pull)
 land = np.maximum(land, 0)
+print(f'step at the flat edge {land[(away >= 28) & (away < 30)].max():.2f} m')
 land[away < 30] = 0
+for name in LINKS:
+    line, tall, half, d = paths[name]
+    # Последние метры лежат на откосе чужой дороги: там полотно ложится на готовую землю, а не висит над ней.
+    ran = np.arange(len(line)) * np.linalg.norm(line[1] - line[0]); end = np.minimum(ran, ran[-1] - ran)
+    ground = nd.map_coordinates(land, [(line[:, 1] - Z0) / STEP, (line[:, 0] - X0) / STEP], order=1) + 0.1 * smooth(2, 12, end)
+    rest = smooth(40, 24, end)
+    tall = tall * (1 - rest) + (ground * smooth(1, 9, end) + tall * smooth(9, 1, end)) * rest
+    tall = np.r_[tall[0], nd.gaussian_filter1d(tall, 0.8, mode='nearest')[1:-1], tall[-1]]
+    paths[name] = (line, tall, half, d)
+    over = nd.map_coordinates(land, [(line[:, 1] - Z0) / STEP, (line[:, 0] - X0) / STEP], order=1) - tall
+    print(f'link {name}: ground above the road {over.max():.2f} m, below {-over.min():.2f} m')
 
 level = np.round(land / HEIGHT * 32766).astype(int) + LEVEL
 level = np.clip(level, 0, 32766)
@@ -255,6 +364,7 @@ slope = np.hypot(*np.gradient(nd.gaussian_filter(height, 0.7), STEP))
 
 # --- Слои земли: трава, лесная подстилка, скала, грунт ---
 patch, wood = noise(140, 3), noise(330, 4)
+wood = wood - 0.16 * vale * smooth(260, 60, np.minimum(country, 260))        # в долине лес отступает к краям
 far = np.where(np.isinf(far), 1e3, far)
 gravel = far
 far = np.minimum(far, tarmac)
@@ -269,7 +379,7 @@ layers /= layers.sum(-1, keepdims=True)
 half = layers[:2048, :2048].reshape(1024, 2, 1024, 2, 4).mean((1, 3))
 
 # --- Трава: сколько кустиков на клетке 2×2 м ---
-open_ = smooth(7.5, 11, paved) * smooth(ROAD + 1.2, ROAD + 3.2, far) * (away > 0) * smooth(0.6, 0.4, slope) * (1 - 0.75 * forest) * (1 - 0.8 * smooth(.3, .8, layers[..., 3]))
+open_ = (1 - tilled) * smooth(7.5, 11, paved) * smooth(ROAD + 1.2, ROAD + 3.2, far) * (away > 0) * smooth(0.6, 0.4, slope) * (1 - 0.75 * forest) * (1 - 0.8 * smooth(.3, .8, layers[..., 3]))
 grass = np.round(np.clip(open_ * (0.45 + 0.9 * noise(26, 2)) * 4, 0, 6)).astype(np.uint8)[:2048, :2048]
 grass[(X[:2048, :2048] > CITY[0]) & (X[:2048, :2048] < CITY[1]) & (Z[:2048, :2048] > CITY[2]) & (Z[:2048, :2048] < CITY[3])] = 0
 
@@ -286,16 +396,15 @@ def scatter(amount, chance, gap):
             if j > i: taken[j] = True
     return x[~taken], z[~taken]
 
-safe = smooth(ROAD + 5.5, ROAD + 9, far) * smooth(24, 34, away)
+safe = smooth(ROAD + 5.5, ROAD + 9, far) * smooth(24, 34, away) * (tilled < 0.02) * (homes < 0.02)
 border = smooth(ROAD + 45, ROAD + 12, far) * smooth(0.42, 0.52, wood)       # вдоль ралли лес стоит гуще: так скорость заметнее
 view = smooth(1900, 900, np.hypot(X - 290, Z - 900))
 trees = scatter(260000, np.clip(forest * (0.30 + 0.50 * view) + border * 0.7 + 0.016, 0, 1) * safe * smooth(0.8, 0.6, slope) * smooth(230, 170, height), 4.6)
-rocks = scatter(26000, np.clip(rock * 0.25 + smooth(ROAD + 30, ROAD + 8, far) * 0.10 + 0.006, 0, 1) * smooth(ROAD + 3.5, ROAD + 5, far) * smooth(24, 34, away), 6.0)
+rocks = scatter(26000, np.clip(rock * 0.25 + smooth(ROAD + 30, ROAD + 8, far) * 0.10 + 0.006, 0, 1) * smooth(ROAD + 3.5, ROAD + 5, far) * smooth(24, 34, away) * (tilled < 0.02) * (homes < 0.02), 6.0)
 kind = nd.map_coordinates(noise(260, 3), [(trees[1] - Z0) / STEP, (trees[0] - X0) / STEP], order=1)
 kinds = np.where(kind + rng.normal(0, 0.06, len(kind)) > 0.52, rng.integers(0, 3, len(kind)), 3 + rng.integers(0, 3, len(kind)))
 print(f'trees {len(trees[0])}, rocks {len(rocks[0])}, grass tufts {int(grass.sum())}')
 
-import os
 os.makedirs(OUT, exist_ok=True)
 level.astype('<u2').tofile(OUT + 'height.bytes')
 np.round(half * 255).astype(np.uint8).tofile(OUT + 'layers.bytes')
@@ -306,6 +415,7 @@ np.concatenate([np.stack([way[:, 0], up + GROUND + 0.02, way[:, 1]], 1).ravel(),
 
 for name, (line, tall, half, _) in paths.items():
     np.stack([line[:, 0], tall + GROUND + 0.02, line[:, 1]], 1).astype('<f4').tofile(OUT + name + '.bytes')
+np.array(fields, '<f4').tofile(OUT + 'fields.bytes')
 
 if len(sys.argv) > 1:
     light = np.clip(0.55 + 0.9 * (np.gradient(height, STEP)[1] - np.gradient(height, STEP)[0]), 0.1, 1.2)

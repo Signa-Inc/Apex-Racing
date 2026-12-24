@@ -16,6 +16,84 @@ namespace ApexRacing.Tests
             made.Clear();
         }
 
+        // Против любой машины, даже Chiron, в драге найдётся ровня: соперника готовят, пока он не поедет за нужное время.
+        [TestCase("vaz2107"), TestCase("s15"), TestCase("f40"), TestCase("vanta"), TestCase("chiron"), TestCase("gemera")]
+        public void DragAlwaysHasAWorthyRival(string id)
+        {
+            CarInfo mine = CarLibrary.Find(id);
+            foreach (int preset in new[] { 0, 1 })
+            {
+                float time = DragEstimate.Time(mine.Presets[preset].Build(mine.Stock), GameSession.GripBoost);
+                foreach (float pace in new[] { 1.06f, 1.02f, 0.985f, 0.955f })
+                {
+                    int equal = 0;
+                    foreach (CarInfo info in CarLibrary.All)
+                        if (info != mine && Mathf.Abs(DragEstimate.Time(DragEstimate.Match(info, time * pace, GameSession.GripBoost), GameSession.GripBoost) - time * pace) < 0.06f) equal++;
+                    Assert.GreaterOrEqual(equal, 4, $"{id}, настройка {preset}: за {time * pace:0.00} с проезжают слишком мало машин");
+                }
+            }
+        }
+
+        private static readonly string[] Everyone = System.Array.ConvertAll(CarLibrary.All, car => car.id);
+
+        // Прикидка подбирает сопернику силы, поэтому она обязана совпадать с настоящим заездом.
+        [Test]
+        public void DragEstimateIsHonest([ValueSource(nameof(Everyone))] string id)
+        {
+            CarInfo info = CarLibrary.Find(id);
+            var said = new System.Text.StringBuilder();
+            float worst = 0f;
+            foreach (float stage in new[] { -0.5f, 0f, 0.35f, 0.7f, 1f })
+            {
+                CarSpec spec = DragEstimate.Prepare(info.Presets[0].Build(info.Stock), stage);
+                float guess = DragEstimate.Time(spec, 1f), real = -1f;
+                using (var lab = new CarLab(spec))
+                {
+                    Vehicle car = lab.car;
+                    car.Assists.launchControl = true;
+                    lab.Run(1.5f, () => { car.throttle = 1f; car.brake = 1f; car.handbrake = 1f; });
+                    car.brake = car.handbrake = 0f;
+                    float from = car.transform.position.z, left = -1f;
+                    lab.RunUntil(() =>
+                    {
+                        float way = car.transform.position.z - from;
+                        if (left < 0f && way >= 0.3f) left = lab.time;
+                        if (way < 402.64f) return false;
+                        real = lab.time - left;
+                        return true;
+                    }, 30f, () =>
+                    {
+                        car.nitro = car.ForwardSpeed > 14f;
+                        car.steer = Mathf.Clamp(-car.transform.position.x * 1.6f - Vector3.SignedAngle(Vector3.forward, car.transform.forward, Vector3.up) * 1.1f, -12f, 12f) / (1f + car.ForwardSpeed * 0.05f);
+                    });
+                }
+                said.Append($" {stage:0.00}:{guess:0.00}/{real:0.00}");
+                worst = Mathf.Max(worst, Mathf.Abs(real / guess - 1f));
+            }
+            Debug.Log($"[INFO] драг {id}:{said}");
+            Assert.Less(worst, 0.06f, said.ToString());
+        }
+
+        // Улицы на круглой карте обрезаются по кругу: снаружи не рисуется ничего.
+        [Test]
+        public void MiniMapNeverDrawsOutsideItsCircle()
+        {
+            var random = new System.Random(5);
+            Vector2 Any() => new Vector2((float)random.NextDouble() * 900f - 330f, (float)random.NextDouble() * 900f - 330f);
+            var middle = new Vector2(115f, 115f);
+            int seen = 0;
+            for (int i = 0; i < 2000; i++)
+            {
+                Vector2 a = Any(), b = Any(), from = a, to = b;
+                if (!MiniMap.CutToFace(ref a, ref b, 4f)) continue;
+                seen++;
+                Assert.Less(Vector2.Distance(a, middle), 111.1f);
+                Assert.Less(Vector2.Distance(b, middle), 111.1f);
+                Assert.Less(Mathf.Abs((a.x - from.x) * (to.y - from.y) - (a.y - from.y) * (to.x - from.x)) / Vector2.Distance(from, to), 0.05f, "отрезок сдвинулся");
+            }
+            Assert.Greater(seen, 100);
+        }
+
         // Овал: две прямые по 400 м и два разворота радиусом 60 м.
         private TrackPath Oval()
         {

@@ -49,7 +49,12 @@ namespace ApexRacing
             foreach (CarModel model in models) model.gameObject.SetActive(false);
             UseModel(models[0].id);
             foreach (float along in new[] { 1.35f, 0f, -1.35f }) neon.Add(Lamp("Neon", new Vector3(0f, 0.16f, along), 2.4f));
-            brakeLamp = Lamp("Brake Lamp", new Vector3(0f, 0.6f, -3.2f), 5f);
+            // Светит назад и вниз, на дорогу: точечная лампа заливала красным весь зад светлых машин.
+            brakeLamp = Lamp("Brake Lamp", new Vector3(0f, 0.65f, -2.65f), 6f);
+            brakeLamp.type = LightType.Spot;
+            brakeLamp.spotAngle = 140f;
+            brakeLamp.innerSpotAngle = 30f;
+            brakeLamp.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -0.7f, -1f), Vector3.up);
             brakeLamp.color = new Color(1f, 0.06f, 0.03f);
         }
 
@@ -101,8 +106,8 @@ namespace ApexRacing
                 paint.SetTexture(BaseMapId, stickers ? livery : null);
                 paint.SetColor(BaseColorId, stickers ? Color.white : look.paint);
                 paint.SetFloat(MetallicId, look.finish == 1 ? 0.5f : 0f);
-                paint.SetFloat(SmoothnessId, matte ? 0.32f : 0.62f);
-                paint.SetFloat(CoatId, matte ? 0f : 1f);
+                paint.SetFloat(SmoothnessId, matte ? 0.25f : 0.5f);
+                paint.SetFloat(CoatId, matte ? 0f : 0.45f);
             }
             Tone("CarRim", BaseColorId, look.rims);
             Tone("CarCaliper", BaseColorId, look.calipers);
@@ -198,20 +203,25 @@ namespace ApexRacing
         // Тёплый свет: стекло светится, но не превращается в белое пятно.
         public static readonly Color LampGlow = new Color(1.1f, 0.8f, 0.42f);
 
+        private float roadLamp;
+
         private void UpdateLights()
         {
             bool braking = ShowBrake || vehicle.brake > 0.05f && (Time.timeScale > 0f || Frozen);
             Color rear = braking ? brakeGlow : LightsOn ? new Color(0.9f, 0.02f, 0.012f) : Color.black;
             Tone("Taillight", EmissionId, rear);
             Tone("CarGlassRed", EmissionId, rear * 0.22f);
-            Tone("CarHeadlight", EmissionId, LightsOn ? LampGlow : Color.black);
+            // В гараже до стены и пола пара метров: дорожная яркость там слепит, поэтому фары горят вполнакала.
+            Tone("CarHeadlight", EmissionId, !LightsOn ? Color.black : Parked ? LampGlow * 0.6f : LampGlow);
             foreach (Light lamp in Model.headlights)
             {
                 lamp.enabled = LightsOn;
+                if (roadLamp <= 0f) roadLamp = lamp.intensity;
+                lamp.intensity = Parked ? 16f : roadLamp;
                 lamp.shadows = GameOptions.HeadlightShadows && !simpleLights ? LightShadows.Soft : LightShadows.None;
             }
             brakeLamp.enabled = braking || LightsOn;
-            brakeLamp.intensity = braking ? 1.7f : 0.14f;
+            brakeLamp.intensity = braking ? 2.6f : 0.2f;
             Tone("CarGlass", BaseColorId, new Color(0.004f, 0.005f, 0.006f, InsideView ? 0.12f : TintAlpha[tint]));
         }
 

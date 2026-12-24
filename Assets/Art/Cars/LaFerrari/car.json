@@ -50,6 +50,18 @@
    "smoothness": 0.4,
    "texture": "TexDetails_EXT_diff",
    "cut": false
+  },
+  {
+   "name": "Tex1A_3D_3DWheel1A_Material",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex1A_3D_3DWheel1A_Material_diff",
+   "cut": false
   }
  ]
 }

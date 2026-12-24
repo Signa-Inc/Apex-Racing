@@ -68,7 +68,7 @@ namespace ApexRacing
             if (root.layout.width < 1500f) top = Mathf.Max(top, Mathf.Max(session.hud.PanelsBottom, Mathf.Max(drift.PanelsBottom, race.PanelsBottom)) + 16f);
             area.style.top = top;
             float next = session.Place == Area.Rally ? top + 114f : top;
-            drift.MoveTo(next, session.race.Kind != RaceKind.None);
+            drift.MoveTo(next, session.race.Kind != RaceKind.None && session.race.Kind != RaceKind.Drift);
             race.PlaceCenter(next + 158f);
         }
 

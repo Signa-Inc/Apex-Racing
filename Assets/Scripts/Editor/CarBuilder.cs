@@ -57,6 +57,7 @@ namespace ApexRacing.EditorTools
             new Shape { id = "gt3", folder = "GT3", lamp = new Vector3(0.72f, 0.7f, 1.75f), exhaust = new Vector3(-0.08f, 0.28f, -2.25f), twin = true },
             new Shape { id = "f40", folder = "F40", lamp = new Vector3(0.68f, 0.62f, 1.95f), exhaust = new Vector3(0f, 0.28f, -2.12f), leather = new Color(0.4f, 0.02f, 0.012f) },
             new Shape { id = "vanta", folder = "Vanta", lamp = new Vector3(0.74f, 0.6f, 1.85f), exhaust = new Vector3(-0.68f, 0.42f, -2.26f), twin = true, leather = new Color(0.5f, 0.13f, 0.03f) },
+            new Shape { id = "ronin", folder = "Ronin", lamp = new Vector3(0.64f, 0.55f, 2.08f), exhaust = new Vector3(0.62f, 0.206f, -2.17f), leather = new Color(0.1f, 0.06f, 0.04f) },
             new Shape { id = "chiron", folder = "Chiron", lamp = new Vector3(0.72f, 0.62f, 1.95f), exhaust = new Vector3(-0.12f, 0.345f, -2.17f), twin = true, leather = new Color(0.03f, 0.06f, 0.14f) },
             new Shape { id = "laferrari", folder = "LaFerrari", lamp = new Vector3(0.75f, 0.62f, 1.75f), exhaust = new Vector3(-0.75f, 0.34f, -2.08f), twin = true, leather = new Color(0.05f, 0.05f, 0.052f) },
             new Shape { id = "revuelto", folder = "Revuelto", lamp = new Vector3(0.8f, 0.55f, 1.9f), exhaust = new Vector3(-0.19f, 0.82f, -2.23f), twin = true },
@@ -262,10 +263,10 @@ namespace ApexRacing.EditorTools
         {
             paint.SetColor("_BaseColor", color);
             paint.SetFloat("_Metallic", 0.45f);
-            paint.SetFloat("_Smoothness", 0.62f);
+            paint.SetFloat("_Smoothness", 0.5f);
             paint.SetFloat("_ClearCoat", 1f);
-            paint.SetFloat("_ClearCoatMask", 1f);
-            paint.SetFloat("_ClearCoatSmoothness", 0.95f);
+            paint.SetFloat("_ClearCoatMask", 0.45f);             // лак неполной силы: блик есть, зеркала нет
+            paint.SetFloat("_ClearCoatSmoothness", 0.86f);
             paint.EnableKeyword("_CLEARCOAT");
         }
 
@@ -494,7 +495,7 @@ namespace ApexRacing.EditorTools
         private static Dictionary<string, Material> PlainMaterials(Shape shape, ModelFacts facts)
         {
             Dictionary<string, Material> all = SilviaMaterials();
-            Material headlight = ProvingGroundBuilder.Metal("CarHeadlight Plain", new Color(0.72f, 0.74f, 0.77f), 0.86f);
+            Material headlight = ProvingGroundBuilder.Metal("CarHeadlight Plain", new Color(0.72f, 0.74f, 0.77f), 0.72f);
             Material taillight = ProvingGroundBuilder.Paint("Taillight Plain", new Color(0.3f, 0.006f, 0.006f), 0.85f);
             Glow(headlight, null);
             Glow(taillight, null);
@@ -505,7 +506,7 @@ namespace ApexRacing.EditorTools
             all["RimDark"] = ProvingGroundBuilder.Metal("CarRimDark", new Color(0.05f, 0.05f, 0.053f), 0.55f);
             all["Black"] = ProvingGroundBuilder.Paint("CarBlack", new Color(0.014f, 0.014f, 0.015f), 0.4f);
             all["Grey"] = ProvingGroundBuilder.Paint("CarGrey", new Color(0.06f, 0.06f, 0.063f), 0.35f);
-            all["Chrome"] = ProvingGroundBuilder.Metal("CarChrome", new Color(0.75f, 0.76f, 0.78f), 0.92f);
+            all["Chrome"] = ProvingGroundBuilder.Metal("CarChrome", new Color(0.75f, 0.76f, 0.78f), 0.82f);
             all["Leather"] = ProvingGroundBuilder.Paint(shape.folder + "_Leather", shape.leather, 0.35f);
             foreach (ModelFacts.Finish finish in facts.materials)
             {
@@ -567,7 +568,7 @@ namespace ApexRacing.EditorTools
                 ["Taillight"] = taillight,
                 ["Wheel"] = Part("CarWheelBadge", "Wheel", 0.2f, 0.5f, Color.white),
                 ["Tire"] = Part("CarTire", "Wheel", 0f, 0.22f, new Color(0.75f, 0.75f, 0.75f)),
-                ["Rim"] = ProvingGroundBuilder.Metal("CarRim", new Color(0.36f, 0.37f, 0.39f), 0.72f),
+                ["Rim"] = ProvingGroundBuilder.Metal("CarRim", new Color(0.36f, 0.37f, 0.39f), 0.55f),
                 ["Disc"] = disc,
                 ["Caliper"] = Part("CarCaliper", "Caliper", 0f, 0.6f, new Color(0.55f, 0.03f, 0.02f)),
                 ["CaliperBadge"] = Part("CarCaliperBadge", "CaliperBadge", 0f, 0.4f, Color.white, true),

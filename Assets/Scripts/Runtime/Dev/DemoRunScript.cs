@@ -6,6 +6,7 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Rendering;
 using UnityEngine.UIElements;
 
 namespace ApexRacing
@@ -101,7 +102,7 @@ namespace ApexRacing
                         session.AfterPlacing();
                         break;
                     case "shot": yield return Shot(ui, words[1]); break;
-                    case "screen": ui = UseScreen((int)Number(1), (int)Number(2), ui); yield return new WaitForSecondsRealtime(0.2f); break;
+                    case "screen": ui = UseScreen((int)Number(1), (int)Number(2), ui, words.Length < 4); yield return new WaitForSecondsRealtime(0.2f); break;
                     case "click":
                         Button button = root.Query<Button>().Where(b => b.text == rest && Seen(b)).First();
                         if (button == null) trouble = " НЕТ ТАКОЙ КНОПКИ";
@@ -140,6 +141,13 @@ namespace ApexRacing
                     case "record": sound.Record(); break;                       // record … save имя — общий звук игры в файл
                     case "save": Debug.Log($"[SOUND] {words[1]}: пик {sound.Save(Path.Combine(captureFolder, words[1] + ".wav")):0.00}"); break;
                     case "option": GameOptions.Set(GameOptions.Find(words[1]), (int)Number(2)); break;
+                    case "effect":          // effect Bloom intensity 0.5 — поменять обработку кадра; effect Bloom off — выключить
+                        VolumeComponent effect = session.dayTime.volume.profile.components.Find(c => c.GetType().Name == words[1]);
+                        if (effect == null) trouble = " НЕТ ТАКОГО ЭФФЕКТА";
+                        else if (words.Length == 3) effect.active = words[2] == "on";
+                        else if (effect.GetType().GetField(words[2])?.GetValue(effect) is VolumeParameter<float> knob) knob.Override(Number(3));
+                        else trouble = " НЕТ ТАКОГО ПАРАМЕТРА";
+                        break;
                     case "reflect": RenderSettings.reflectionIntensity = Number(1); break;
                     case "sun": RenderSettings.sun.intensity = Number(1); break;
                     case "paint":

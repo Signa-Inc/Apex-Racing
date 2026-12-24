@@ -2,13 +2,14 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Осевая линия замкнутой трассы: точки через равные промежутки.
+    // Осевая линия дороги: точки через равные промежутки. Трасса замкнута, у соединительной дороги (open) есть начало и конец.
     public class TrackPath : MonoBehaviour
     {
         public Vector3[] points;
         public float spacing = 4f;
         public float width = 13f;
         public float grip = 1f;          // сцепление полотна: у грунта меньше
+        public bool open;
 
         public Vector3 Point(int index) => points[Wrap(index)];
         public Vector3 Direction(int index) => (Point(index + 1) - Point(index - 1)).normalized;
@@ -63,6 +64,6 @@ namespace ApexRacing
             return Vector3.SignedAngle(before, after, Vector3.up) * Mathf.Deg2Rad / (step * spacing);
         }
 
-        private int Wrap(int index) => ((index % points.Length) + points.Length) % points.Length;
+        private int Wrap(int index) => open ? Mathf.Clamp(index, 0, points.Length - 1) : ((index % points.Length) + points.Length) % points.Length;
     }
 }

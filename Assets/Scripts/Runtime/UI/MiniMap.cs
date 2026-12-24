@@ -27,7 +27,7 @@ namespace ApexRacing
             style.width = style.height = Size;
             Round(this, Size * 0.5f);
             style.backgroundColor = Panel;
-            style.overflow = Overflow.Hidden;
+            // Круглой маской не обрезаем: на некоторых видеокартах она не работает, и улицы лезут через весь экран. Всё лишнее отсекает сам рисунок.
             face = new VisualElement { pickingMode = PickingMode.Ignore };
             Place(face, 0f, 0f, 0f, 0f);
             face.generateVisualContent += Draw;
@@ -59,7 +59,7 @@ namespace ApexRacing
             float reach = Mathf.Lerp(wide ? 190f : 120f, wide ? 330f : 200f, session.car.SpeedKmh / 200f);
             scale = Size * 0.5f / reach;
             pen.lineJoin = LineJoin.Round;
-            pen.lineCap = LineCap.Round;
+            pen.lineCap = LineCap.Butt;
 
             RaceControl race = session.race;
             City city = session.city;
@@ -71,11 +71,12 @@ namespace ApexRacing
                 foreach (float z in city.zs) Street(pen, new Vector3(city.xs[0], 0f, z), new Vector3(city.xs[city.xs.Length - 1], 0f, z));
                 if (race.Kind != RaceKind.None && race.InCity) Loop(pen, race.Path, Paper, 5f);
             }
-            if (area != Area.City || race.Kind == RaceKind.None && center.x < city.xs[0])
+            if (area != Area.City || race.Kind == RaceKind.None && !city.Contains(center, -60f))
             {
+                foreach (TrackPath link in session.links) Loop(pen, link, Road, Mathf.Max(4f, link.width * scale));
                 foreach (Course course in session.courses)
                     if (!course.InCity) Loop(pen, course.path, race.Kind != RaceKind.None && race.Path == course.path ? Paper : Road, Mathf.Max(4f, course.path.width * scale));
-                Loop(pen, session.driftCourse.Path, Road, Mathf.Max(4f, session.driftCourse.Path.width * scale));
+                Loop(pen, session.driftCourse.Path, race.Kind == RaceKind.Drift ? Paper : Road, Mathf.Max(4f, session.driftCourse.Path.width * scale));
             }
 
             if (race.Kind == RaceKind.None)
@@ -84,6 +85,14 @@ namespace ApexRacing
             if (race.Kind != RaceKind.None)
                 foreach (Vehicle rival in race.rivals)
                     if (rival.gameObject.activeSelf) Dot(pen, rival.transform.position, 5f, Accent);
+
+            // Места с карты мира. Выбранная цель видна всегда: если она далеко, прижимается к краю.
+            if (race.Kind == RaceKind.None)
+            {
+                foreach (MapPlace place in session.Places)
+                    if (place != session.Target) Dot(pen, place.position, 5f, Accent);
+                if (session.Target != null) Goal(pen, session.Target.position);
+            }
 
             // Игрок: стрелка вверх.
             Vector2 me = Spot(center);
@@ -97,14 +106,43 @@ namespace ApexRacing
             pen.Fill();
         }
 
+        private void Goal(Painter2D pen, Vector3 world)
+        {
+            Vector2 middle = Vector2.one * (Size * 0.5f), way = Spot(world) - middle;
+            Vector2 spot = middle + Vector2.ClampMagnitude(way, Size * 0.5f - 13f);
+            Dot(pen, spot, 10f, Paper);
+            Dot(pen, spot, 6.5f, Accent);
+        }
+
         private void Street(Painter2D pen, Vector3 from, Vector3 to)
         {
             pen.strokeColor = Faint;
             pen.lineWidth = Mathf.Max(4f, City.RoadHalf * 2f * scale);
+            Vector2 a = Spot(from), b = Spot(to);
+            if (!CutToFace(ref a, ref b, pen.lineWidth * 0.3f + 2f)) return;        // края широкой улицы тоже внутри
             pen.BeginPath();
-            pen.MoveTo(Spot(from));
-            pen.LineTo(Spot(to));
+            pen.MoveTo(a);
+            pen.LineTo(b);
             pen.Stroke();
+        }
+
+        // Оставляет от отрезка только то, что внутри круга карты. false — весь отрезок снаружи.
+        public static bool CutToFace(ref Vector2 a, ref Vector2 b, float margin = 0f)
+        {
+            const float middle = Size * 0.5f;
+            float radius = middle - margin;
+            Vector2 from = a - Vector2.one * middle, way = b - a;
+            float length = way.sqrMagnitude;
+            if (length < 1e-6f) return from.sqrMagnitude < radius * radius;
+            float half = Vector2.Dot(from, way) / length, rest = half * half - (from.sqrMagnitude - radius * radius) / length;
+            if (rest <= 0f) return false;
+            rest = Mathf.Sqrt(rest);
+            float enter = Mathf.Max(0f, -half - rest), leave = Mathf.Min(1f, -half + rest);
+            if (enter >= leave) return false;
+            Vector2 start = a;
+            a = start + way * enter;
+            b = start + way * leave;
+            return true;
         }
 
         private static void Dot(Painter2D pen, Vector2 place, float radius, Color color)
@@ -118,7 +156,7 @@ namespace ApexRacing
         private void Dot(Painter2D pen, Vector3 world, float radius, Color color)
         {
             Vector2 spot = Spot(world);
-            if (spot.x > -9f && spot.y > -9f && spot.x < Size + 9f && spot.y < Size + 9f) Dot(pen, spot, radius, color);
+            if ((spot - Vector2.one * (Size * 0.5f)).magnitude < Size * 0.5f - radius) Dot(pen, spot, radius, color);
         }
 
         // Рисуем только ту часть трассы, которая попадает на карту.
@@ -128,21 +166,32 @@ namespace ApexRacing
             pen.strokeColor = color;
             pen.lineWidth = width;
             line.Clear();
-            for (int i = 0; i <= path.points.Length + step - 1; i += step)
+            Vector2 last = Spot(path.Point(0));
+            for (int i = step; i <= path.points.Length + step - 1; i += step)
             {
-                Vector2 spot = Spot(path.Point(i));
-                bool near = spot.x > -40f && spot.y > -40f && spot.x < Size + 40f && spot.y < Size + 40f;
-                if (near) line.Add(spot);
-                if (near && i + step <= path.points.Length + step - 1) continue;
-                if (line.Count > 1)
+                Vector2 next = Spot(path.Point(i)), a = last, b = next;
+                bool seen = CutToFace(ref a, ref b, width * 0.3f + 2f);
+                if (seen)
                 {
-                    pen.BeginPath();
-                    pen.MoveTo(line[0]);
-                    for (int k = 1; k < line.Count; k++) pen.LineTo(line[k]);
-                    pen.Stroke();
+                    if (line.Count == 0) line.Add(a);
+                    line.Add(b);
                 }
-                line.Clear();
+                if (!seen || b != next) Finish(pen);       // дорога вышла за край карты
+                last = next;
             }
+            Finish(pen);
+        }
+
+        private void Finish(Painter2D pen)
+        {
+            if (line.Count > 1)
+            {
+                pen.BeginPath();
+                pen.MoveTo(line[0]);
+                for (int k = 1; k < line.Count; k++) pen.LineTo(line[k]);
+                pen.Stroke();
+            }
+            line.Clear();
         }
     }
 }

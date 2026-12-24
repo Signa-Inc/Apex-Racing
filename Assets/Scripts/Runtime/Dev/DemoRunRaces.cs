@@ -30,6 +30,8 @@ namespace ApexRacing
             string part = Path.GetFileName(captureFolder);
             if (part == "cars") yield return CarsRun(ui, root);
             else if (part == "replay") yield return ReplayTest(ui);
+            else if (part.StartsWith("duel")) yield return Duels(part[4] - '0');
+            else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
             else if (part == "cones") yield return PushedCones();
             else if (part == "city") yield return CityViews(ui);
             else if (part == "citytraffic") yield return CityTraffic(ui);
@@ -110,6 +112,8 @@ namespace ApexRacing
             yield return Shot(ui, "a4_free_panel");
             yield return Click(ButtonNamed(root, "Назад"));
             yield return Click(ButtonNamed(root, "Драг"));
+            yield return Shot(ui, "a5_drag_panel");
+            yield return Click(root.Q<Button>("race-start"));
             Check("драг начался из меню", race.Drag != null && !session.menu.IsOpen && Time.timeScale == 1f, 0f);
             yield return DragRun(ui);
         }
@@ -156,7 +160,7 @@ namespace ApexRacing
             for (int i = 0; i < cars.Length; i++)
             {
                 race.ForcedRival = cars[i] == 0 ? null : CarLibrary.All[cars[i] - 1];
-                GameOptions.Set(GameOptions.Find("level"), levels[i]);
+                session.race.Level.Value = levels[i];
                 race.StartDrag();
                 CarInfo met = race.InfoOf(race.rivals[0]);
                 if (cars[i] == 0) Check($"случайный соперник новый: {met.title}", met != before && met != session.Info, 0f);
@@ -166,6 +170,76 @@ namespace ApexRacing
                 Check("соперник финишировал", race.Drag.Rival.Finished, race.Drag.Rival.splits[4]);
             }
             Time.timeScale = 1f;
+        }
+
+        // Каждая машина на каждом уровне: соперника готовят под неё, поэтому на «Профи» он обязан быть быстрее даже у гиперкаров.
+        private IEnumerator Duels(int part)
+        {
+            RaceControl race = session.race;
+            string[][] sets = { new[] { "chiron", "s15", "p911" }, new[] { "gemera", "vaz2107", "vanta" }, new[] { "laferrari", "s1", "gt500" } };
+            foreach (string id in sets[part])
+            {
+                session.ChooseCar(CarLibrary.Find(id));
+                for (int level = 0; level < 4; level++)
+                {
+                    race.Level.Value = level;
+                    race.StartDrag();
+                    Time.timeScale = 1f;
+                    Press(Key.W, Key.Space);
+                    while (race.Drag.Clock < 0.22f) yield return null;
+                    Press(Key.W);
+                    Time.timeScale = 3f;
+                    while (race.Drag.State != DragRace.Phase.Finished) yield return null;
+                    Press();
+                    DragRace.Runner player = race.Drag.Player, rival = race.Drag.Rival;
+                    float ahead = player.reaction + player.splits[4] - rival.reaction - rival.splits[4];
+                    Debug.Log($"[RACE] {id}, уровень {level}: ты {player.reaction:0.00} + {player.splits[4]:0.00}, «{rival.name}» {rival.reaction:0.00} + {rival.splits[4]:0.00}, соперник впереди на {ahead:0.00} с");
+                    Check("оба доехали", player.Finished && rival.Finished && !rival.foul, ahead);
+                    if (level == 0) Check("на лёгком можно выиграть", ahead < 0f, ahead);
+                    if (level == 3) Check("на высшем соперник серьёзный", ahead > -0.1f && ahead < 1.2f, ahead);
+                }
+            }
+            Time.timeScale = 1f;
+        }
+
+        // Соревнование по дрифту: за игрока едет тот же водитель, что и за соперников.
+        private IEnumerator Contest(RenderTexture ui, VisualElement root, int level)
+        {
+            RaceControl race = session.race;
+            race.Level.Value = level;
+            race.DriftMode.Value = 0;
+            session.menu.Open();
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Click(ButtonNamed(root, "Дрифт"));
+            yield return Shot(ui, "a_panel");
+            yield return Click(root.Q<Button>("race-start"));
+            Check("соревнование началось", race.Contest != null && race.Contest.racers.Count > 1, race.Contest?.racers.Count ?? 0);
+            if (race.Contest == null) yield break;
+            session.driver.enabled = false;
+            var hands = session.car.gameObject.AddComponent<DriftPilot>();
+            hands.path = session.driftCourse.Path;
+            hands.enabled = false;
+            yield return Shot(ui, "b_grid");
+            while (race.Contest.State == DriftContest.Phase.Countdown) yield return null;
+            hands.enabled = true;
+            yield return new WaitForSeconds(12f);
+            yield return Shot(ui, "c_run");
+            Time.timeScale = 3f;
+            float limit = Time.time + 420f;
+            while (race.Contest.State != DriftContest.Phase.Finished && Time.time < limit) yield return null;
+            Time.timeScale = 1f;
+            Check("соревнование закончилось", race.Contest.State == DriftContest.Phase.Finished, race.Contest.Clock);
+            foreach (DriftContest.Racer racer in race.Contest.racers)
+                Debug.Log($"[RACE] дрифт, уровень {level}: {racer.place}. {racer.name}, {racer.Points:0} очков, заездов {racer.runs}, лучший {racer.best:0}{(racer.estimated ? ", досчитан" : "")}");
+            Check("все набрали очки", System.Linq.Enumerable.All(race.Contest.racers, r => r.Points > 500f), 0f);
+            yield return new WaitForSeconds(1f);
+            yield return Shot(ui, "d_result");
+            hands.enabled = false;
+            Destroy(hands);
+            session.driver.enabled = true;
+            yield return Hold(0.1f, Key.Enter);
+            yield return new WaitForSeconds(0.5f);
+            Check("Enter: ещё раз", race.Contest != null && race.Contest.State == DriftContest.Phase.Countdown && !race.ShowResults, 0f);
         }
 
         // Компьютер садится за руль машины игрока.
@@ -257,7 +331,7 @@ namespace ApexRacing
             race.RivalCount.Value = 4;
             race.Laps.Value = level == 1 ? 1 : 0;
             {
-                GameOptions.Set(GameOptions.Find("level"), level);
+                session.race.Level.Value = level;
                 race.StartCircuit();
                 Substitute(0.93f, race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => r.car).ToArray());
                 race.Circuit.Tick += tick => { if (tick == 0) stand.Go = true; };

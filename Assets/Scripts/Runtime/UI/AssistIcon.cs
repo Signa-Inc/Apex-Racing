@@ -17,12 +17,12 @@ namespace ApexRacing
             pickingMode = PickingMode.Ignore;
             style.width = style.height = Size;
             style.marginRight = 8f;
-            style.overflow = Overflow.Hidden;
             Round(this, 4f);
             fill = new VisualElement();                 // остаток азота поднимается снизу
             Place(fill, 0f, 0f, null, 0f);
             fill.style.backgroundColor = new Color(0.32f, 0.62f, 1f, 0.55f);
             fill.style.height = 0f;
+            Round(fill, 4f);
             Add(fill);
             picture = new VisualElement();
             Place(picture, 7f, 7f, 7f, 7f);

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    public enum RaceKind { None, Drag, Trial, Circuit }
+    public enum RaceKind { None, Drag, Trial, Circuit, Drift }
 
     // Условия заезда. Запоминаются между запусками.
     public class RaceChoice
@@ -46,6 +46,7 @@ namespace ApexRacing
         public DragRace Drag { get; private set; }
         public TimeTrial Trial { get; private set; }
         public CircuitRace Circuit { get; private set; }
+        public DriftContest Contest { get; private set; }
         public RacingLine Line { get; private set; }
         public bool ShowResults { get; private set; }
         public event Action Changed;                 // начался, перезапустился или закончился заезд
@@ -53,14 +54,18 @@ namespace ApexRacing
         public RaceChoice Place { get; private set; }
         public RaceChoice RivalCount { get; private set; }
         public RaceChoice Laps { get; private set; }
+        public RaceChoice Level { get; private set; }            // сложность: её выбирают перед каждым заездом
+        public RaceChoice DriftMode { get; private set; }        // соревнование или тренировка
+        public RaceChoice Runs { get; private set; }             // сколько заездов в соревновании
         public RaceChoice FreePlace { get; private set; }        // куда ехать без заезда
-        public static readonly Area[] FreeAreas = { Area.City, Area.Pass, Area.Forest, Area.Rally, Area.Ground };
+        public static readonly Area[] FreeAreas = { Area.City, Area.Country, Area.Pass, Area.Forest, Area.Rally, Area.Ground };
 
         private static readonly int[] LapCounts = { 1, 2, 3, 5, 10 };
         private static readonly float[] Skills = { 0.76f, 0.86f, 0.94f, 0.985f };
         private static readonly string[] Names = { "Кенджи", "Рин", "Марк", "Лена", "Тору" };
         private static readonly int[] Numbers = { 7, 23, 44, 61, 88 };          // у каждого гонщика свой номер
-        public int NumberOf(CircuitRace.Racer racer) => racer.IsPlayer ? InfoOf(racer.car).number : Numbers[Array.IndexOf(Names, racer.name)];
+        public int NumberOf(CircuitRace.Racer racer) => NumberOf(racer.name, racer.car);
+        public int NumberOf(string name, Vehicle car) => car == session.car ? InfoOf(car).number : Numbers[Array.IndexOf(Names, name)];
         private static readonly Color[] Paints =
         {
             new Color(0.78f, 0.78f, 0.78f), new Color(0.62f, 0.02f, 0.02f), new Color(0.85f, 0.58f, 0.02f), new Color(0.03f, 0.3f, 0.08f), new Color(0.09f, 0.09f, 0.1f)
@@ -74,6 +79,9 @@ namespace ApexRacing
             Place = new RaceChoice("place", "Трасса", 0, session.courses.Select(c => c.title).ToArray());
             RivalCount = new RaceChoice("rivals", "Соперники", 2, Enumerable.Range(1, rivals.Length).Select(i => i.ToString()).ToArray());
             Laps = new RaceChoice("laps", "Круги", 1, LapCounts.Select(l => l.ToString()).ToArray());
+            Level = new RaceChoice("level", "Сложность", PlayerPrefs.GetInt("option-level", 1), "Лёгкая", "Средняя", "Сложная", "Профи");
+            DriftMode = new RaceChoice("drift-mode", "Формат", 0, "Соревнование", "Тренировка");
+            Runs = new RaceChoice("runs", "Заезды", 1, "1", "2", "3");
             FreePlace = new RaceChoice("free", "Куда", 0, FreeAreas.Select(a => session.CourseIn(a).title).ToArray());
             foreach (Vehicle rival in rivals) rival.gameObject.SetActive(false);
             tree.gameObject.SetActive(false);
@@ -85,9 +93,10 @@ namespace ApexRacing
         public Course Course => session.courses[Place.Value];
         public bool InCity => Course.InCity;
         public bool InRally => Course.Dirt;
-        public TrackPath Path => Course.path;
+        public TrackPath Path => Kind == RaceKind.Drift ? session.driftCourse.Path : Course.path;
         public Vector3 CircuitStart => Course.StartLine;
-        public string RecordName => session.CarId + "-" + Course.id + (GameOptions.Arcade ? "-arcade" : "");
+        public string RecordName => RecordOf(Course);
+        public string RecordOf(Course course) => session.CarId + "-" + course.id + (GameOptions.Arcade ? "-arcade" : "");
         private readonly Dictionary<TrackPath, RacingLine> lines = new Dictionary<TrackPath, RacingLine>();
 
         public RacingLine LineOf(TrackPath path)
@@ -99,7 +108,7 @@ namespace ApexRacing
         // --- Запуск ---
 
         // Соперник в драге: во сколько раз дольше едет на равных машинах, реакция и сколько газа даёт на старте.
-        private static readonly float[] DragPace = { 1.07f, 1.03f, 1f, 0.985f };
+        private static readonly float[] DragPace = { 1.06f, 1.02f, 0.985f, 0.955f };
         private static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.28f, 0.48f), new Vector2(0.14f, 0.27f), new Vector2(0.05f, 0.13f) };
         private static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
 
@@ -116,12 +125,14 @@ namespace ApexRacing
             Prepare(RaceKind.Drag);
             fouls = afterFoul ? fouls + 1 : 0;
             foulTime = 0f;
-            int level = GameOptions.Difficulty;
+            int level = Level.Value;
             if (!afterFoul || dragInfo == null) PickDragRival(DragEstimate.Time(session.car.Spec, GameSession.GripBoost) * DragPace[level]);
             CarInfo info = dragInfo;
             CarSpec spec = dragSpec;
             Vehicle rival = Bring(0, info, spec);
             string name = $"{Names[level]}, {info.title}";
+            RivalPower = Mathf.RoundToInt(spec.engine.PeakPower(out _));
+            RivalTuned = RivalPower > info.Stock.engine.PeakPower(out _) * 1.08f;
             rival.Assists.launchControl = level > 0;
             OwnLaunch = session.car.Assists.launchControl;
             HoldLaunch();
@@ -134,6 +145,8 @@ namespace ApexRacing
 
         // Кто приедет, заранее не известно: каждый раз другая машина, а силы подогнаны под твою.
         public CarInfo ForcedRival { get; set; }           // проверкам нужна определённая
+        public int RivalPower { get; private set; }       // л.с.
+        public bool RivalTuned { get; private set; }       // мощнее заводской
         private CarInfo dragInfo;
         private CarSpec dragSpec;
 
@@ -151,7 +164,7 @@ namespace ApexRacing
                 closest = off;
                 dragInfo = info;
                 dragSpec = spec;
-                if (off < 0.12f) return;                  // догнать гиперкар может не каждая: берём первую, которой это по силам
+                if (off < 0.06f) return;                  // догнать гиперкар может не каждая, даже после тюнинга: берём первую, которой это по силам
             }
         }
 
@@ -182,10 +195,28 @@ namespace ApexRacing
                 CarInfo info = rank[(System.Array.IndexOf(rank, session.Info) + i) % rank.Length];
                 cars.Add(Bring(i, info, MatchPace(i, info, own)));
             }
-            Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Names, LapCounts[Laps.Value], Skills[GameOptions.Difficulty]);
+            Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Names, LapCounts[Laps.Value], Skills[Level.Value]);
             session.driver.Held = true;
             Circuit.Tick += tick => { if (tick == 0) session.driver.Held = false; };
             Circuit.Finished += () => ShowResults = true;
+            Ready();
+        }
+
+        // На чём соперники дрифтуют: лёгкие машины с задним приводом.
+        public static readonly string[] DriftCars = { "s15", "ae86", "supra", "rx7", "m5e34", "vaz2107", "ronin" };
+
+        public void StartDrift()
+        {
+            session.SuitCar(false);
+            Prepare(RaceKind.Drift);
+            int count = RivalCount.Value + 1;
+            var cars = new List<Vehicle>();
+            CarInfo[] order = DriftCars.Select(id => CarLibrary.Find(id)).OrderBy(_ => UnityEngine.Random.value).ToArray();
+            for (int i = 0; i < count; i++) cars.Add(Bring(i, order[i % order.Length], order[i % order.Length].Presets[2].Build(order[i % order.Length].Stock)));
+            Contest = new DriftContest(session.driftCourse, session.car, cars, Names, Runs.Value + 1, Level.Value);
+            session.driver.Held = true;
+            Contest.Tick += tick => { if (tick == 0) session.driver.Held = false; };
+            Contest.Finished += () => ShowResults = true;
             Ready();
         }
 
@@ -232,6 +263,7 @@ namespace ApexRacing
             if (Kind == RaceKind.Drag) StartDrag();
             else if (Kind == RaceKind.Trial) StartTrial();
             else if (Kind == RaceKind.Circuit) StartCircuit();
+            else if (Kind == RaceKind.Drift) StartDrift();
         }
 
         public void Stop()
@@ -254,7 +286,7 @@ namespace ApexRacing
             Clear();
             Kind = kind;
             session.driftHud.Hush();
-            foreach (Course course in session.courses) if (course.barriers != null) course.barriers.SetActive(course == Course && kind != RaceKind.Drag);
+            foreach (Course course in session.courses) if (course.barriers != null) course.barriers.SetActive(course == Course && kind != RaceKind.Drag && kind != RaceKind.Drift);
             LooseProp.PutAllBack();
             session.drift.ResetRun(true);
             session.drift.enabled = false;
@@ -266,6 +298,8 @@ namespace ApexRacing
             Drag = null;
             Trial = null;
             Circuit = null;
+            Contest?.Leave();
+            Contest = null;
             ShowResults = false;
             session.driver.Held = false;
             session.car.slipstream = 0f;
@@ -293,6 +327,7 @@ namespace ApexRacing
         {
             if (car == session.car) return "Ты";
             if (Circuit != null) foreach (CircuitRace.Racer racer in Circuit.racers) if (racer.car == car) return racer.name;
+            if (Contest != null) foreach (DriftContest.Racer racer in Contest.racers) if (racer.car == car) return racer.name;
             return Drag != null ? Drag.Rival.name.Split(',')[0] : Names[Array.IndexOf(rivals, car)];
         }
 
@@ -306,6 +341,7 @@ namespace ApexRacing
             rival.Setup(spec);
             rival.gripBoost = GameSession.GripBoost;
             rival.GetComponent<RivalDriver>().enabled = false;
+            if (rival.TryGetComponent(out DriftPilot pilot)) pilot.enabled = false;
             var look = new CarLook { paint = Paints[index], livery = index % 2, second = new Color(0.02f, 0.02f, 0.025f), finish = index % 3 == 2 ? 0 : 1, wing = index % 2 == 1, tint = 1 };
             rival.GetComponent<CarVisual>().Apply(look);
             return rival;
@@ -325,6 +361,7 @@ namespace ApexRacing
             }
             Trial?.Update(dt);
             Circuit?.Update(dt);
+            Contest?.Update(dt);
             if (Kind == RaceKind.Circuit) UpdateSlipstream();
         }
 

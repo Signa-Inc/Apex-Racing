@@ -5,7 +5,14 @@ using UnityEngine.InputSystem;
 
 namespace ApexRacing
 {
-    public enum Area { Ground, Drift, City, Rally, Pass, Forest }
+    public enum Area { Ground, Drift, City, Rally, Pass, Forest, Country }
+
+    [System.Serializable]
+    public class District
+    {
+        public string title;
+        public Vector3 place;
+    }
 
     // Общие клавиши и текущая настройка машины.
     public class GameSession : MonoBehaviour
@@ -27,6 +34,8 @@ namespace ApexRacing
         public City city;
         public Rally rally;
         public Course[] courses;       // всё, где можно ехать на время и гоняться
+        public TrackPath[] links;      // дороги, которые соединяют места между собой
+        public District[] districts;   // подписи на карте
         public Replay replay;
         public PhotoMode photo;
         public Font numberFont;
@@ -43,6 +52,12 @@ namespace ApexRacing
         private OptionsPanel options;
         private RacePanel racePanel;
         private CreditsPanel credits;
+        private WorldMap map;
+
+        public MapPlace[] Places { get; private set; }     // метки на карте и на дорогах
+        public MapPlace Target { get; set; }               // куда игрок собрался: видно на миникарте
+        public PlaceMarkers markers { get; private set; }
+        public bool InGarageMenu => menu.IsOpen;
         private string specBeforeTuning;
         private Vector2[] tiresBeforeTuning;
 
@@ -50,7 +65,11 @@ namespace ApexRacing
         public bool InMenu { get; private set; }
 
         // Игрок за рулём: ничего поверх дороги не открыто.
-        public bool Driving => !(replay.IsOpen || photo.IsOpen || race.ShowResults || hud.Paused || garage.IsOpen || menu.IsOpen || OptionsOpen);
+        public bool Driving => !(replay.IsOpen || photo.IsOpen || race.ShowResults || hud.Paused || garage.IsOpen || menu.IsOpen || OptionsOpen || PanelOnRoad);
+
+        // Карта или условия заезда открыты прямо поверх дороги.
+        private bool MapOpen => map != null && map.IsOpen;
+        private bool PanelOnRoad => MapOpen || racePanel != null && racePanel.IsOpen;
 
         private void Awake()
         {
@@ -70,6 +89,9 @@ namespace ApexRacing
             GameOptions.Changed += UseDriving;
             driver.FollowOptions = true;
             driftHud.Session = this;
+            Places = MapPlace.Collect(this);
+            markers = new GameObject("Place Markers").AddComponent<PlaceMarkers>();
+            markers.session = this;
             hud.BuildPauseButtons(this);
             var mirror = new GameObject("Car Mirror");
             mirror.SetActive(false);
@@ -93,7 +115,7 @@ namespace ApexRacing
         private void OnDestroy() => GameOptions.Changed -= UseDriving;
 
         // Поверх меню открыто окно: стрелки и Enter — для него.
-        public bool InMenuPanel => OptionsOpen || credits != null && credits.IsOpen || racePanel != null && racePanel.IsOpen;
+        public bool InMenuPanel => OptionsOpen || MapOpen || credits != null && credits.IsOpen || racePanel != null && racePanel.IsOpen;
 
         private bool OptionsOpen => options != null && options.IsOpen;
 
@@ -141,7 +163,7 @@ namespace ApexRacing
 
         private void Update()
         {
-            Cursor.visible = replay.IsOpen || photo.IsOpen || race.ShowResults || hud.Paused || garage.IsOpen || menu.IsOpen || OptionsOpen;
+            Cursor.visible = replay.IsOpen || photo.IsOpen || race.ShowResults || hud.Paused || garage.IsOpen || menu.IsOpen || OptionsOpen || PanelOnRoad;
             // За рулём указатель спрятан и закреплён: камеру можно крутить сколько угодно, он не уйдёт за край окна.
             Cursor.lockState = Cursor.visible || DemoRun.Active ? CursorLockMode.None : CursorLockMode.Locked;
             Keyboard keys = Keyboard.current;
@@ -168,6 +190,11 @@ namespace ApexRacing
                 if (keys.escapeKey.wasPressedThisFrame) options.Close();
                 return;
             }
+            if (MapOpen)
+            {
+                if (keys.escapeKey.wasPressedThisFrame || Controls.Pressed(Act.Map)) map.Close();
+                return;
+            }
             if (racePanel != null && racePanel.IsOpen)
             {
                 if (keys.escapeKey.wasPressedThisFrame) racePanel.Close();
@@ -176,6 +203,7 @@ namespace ApexRacing
             if (menu.IsOpen)
             {
                 if (Controls.Pressed(Act.Tuning) && Time.timeScale == 0f) OpenTuning();
+                else if (Controls.Pressed(Act.Map) && Time.timeScale == 0f) OpenMap();
                 return;
             }
 
@@ -201,12 +229,22 @@ namespace ApexRacing
                 OpenReplay();
                 return;
             }
+            if (Controls.Pressed(Act.Map) && !race.ShowResults)
+            {
+                OpenMap();
+                return;
+            }
             if (hud.Paused && hud.PauseKeys(keys)) return;
             if (keys.escapeKey.wasPressedThisFrame) hud.SetPaused(!hud.Paused);
             if (hud.Paused) return;
             if (race.ShowResults && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
             {
                 race.Restart();
+                return;
+            }
+            if (markers.Here != null && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
+            {
+                OpenPlace(markers.Here);
                 return;
             }
             // Упёрся в стену и жмёт газ: подсказываем, как выбраться.
@@ -290,6 +328,87 @@ namespace ApexRacing
             race.Stop();
             menu.Open();
         }
+
+        // --- Карта и метки ---
+
+        private bool pausedUnderMap;
+
+        public void OpenMap()
+        {
+            if (map == null)
+            {
+                map = new WorldMap(this);
+                document.rootVisualElement.Add(map);
+            }
+            pausedUnderMap = hud.Paused;
+            if (menu.IsOpen) menu.ShowCard(false);
+            else
+            {
+                if (hud.Paused) hud.ShowPauseCard(false);
+                Freeze(true);
+            }
+            map.Open();
+        }
+
+        public void MapClosed()
+        {
+            if (menu.IsOpen) menu.ShowCard(true);
+            else if (pausedUnderMap) hud.SetPaused(true);
+            else Freeze(false);
+        }
+
+        private void Freeze(bool on)
+        {
+            Time.timeScale = on ? 0f : 1f;
+            hud.SetDrivingVisible(!on);
+            driftHud.Hush();
+        }
+
+        // Перенестись к метке. Ставим чуть раньше неё: до метки ещё надо доехать.
+        public void JumpTo(MapPlace place)
+        {
+            if (hud.Paused) hud.SetPaused(false);
+            bool dirt = place.course != null && place.course.Dirt;
+            Area area = place.course != null ? place.course.area : place.kind == RaceKind.Drift ? Area.Drift : place.kind == RaceKind.Drag ? Area.Ground : Area.City;
+            SuitCar(dirt);
+            if (menu.IsOpen)
+            {
+                SuitSetup(area);
+                menu.Close(true);
+            }
+            race.Stop();
+            replay.Clear();
+            driftHud.Hush();
+            Target = null;
+            Vector3 spot = place.position - place.facing * Vector3.forward * 24f;
+            Quaternion facing = place.facing;
+            TrackPath path = place.course != null ? place.course.path : place.kind == RaceKind.Drift ? driftCourse.Path : null;
+            if (path != null)
+            {
+                int index = path.NearestIndex(place.position) - Mathf.RoundToInt(24f / path.spacing);
+                spot = path.Point(index);
+                facing = Quaternion.LookRotation(path.Direction(index), Vector3.up);
+            }
+            if (area == Area.City) city.NearestLane(spot, facing * Vector3.forward, out spot, out facing);
+            PlaceAt(spot, facing, true);
+            driftHud.Say(place.title, UiKit.Paper);
+        }
+
+        // Наехал на метку и нажал Enter.
+        public void OpenPlace(MapPlace place)
+        {
+            if (place.kind == RaceKind.None)
+            {
+                OpenTuning();
+                return;
+            }
+            if (place.course != null) race.Place.Value = System.Array.IndexOf(courses, place.course);
+            Freeze(true);
+            MakeRacePanel();
+            racePanel.Open(place.kind, true);
+        }
+
+        public void LeaveRoadPanel() => Freeze(false);
 
         public void OpenReplay()
         {
@@ -404,7 +523,7 @@ namespace ApexRacing
         }
 
         private TrackPath[] tracks;
-        private TrackPath[] Tracks => tracks ??= courses.Where(c => c.area != Area.City).Select(c => c.path).Append(driftCourse.Path).ToArray();
+        private TrackPath[] Tracks => tracks ??= courses.Where(c => c.area != Area.City).Select(c => c.path).Append(driftCourse.Path).Concat(links).ToArray();
         public Course CourseIn(Area area) => System.Array.Find(courses, c => c.area == area);
 
         // Трасса, которая сейчас ближе к машине.
@@ -425,12 +544,12 @@ namespace ApexRacing
                 if (city.Contains(car.transform.position)) return Area.City;
                 TrackPath near = NearestTrack();
                 Course course = System.Array.Find(courses, c => c.path == near);
-                return course == null ? Area.Drift : course.area;
+                return course != null ? course.area : near == driftCourse.Path ? Area.Drift : Area.Ground;
             }
         }
 
         // Переезд по всем местам по кругу.
-        public void GoToOtherTrack() => GoTo((Area)(((int)Place + 1) % 6));
+        public void GoToOtherTrack() => GoTo((Area)(((int)Place + 1) % 7));
 
         public void GoTo(Area area)
         {
@@ -440,7 +559,7 @@ namespace ApexRacing
             SuitCar(area == Area.Rally);
             if (area == Area.City)
             {
-                city.NearestLane(city.Node(1, 4) + new Vector3(-62f, 0f, 0f), Vector3.right, out Vector3 place, out Quaternion rotation);
+                city.NearestLane(city.Node(1, 7) + new Vector3(-62f, 0f, 0f), Vector3.right, out Vector3 place, out Quaternion rotation);
                 PlaceAt(place, rotation, true);
                 driftHud.Say("Город", UiKit.Paper);
                 return;
@@ -451,7 +570,7 @@ namespace ApexRacing
                 driftHud.Say("Ралли", UiKit.Paper);
                 return;
             }
-            if (area == Area.Pass || area == Area.Forest)
+            if (area == Area.Pass || area == Area.Forest || area == Area.Country)
             {
                 Course course = CourseIn(area);
                 PlaceOnTrack(course.path, course.path.NearestIndex(course.StartLine) - 6);
@@ -534,13 +653,16 @@ namespace ApexRacing
 
         public void OpenRacePanel(RaceKind kind)
         {
-            if (racePanel == null)
-            {
-                racePanel = new RacePanel(this, numberFont);
-                document.rootVisualElement.Add(racePanel);
-            }
+            MakeRacePanel();
             menu.ShowCard(false);
             racePanel.Open(kind);
+        }
+
+        private void MakeRacePanel()
+        {
+            if (racePanel != null) return;
+            racePanel = new RacePanel(this, numberFont);
+            document.rootVisualElement.Add(racePanel);
         }
 
         private void PlaceOnTrack(TrackPath track, int index)

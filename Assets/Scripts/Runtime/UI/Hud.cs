@@ -91,7 +91,7 @@ namespace ApexRacing
             hiddenNow = Hidden;
             bool brief = Time.unscaledTime < briefUntil, visible = drivingVisible && !hiddenNow;
             foreach (VisualElement child in root.Children())
-                if (child != pause && child != telemetry && child.name != "garage" && child.name != "menu" && child.name != "options" && child.name != "race-panel" && child.name != "replay" && child.name != "photo" && child.name != "credits" && child != cornerFps)
+                if (child != pause && child != telemetry && child.name != "garage" && child.name != "menu" && child.name != "options" && child.name != "race-panel" && child.name != "world-map" && child.name != "replay" && child.name != "photo" && child.name != "credits" && child != cornerFps)
                     child.style.display = visible || drivingVisible && brief && child.name == "messages" ? DisplayStyle.Flex : DisplayStyle.None;
             telemetry.style.visibility = visible ? Visibility.Visible : Visibility.Hidden;
             cornerFps.style.visibility = hiddenNow ? Visibility.Hidden : Visibility.Visible;
@@ -220,11 +220,12 @@ namespace ApexRacing
             this.session = session;
             map = new MiniMap(session);
             root.Insert(0, map);
+            root.Insert(0, new PlacePrompt(session));
             // На узком экране подсказки занимают две строки: карта поднимается над ними.
             assistRow.RegisterCallback<GeometryChangedEvent>(e => map.style.bottom = 32f + e.newRect.height + 14f);
             foreach ((string text, System.Action action) in new (string, System.Action)[]
             {
-                ("Дальше", () => SetPaused(false)), ("Повтор", session.OpenReplay), ("Фоторежим", session.OpenPhoto),
+                ("Дальше", () => SetPaused(false)), ("Карта", session.OpenMap), ("Повтор", session.OpenReplay), ("Фоторежим", session.OpenPhoto),
                 ("Тюнинг", session.OpenTuning), ("Настройки", session.OpenOptions), ("Главное меню", session.OpenMenu)
             })
             {

@@ -6,7 +6,7 @@ namespace ApexRacing
 {
     public enum Act
     {
-        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Headlights, Horn, Camera, Return, Tuning, Replay, Photo
+        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Headlights, Horn, Camera, Return, Tuning, Replay, Photo, Map
     }
 
     // Все клавиши игры в одном месте. Игрок меняет их в настройках, а остальной код спрашивает только действие.
@@ -29,7 +29,7 @@ namespace ApexRacing
             New(Act.ShiftUp, "Передача выше", Key.E), New(Act.ShiftDown, "Передача ниже", Key.Q),
             New(Act.Headlights, "Фары", Key.H), New(Act.Horn, "Сигнал", Key.G),
             New(Act.Camera, "Сменить камеру", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
-            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Повтор", Key.O), New(Act.Photo, "Фоторежим", Key.P)
+            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Повтор", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M)
         };
 
         private const string Prefix = "key-";

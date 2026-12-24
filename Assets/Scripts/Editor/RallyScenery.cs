@@ -30,11 +30,15 @@ namespace ApexRacing.EditorTools
         private static Vector3 OnLand(Vector3 p) => new Vector3(p.x, Land(p.x, p.z), p.z);
         private static Material Paint(string name, float r, float g, float b, float smooth = 0.15f) => ProvingGroundBuilder.Paint(name, new Color(r, g, b), smooth);
 
+        public static readonly List<Vector3> Ways = new List<Vector3>();     // соединительные дороги: на них тоже ничего не ставим
+
         private static float FromRoad(Vector3 p)
         {
             Vector3 to = rally.path.Point(rally.path.NearestIndex(p)) - p;
             to.y = 0f;
-            return to.magnitude;
+            float best = to.magnitude;
+            foreach (Vector3 q in Ways) best = Mathf.Min(best, new Vector2(q.x - p.x, q.z - p.z).magnitude);
+            return best;
         }
 
         public static void Build(Rally owner)

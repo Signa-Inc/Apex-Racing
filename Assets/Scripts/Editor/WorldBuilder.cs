@@ -161,7 +161,7 @@ namespace ApexRacing.EditorTools
                 minHeight = low, maxHeight = high, minWidth = 0.9f, maxWidth = 1.5f, noiseSpread = 0.3f, alignToGround = 0.6f,
                 healthyColor = Color.white, dryColor = Color.white
             };
-            data.detailPrototypes = new[] { Tuft(0, 0.7f, 1.3f), Tuft(1, 0.6f, 1.1f), Tuft(2, 0.8f, 1.3f), Tuft(3, 0.7f, 1.2f), Tuft(4, 0.7f, 1.2f), Tuft(5, 0.8f, 1.3f) };
+            data.detailPrototypes = new[] { Tuft(0, 0.7f, 1.3f), Tuft(1, 0.6f, 1.1f), Tuft(2, 0.8f, 1.3f), Tuft(3, 0.7f, 1.2f), Tuft(4, 0.7f, 1.2f), Tuft(5, 0.8f, 1.3f) }.Concat(Crops()).ToArray();
             data.SetDetailScatterMode(DetailScatterMode.InstanceCountMode);
             byte[] amount = Read<byte>("grass");
             for (int kind = 0; kind < 2; kind++)
@@ -182,6 +182,88 @@ namespace ApexRacing.EditorTools
                         if (field > 0.58f && random.NextDouble() < (field - 0.55f) * 4.5f) map[z, x] = 1 + random.Next(2);
                     }
                 data.SetDetailLayer(0, 0, kind + 2, map);
+            }
+            Sow(data);
+        }
+
+        // --- Поля ---
+
+        public class Field
+        {
+            public Vector2 center, size;
+            public float angle;
+            public int kind;                 // 0 пшеница, 1 пашня, 2 подсолнухи, 3 капуста, 4 кукуруза
+            public Vector2 Local(float x, float z)
+            {
+                float c = Mathf.Cos(angle * Mathf.Deg2Rad), s = Mathf.Sin(angle * Mathf.Deg2Rad);
+                x -= center.x; z -= center.y;
+                return new Vector2(x * c - z * s, x * s + z * c);
+            }
+            public Vector3 World(float u, float v)
+            {
+                float c = Mathf.Cos(angle * Mathf.Deg2Rad), s = Mathf.Sin(angle * Mathf.Deg2Rad);
+                return new Vector3(center.x + u * c + v * s, 0f, center.y - u * s + v * c);
+            }
+        }
+
+        public static List<Field> Fields()
+        {
+            float[] n = Read<float>("fields");
+            var list = new List<Field>();
+            for (int i = 0; i + 5 < n.Length; i += 6)
+            {
+                int kind = (int)n[i + 5];
+                if (kind == 1 && list.Count(f => f.kind == 1) > list.Count(f => f.kind == 4)) kind = 4;        // каждая вторая пашня засеяна кукурузой
+                list.Add(new Field { center = new Vector2(n[i], n[i + 1]), size = new Vector2(n[i + 2], n[i + 3]), angle = n[i + 4], kind = kind });
+            }
+            return list;
+        }
+
+        // Растения на полях: пшеница, подсолнухи, капуста, кукуруза.
+        private static IEnumerable<DetailPrototype> Crops()
+        {
+            Material look = ProvingGroundBuilder.GetMaterial("Crops", "ApexRacing/Grass");
+            look.shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/Art/Shaders/Grass.shader");
+            look.SetTexture("_BaseMap", Picture(Textures + "crops.png"));
+            look.SetColor("_BaseColor", new Color(1f, 0.98f, 0.95f));
+            look.SetColor("_DryColor", new Color(1f, 0.98f, 0.95f));
+            look.enableInstancing = true;
+            (string name, int column, float wide, float tall, int cards)[] kinds = { ("Wheat", 0, 0.95f, 0.95f, 3), ("Sunflower", 1, 1.5f, 1.65f, 2), ("Cabbage", 3, 0.62f, 0.62f, 2), ("Corn", 2, 1.9f, 2.1f, 2) };
+            foreach (var kind in kinds)
+            {
+                var mesh = new MeshTools();
+                for (int i = 0; i < kind.cards; i++)
+                {
+                    float angle = i * 180f / kind.cards + 15f, u = kind.column / 4f;
+                    Vector3 along = Quaternion.Euler(0f, angle, 0f) * Vector3.right * (kind.wide * 0.5f), up = Vector3.up * kind.tall, down = Vector3.down * 0.03f;
+                    mesh.Quad(-along + down, -along + up, along + up, along + down, new Vector2(u + 0.002f, 0f), new Vector2(u + 0.002f, 1f), new Vector2(u + 0.248f, 1f), new Vector2(u + 0.248f, 0f));
+                }
+                yield return new DetailPrototype
+                {
+                    prototype = Prefab("Crop" + kind.name, mesh.Save("Crop" + kind.name), look), usePrototypeMesh = true, useInstancing = true, renderMode = DetailRenderMode.VertexLit,
+                    minHeight = 0.85f, maxHeight = 1.12f, minWidth = 0.9f, maxWidth = 1.15f, noiseSpread = 0.3f, alignToGround = 0.3f, healthyColor = Color.white, dryColor = Color.white
+                };
+            }
+        }
+
+        private static void Sow(TerrainData data)
+        {
+            List<Field> fields = Fields();
+            (int kind, int amount)[] crops = { (0, 9), (2, 4), (3, 6), (4, 4) };
+            for (int n = 0; n < crops.Length; n++)
+            {
+                var map = new int[2048, 2048];
+                foreach (Field field in fields.Where(f => f.kind == crops[n].kind))
+                {
+                    float reach = field.size.magnitude * 0.5f;
+                    for (int z = Mathf.FloorToInt((field.center.y - reach - Corner.z) / 2f); z < (field.center.y + reach - Corner.z) / 2f; z++)
+                        for (int x = Mathf.FloorToInt((field.center.x - reach - Corner.x) / 2f); x < (field.center.x + reach - Corner.x) / 2f; x++)
+                        {
+                            Vector2 p = field.Local(Corner.x + x * 2f + 1f, Corner.z + z * 2f + 1f);
+                            if (Mathf.Abs(p.x) < field.size.x * 0.5f - 2f && Mathf.Abs(p.y) < field.size.y * 0.5f - 2f) map[z, x] = crops[n].amount;
+                        }
+                }
+                data.SetDetailLayer(0, 0, 6 + n, map);
             }
         }
 
@@ -491,13 +573,13 @@ namespace ApexRacing.EditorTools
                 int near = path.NearestIndex(p);
                 Vector3 to = path.Point(near) - p;
                 to.y = 0f;
-                return to.magnitude > HalfRoad + reach;
+                return to.magnitude > HalfRoad + reach && !MountainRoads.AtGate(p, HalfRoad + reach + 5f);
             }
 
             // Вехи: стоят свободно, от удара отлетают.
             for (int i = 0; i < count; i += 9)
                 foreach (float side in new[] { -1f, 1f })
-                    PropMaker.Post(things, Spot(i, side, 1f) + Vector3.down * 0.12f, Quaternion.LookRotation(Vector3.ProjectOnPlane(path.Direction(i), Vector3.up)));
+                    if (!MountainRoads.AtGate(Spot(i, side, 1f), 12f)) PropMaker.Post(things, Spot(i, side, 1f) + Vector3.down * 0.12f, Quaternion.LookRotation(Vector3.ProjectOnPlane(path.Direction(i), Vector3.up)));
 
             // Щиты со стрелками снаружи крутых поворотов, перед ними тюки соломы.
             for (int i = 0; i < count; i += 5)

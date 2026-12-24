@@ -20,6 +20,8 @@ namespace ApexRacing
         public GameObject ringBarriers;
         public Traffic traffic;
 
+        public int WestGate => Nearest(zs, LinkZ);   // улица, в которую приходит дорога от полигона
+
         public Vector3 Node(int i, int j) => new Vector3(xs[i], 0f, zs[j]);
 
         // Есть ли улица от перекрёстка в эту сторону.

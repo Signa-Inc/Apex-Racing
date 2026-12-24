@@ -20,7 +20,7 @@ namespace ApexRacing.EditorTools
             room.garageLayer = ProvingGroundBuilder.GarageLayer;
             room.carLayer = ProvingGroundBuilder.CarLayer;
 
-            Material floor = Surface("GarageFloor", "garage_floor", new Color(0.62f, 0.62f, 0.63f), 1f, 0.55f);
+            Material floor = Surface("GarageFloor", "garage_floor", new Color(0.62f, 0.62f, 0.63f), 1f, 0.22f);
             Material wall = Surface("GarageWall", "painted_concrete", new Color(0.44f, 0.46f, 0.49f), 1f, 0.2f);
             wall.SetTexture("_BaseMap", null); // сам цвет текстуры тёмно-зелёный, берём только рельеф
             Material iron = Surface("GarageCeiling", "corrugated_iron", new Color(0.34f, 0.35f, 0.37f), 1f, 0.3f);
@@ -80,7 +80,7 @@ namespace ApexRacing.EditorTools
             Material tube = ProvingGroundBuilder.Paint("GarageTube", Color.white, 0.4f);
             tube.EnableKeyword("_EMISSION");
             tube.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-            tube.SetColor("_EmissionColor", new Color(3.6f, 3.8f, 4f));
+            tube.SetColor("_EmissionColor", new Color(1.7f, 1.8f, 1.9f));
             foreach (float x in new[] { -4.4f, 0f, 4.4f })
                 foreach (float z in new[] { -3.4f, 3.4f })
                 {
@@ -92,7 +92,7 @@ namespace ApexRacing.EditorTools
                     lamp.transform.localRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
                     lamp.type = LightType.Spot;
                     lamp.color = new Color(0.93f, 0.97f, 1f);
-                    lamp.intensity = x == 0f ? 46f : 34f;
+                    lamp.intensity = x == 0f ? 58f : 44f;
                     lamp.range = 13f;
                     lamp.spotAngle = 160f;
                     lamp.innerSpotAngle = 60f;
@@ -199,7 +199,7 @@ namespace ApexRacing.EditorTools
             material.EnableKeyword("_EMISSION");
             material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             material.SetTexture("_EmissionMap", picture);
-            material.SetColor("_EmissionColor", Color.white * 2.2f);
+            material.SetColor("_EmissionColor", Color.white * 1.3f);
             const float width = 6.4f, height = 1.6f, bottom = 2.55f;
             float x = -HalfWidth + 0.03f;
             var mesh = new MeshTools();

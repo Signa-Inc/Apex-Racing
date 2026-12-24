@@ -150,7 +150,7 @@ namespace ApexRacing.EditorTools
         // Кольцо над улицами середины города. Опоры стоят у бордюров, под ними можно ездить.
         private static void BuildSkytrain(DayTime dayTime)
         {
-            skyway = BuildCircuit("Skytrain", Corners(3, 2, 3, 5, 8, 5, 8, 2));
+            skyway = BuildCircuit("Skytrain", Corners(3, South + 2, 3, South + 5, 8, South + 5, 8, South + 2));
             for (int k = 0; k < skyway.points.Length; k++) skyway.points[k].y = DeckTop;
             int count = skyway.points.Length;
             const int piece = 40;
@@ -199,7 +199,7 @@ namespace ApexRacing.EditorTools
                     item.AddComponent<Solid>().matter = Matter.Stone;
                 }
             }
-            Vector3 Spot(int i, int j) => new Vector3(Xs[i], 0f, Zs[j]);
+            Vector3 Spot(int i, int j) => new Vector3(Xs[i], 0f, Zs[South + j]);
             Frames(Spot(3, 2), Spot(3, 5)); Frames(Spot(3, 5), Spot(8, 5)); Frames(Spot(8, 2), Spot(8, 5)); Frames(Spot(3, 2), Spot(8, 2));
 
             // Поезд: четыре вагона, ночью светятся окна.

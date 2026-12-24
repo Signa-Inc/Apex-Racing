@@ -16,7 +16,8 @@ namespace ApexRacing
 
         public Vector3 StartLine => startLine;
         public bool Dirt => area == Area.Rally;
-        public bool InCity => area == Area.City;
+        public bool InCity => area == Area.City && !outskirts;
+        public bool outskirts;               // начинается у города, но идёт за ним
         public float Length => path.points.Length * path.spacing;
     }
 }

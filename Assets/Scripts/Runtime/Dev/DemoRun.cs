@@ -545,9 +545,10 @@ namespace ApexRacing
             Application.Quit();
         }
 
-        private RenderTexture UseScreen(int width, int height, RenderTexture old)
+        private RenderTexture UseScreen(int width, int height, RenderTexture old, bool masks = true)
         {
-            var screen = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            // Без трафарета круглые маски интерфейса не работают, как на некоторых видеокартах: видно, что вылезает за край.
+            var screen = new RenderTexture(width, height, masks ? 24 : 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             document.panelSettings.targetTexture = screen;
             document.panelSettings.clearColor = true;
             document.panelSettings.colorClearValue = Color.clear;

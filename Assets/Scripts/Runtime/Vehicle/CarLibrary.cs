@@ -102,6 +102,12 @@ namespace ApexRacing
             },
             new CarInfo
             {
+                id = "ronin", number = 24, title = "Apex Ronin", facts = "Задний привод, турбо 3.0. Создана для заноса", build = ApexRonin, presets = SetupLibrary.ForRearWheel,
+                eye = new Vector3(-0.36f, 1.045f, -0.19f), hood = new Vector3(0f, 1.05f, 0.95f),
+                look = () => new CarLook { paint = new Color(0.74f, 0.71f, 0.62f), livery = 0, rims = new Color(0.5f, 0.38f, 0.2f), calipers = new Color(0.85f, 0.2f, 0.008f) }
+            },
+            new CarInfo
+            {
                 id = "chiron", hyper = true, number = 16, title = "Bugatti Chiron", facts = "Полный привод, 4 турбины, W16 8.0", build = Chiron, presets = SetupLibrary.ForChiron,
                 eye = new Vector3(-0.38f, 0.95f, -0.12f), hood = new Vector3(0f, 1.03f, 1.3f),
                 look = () => new CarLook { paint = new Color(0.03f, 0.16f, 0.5f), livery = 0, rims = new Color(0.62f, 0.63f, 0.65f), calipers = new Color(0.02f, 0.2f, 0.62f) }
@@ -436,6 +442,16 @@ namespace ApexRacing
             AllWheels(car, 0.47f);
             Corners(car, 1.64f, 1.6f, Tire(0.265f, 0.362f, 1.5f, 3), Tire(0.335f, 0.373f, 2f, 3), 0.45f, 0.85f);
             return Finish(car, 10400f, 0.6f, 4300f, 1.0f);
+        }
+
+        // Apex Ronin — вторая машина самой игры, для заноса. Рядная «шестёрка» 3.0 с турбиной: 600 л.с., база 2560, 255 и 285, 1180 кг.
+        public static CarSpec ApexRonin()
+        {
+            CarSpec car = Hyper("Apex Ronin", 1180f, 0.52f, 0.43f, 2.56f);
+            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7000f, 7600f, 8200f }, new[] { 220f, 330f, 510f, 620f, 640f, 630f, 595f, 555f, 450f }, 8200f, 0.11f, 0.45f);
+            Gears(car, 3.7f, 0.12f, 4200f, 2.9f, 1.95f, 1.45f, 1.15f, 0.94f, 0.78f);
+            Corners(car, 1.58f, 1.57f, Tire(0.255f, 0.322f, 1.25f, 2), Tire(0.285f, 0.332f, 1.5f, 2), 0.18f, 0.32f);
+            return Finish(car, 7200f, 0.62f, 4800f, 0.8f);
         }
 
         // --- Сборка ---

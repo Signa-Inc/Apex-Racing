@@ -174,6 +174,11 @@ namespace ApexRacing
                 };
                 race.Circuit.Finished += FillCircuit;
             }
+            if (race.Contest != null)
+            {
+                race.Contest.Tick += tick => Flash(tick == 0 ? "Старт" : tick.ToString(), tick == 0 ? Good : Paper, tick == 0 ? 1.2f : 1.05f, tick == 0 ? goSound : tickSound);
+                race.Contest.Finished += FillDrift;
+            }
             if (race.Trial != null)
                 race.Trial.LapDone += (time, clean, best) =>
                 {
@@ -207,9 +212,10 @@ namespace ApexRacing
             if (race.Drag != null) row = ShowDrag(row);
             else if (race.Trial != null) row = ShowTrial(row);
             else if (race.Circuit != null) row = ShowCircuit(row);
+            else if (race.Contest != null) row = ShowDrift(row);
             for (; row < lines.Count; row++) lines[row].name.parent.style.display = DisplayStyle.None;
             sectorRow.style.display = race.Trial != null && race.Trial.laps.Lap > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            tower.style.display = race.Circuit != null ? DisplayStyle.Flex : DisplayStyle.None;
+            tower.style.display = race.Circuit != null || race.Contest != null ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void Head(string value, string note, Color? color = null)
@@ -244,6 +250,7 @@ namespace ApexRacing
             }
             DragRace.Runner player = drag.Player;
             row = Line(row, "Соперник", session.race.InfoOf(drag.Rival.car).title);
+            row = Line(row, race.RivalTuned ? "Его мотор, тюнинг" : "Его мотор", $"{race.RivalPower} л.с.");
             row = Line(row, "Реакция", player.elapsed <= 0f && !player.foul ? (drag.Clock > 0f ? "жми газ" : "жди зелёный") : player.foul ? "фальстарт" : Seconds(player.reaction), player.foul ? Bad : Paper);
             row = Line(row, "18 м", player.splits[0] > 0f ? Seconds(player.splits[0]) : "");
             row = Line(row, "201 м", player.splits[2] > 0f ? Seconds(player.splits[2]) : "");
@@ -288,12 +295,7 @@ namespace ApexRacing
         // Таблица гонки: место, номер машины, имя и отставание от игрока.
         private void ShowTower(CircuitRace circuit)
         {
-            if (towerRows.Count != circuit.racers.Count)
-            {
-                tower.Clear();
-                towerRows.Clear();
-                foreach (CircuitRace.Racer _ in circuit.racers) towerRows.Add(new TowerRow(tower, numberFont));
-            }
+            FitTower(circuit.racers.Count);
             towerTimer -= UnityEngine.Time.deltaTime;
             if (towerTimer > 0f) return;           // десять раз в секунду, иначе цифры не прочитать
             towerTimer = 0.1f;
@@ -309,6 +311,33 @@ namespace ApexRacing
                 CircuitRace.Racer racer = circuit.racers[i];
                 towerRows[i].Show(i + 1, race.NumberOf(racer), racer.name, racer.IsPlayer || !started ? "" : Signed(-gaps[i]), racer.IsPlayer);
             }
+        }
+
+        private void FitTower(int count)
+        {
+            if (towerRows.Count == count) return;
+            tower.Clear();
+            towerRows.Clear();
+            for (int i = 0; i < count; i++) towerRows.Add(new TowerRow(tower, numberFont));
+        }
+
+        private int ShowDrift(int row)
+        {
+            DriftContest contest = race.Contest;
+            DriftContest.Racer player = contest.Player;
+            Head(DriftHud.Number(player.Points), $"очков   заезд {Mathf.Min(player.runs + 1, contest.Runs)} из {contest.Runs}");
+            row = Line(row, "Место", $"{player.place} из {contest.racers.Count}");
+            if (player.runs > 0) row = Line(row, "Лучший заезд", DriftHud.Number(player.best));
+            FitTower(contest.racers.Count);
+            towerTimer -= UnityEngine.Time.deltaTime;
+            if (towerTimer > 0f) return row;
+            towerTimer = 0.1f;
+            for (int i = 0; i < towerRows.Count; i++)
+            {
+                DriftContest.Racer racer = contest.racers[i];
+                towerRows[i].Show(i + 1, race.NumberOf(racer.name, racer.car), racer.name, DriftHud.Number(racer.Points), racer.IsPlayer);
+            }
+            return row;
         }
 
         private class TowerRow
@@ -371,13 +400,28 @@ namespace ApexRacing
             Row(false, "Скорость на финише", $"{player.finishSpeed:0} км/ч", $"{rival.finishSpeed:0} км/ч");
         }
 
+        private void FillDrift()
+        {
+            DriftContest contest = race.Contest;
+            int place = contest.Player.place;
+            resultTitle.text = place == 1 ? "Победа" : $"{place}-е место";
+            resultTitle.style.color = place == 1 ? Good : Paper;
+            resultNote.text = $"Дрифт-трасса, заездов: {contest.Runs}. Сложность: {LevelName}";
+            resultRows.Clear();
+            Row(true, "Гонщик", "Очки", "Лучший заезд");
+            foreach (DriftContest.Racer racer in contest.racers)
+                Row(false, $"{racer.place}. {racer.name}, {race.InfoOf(racer.car).title}", (racer.estimated ? "около " : "") + DriftHud.Number(racer.Points), racer.best > 0f ? DriftHud.Number(racer.best) : "нет", racer.IsPlayer);
+        }
+
+        private string LevelName => race.Level.names[race.Level.Value].ToLower();
+
         private void FillCircuit()
         {
             CircuitRace circuit = race.Circuit;
             int place = circuit.Player.place;
             resultTitle.text = place == 1 ? "Победа" : $"{place}-е место";
             resultTitle.style.color = place == 1 ? Good : Paper;
-            resultNote.text = $"{race.Course.title}. Сложность: {GameOptions.Find("level").ValueName.ToLower()}";
+            resultNote.text = $"{race.Course.title}. Сложность: {LevelName}";
             resultRows.Clear();
             Row(true, "Гонщик", "Время", "Лучший круг");
             float first = circuit.racers[0].finishTime;

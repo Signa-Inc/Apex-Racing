@@ -14,8 +14,12 @@ namespace ApexRacing.EditorTools
         private static float Roll(float a, float b) => a + (float)dice.NextDouble() * (b - a);
         private static float Land(Vector3 p) => land.SampleHeight(p) + land.transform.position.y;
 
-        // kerbs — гоночное кольцо с бордюрами, иначе горная дорога с отбойниками.
-        public static TrackPath Build(string id, float width, bool kerbs, Terrain terrain, float[] numbers)
+        // Где одна дорога вливается в другую: здесь нет ни отбойников, ни щитов, ни краевой линии.
+        public static readonly List<Vector3> Gates = new List<Vector3>();
+        public static bool AtGate(Vector3 p, float reach) => Gates.Any(g => (g.x - p.x) * (g.x - p.x) + (g.z - p.z) * (g.z - p.z) < reach * reach);
+
+        // kerbs — гоночное кольцо с бордюрами, иначе дорога с отбойниками. open — соединительная дорога от одного места к другому.
+        public static TrackPath Build(string id, float width, bool kerbs, Terrain terrain, float[] numbers, bool open = false)
         {
             land = terrain;
             dice = new System.Random(id.Length * 7 + 3);
@@ -27,9 +31,11 @@ namespace ApexRacing.EditorTools
             path.points = Enumerable.Range(0, count).Select(i => new Vector3(numbers[i * 3], numbers[i * 3 + 1], numbers[i * 3 + 2])).ToArray();
             path.spacing = Enumerable.Range(0, count).Average(i => Vector3.Distance(path.Point(i), path.Point(i + 1)));
             path.width = width;
+            path.open = open;
+            if (open) path.spacing = Enumerable.Range(0, count - 1).Average(i => Vector3.Distance(path.points[i], path.points[i + 1]));
             Pave(parent, name, path, kerbs);
             Rails(parent, name, path, kerbs);
-            Dress(parent, path, kerbs);
+            if (!open) Dress(parent, path, kerbs);
             Debug.Log($"[SETUP] {name}: {count * path.spacing:0} m, height {path.points.Min(p => p.y):0}..{path.points.Max(p => p.y):0} m");
             return path;
         }
@@ -41,7 +47,7 @@ namespace ApexRacing.EditorTools
         {
             Material asphalt = ProvingGroundBuilder.Textured("HillAsphalt", "asphalt_track", new Color(1.35f, 1.5f, 1.62f), 0.12f, 1f);
             Material gravel = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/RallyGravel.mat") ?? ProvingGroundBuilder.Paint("RallyGravel", new Color(0.90f, 1.02f, 1.18f), 0.12f);
-            int count = path.points.Length;
+            int count = path.points.Length - (path.open ? 1 : 0);
             const int cut = 2, piece = 60;                                    // шаг 2 м, кусок 240 м
             float half = path.width * 0.5f;
             for (int from = 0; from < count; from += piece)
@@ -80,9 +86,10 @@ namespace ApexRacing.EditorTools
                             Strip(kerb, half, 0.004f, half + 0.9f, 0.055f, 1f, (s + k) % 2, k * 0.5f, k * 0.5f + 0.5f);
                             Strip(kerb, -half - 0.9f, 0.055f, -half, 0.004f, 1f, (s + k) % 2, k * 0.5f, k * 0.5f + 0.5f);
                         }
-                    foreach (float x in new[] { -half + 0.3f, half - 0.42f }) Strip(paint, x, 0.014f, x + 0.12f, 0.014f);
+                    bool gate = AtGate(a, path.open ? half + 5f : half + 4f);
+                    foreach (float x in new[] { -half + 0.3f, half - 0.42f }) if (!gate) Strip(paint, x, 0.014f, x + 0.12f, 0.014f);
                     // Посередине пунктир, в поворотах перевала — сплошная.
-                    if (!kerbs && (bend > 1f / 90f || s % 5 < 2)) Strip(paint, -0.06f, 0.014f, 0.06f, 0.014f);
+                    if (!kerbs && !(gate && path.open) && (bend > 1f / 90f || s % 5 < 2)) Strip(paint, -0.06f, 0.014f, 0.06f, 0.014f);
                 }
                 string number = (from / piece).ToString();
                 GameObject Make(string what, MeshTools mesh, float? grip, float drag, params Material[] looks)
@@ -126,14 +133,14 @@ namespace ApexRacing.EditorTools
                     need[i] = drop > (kerbs ? 2.4f : 1.3f) || outside > 0f && bend > 1f / (kerbs ? 70f : 110f);
                 }
                 // Короткие просветы закрываем, одиночные куски выбрасываем.
-                for (int i = 0; i < count; i++) all[k][i] = Enumerable.Range(-4, 9).Any(d => need[(i + d + count) % count]);
+                for (int i = 0; i < count; i++) all[k][i] = Enumerable.Range(-4, 9).Any(d => need[path.open ? Mathf.Clamp(i + d, 0, count - 1) : (i + d + count) % count]);
                 bool[] wide = all[k].ToArray();
                 for (int i = 0; i < count; i++)
                 {
                     Vector3 p = path.Point(i) + path.Side(i) * (side * offset);
                     Vector3 to = path.Point(path.NearestIndex(p)) - p;
                     to.y = 0f;
-                    all[k][i] = wide[i] && to.magnitude > offset - 1.2f;            // внутри шпильки рядом уже другой виток
+                    all[k][i] = wide[i] && to.magnitude > offset - 1.2f && !AtGate(p, offset + 9f);            // внутри шпильки рядом уже другой виток
                 }
             }
             const int piece = 60;
@@ -143,7 +150,7 @@ namespace ApexRacing.EditorTools
                 for (int i = from; i < Mathf.Min(count, from + piece); i++)
                     for (int k = 0; k < 2; k++)
                     {
-                        if (!all[k][i] || !all[k][(i + 1) % count]) continue;
+                        if (path.open && i == count - 1 || !all[k][i] || !all[k][(i + 1) % count]) continue;
                         float side = k == 0 ? -1f : 1f, height = -0.08f;
                         for (int half = 0; half < 2; half++)
                         {
@@ -192,7 +199,7 @@ namespace ApexRacing.EditorTools
             {
                 Vector3 to = path.Point(path.NearestIndex(p)) - p;
                 to.y = 0f;
-                return to.magnitude > half + reach;
+                return to.magnitude > half + reach && !AtGate(p, half + reach + 5f);
             }
             for (int i = 4; i < count; i += 9)
                 foreach (float side in new[] { -1f, 1f })

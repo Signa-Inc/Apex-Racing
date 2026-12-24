@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace ApexRacing
+{
+    // Место на карте, где что-то начинается: гонка, драг, дрифт или гараж.
+    public class MapPlace
+    {
+        public const float Reach = 9f;               // м: ближе — уже на метке
+
+        public string id, title, about, icon;        // icon — картинка в Resources/Map
+        public RaceKind kind;                        // None — гараж
+        public Course course;
+        public Vector3 position;
+        public Quaternion facing;
+
+        public string Call => kind == RaceKind.None ? "открыть тюнинг" : "начать заезд";
+
+        public static MapPlace[] Collect(GameSession session)
+        {
+            var places = new List<MapPlace>();
+            foreach (Course course in session.courses)
+            {
+                int start = course.path.NearestIndex(course.StartLine);
+                places.Add(new MapPlace
+                {
+                    id = course.id, title = course.title, about = course.about, icon = course.Dirt ? "rally" : "race", kind = RaceKind.Circuit, course = course,
+                    position = course.path.Point(start), facing = Quaternion.LookRotation(course.path.Direction(start), Vector3.up)
+                });
+            }
+            places.Add(new MapPlace
+            {
+                id = "drag", title = "Драг", about = "Четверть мили по прямой, один на один", icon = "drag", kind = RaceKind.Drag,
+                position = session.race.startLine + Vector3.back * 26f, facing = Quaternion.identity
+            });
+            TrackPath drift = session.driftCourse.Path;
+            places.Add(new MapPlace
+            {
+                id = "drift", title = "Дрифт-трасса", about = "Соревнование за очки или спокойная тренировка", icon = "drift", kind = RaceKind.Drift,
+                position = drift.Point(-3), facing = Quaternion.LookRotation(drift.Direction(-3), Vector3.up)
+            });
+            City city = session.city;
+            places.Add(new MapPlace
+            {
+                id = "garage", title = "Гараж", about = "Тюнинг, цвет и смена машины", icon = "garage", kind = RaceKind.None,
+                position = city.Node(2, city.WestGate) + new Vector3(-55f, 0f, -City.LaneOffset(1)), facing = Quaternion.LookRotation(Vector3.right)
+            });
+            return places.ToArray();
+        }
+    }
+}

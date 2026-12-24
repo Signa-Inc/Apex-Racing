@@ -98,7 +98,7 @@ namespace ApexRacing
             race.Place.Value = 2;
             race.RivalCount.Value = 4;
             race.Laps.Value = 0;
-            GameOptions.Set(GameOptions.Find("level"), 1);
+            session.race.Level.Value = 1;
             race.StartCircuit();
             Substitute(0.85f, race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => r.car).ToArray());
             race.Circuit.Tick += tick => { if (tick == 0) stand.Go = true; };

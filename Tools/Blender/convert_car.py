@@ -41,7 +41,7 @@ CARS = {
                (r"Brake-lights|Tail-light-LIGHT|Tail-light-insides|Reverse", "Taillight"), (r"^Tire", "Tire"), (r"^Rims", "Rim"), (r"Brake_rotor", "Disc"), (r"^Caliper", "Caliper"), (r"Silver|Steel|exhaust|Logo", "Chrome"),
                (r"^Mirror", "Mirror"), (r"seats|Interior_1$|Interior_3", "Leather"), (r"Carbon|Plastic|Headlights|Vents|Tail-light_holder|Interior|Speedo", "Black")]),
     "LaFerrari": dict(file="ferrari_laferrari.glb", wheelbase=2.65, tire=r"Wheel1A", wheel=r"Wheel1A|^RIMM", caliper=r"CLAIP|CalliperGloss", no_wing=True, drop=r"Details_Engine", seat_side=1, steering=None, steering_box=((.14, -.66, .53), (.51, -.45, .86)),
-        kinds=[(r"Carpaint_Red", "Paint"), (r"MAT_Glass", "Glass"), (r"MAT_Light", "LIGHTS"), (r"Wheel1A", "Tire"), (r"^RIMM", "Rim"), (r"CLAIP|Calliper", "Caliper"), (r"Carbon|Paint_Black|Grid|Chassis", "Black"), (r"Details_INT", "Leather")]),
+        kinds=[(r"Carpaint_Red", "Paint"), (r"MAT_Glass", "Glass"), (r"MAT_Light", "LIGHTS"), (r"Wheel1A", "TEX"), (r"^RIMM", "Rim"), (r"CLAIP|Calliper", "Caliper"), (r"Carbon|Paint_Black|Grid|Chassis", "Black"), (r"Details_INT", "Leather")]),
     "Revuelto": dict(file="lamborghini_revuelto.glb", wheelbase=2.779, tire=r"^Tire", wheel=r"^Tire|^material$|Brake_rotor", caliper=r"^Caliper", no_wing=True, drop=r"Turning_light|Start_button|Taillight_rear", seat_side=1, steering=None, steering_box=((.25, -.7, .57), (.6, -.54, .875)),
         kinds=[(r"^Body", "Paint"), (r"^Windows", "Glass"), (r"Headlight_glass", "GlassLight"), (r"Taillight_glass", "GlassRed"), (r"Headlight_li|^Light$|^Sphere", "Light"), (r"Tail_light", "Taillight"), (r"^Tire", "Tire"),
                (r"^material$", "Rim"), (r"Brake_rotor", "Disc"), (r"^Caliper", "Caliper"), (r"Exhaust|Metal|Logo", "Chrome"), (r"mirror", "Mirror"), (r"Interior_color", "Leather"),
@@ -85,6 +85,9 @@ CARS = {
         kinds=[(r"Paint_", "Paint"), (r"WindowA_|dark_glass", "Glass"), (r"light_glass", "GlassLight"), (r"red_glass", "GlassRed"), (r"orange_glass", "GlassOrange"), (r"LightA_", "LIGHTS"), (r"Calliper", "Caliper"), (r"glass_surr|Grille|Carbon|Base_|TexturedA", "Black")]),
     # Наша собственная машина: её целиком строит Tools/Blender/build_apex_vanta.py. Колёса и руль там отдельные предметы.
     "Vanta": dict(file="apex_vanta.glb", wheelbase=2.7, thin=0.5, tire=r"^Tire", wheel=r"^$", wheel_objects=r"^Wheel_", caliper=r"^$", caliper_objects=r"^Fixed caliper", no_wing=True, drop=r"^$", seat_side=1, steering=r"^SteeringWheel",
+        kinds=[(f"^{k}$", k) for k in ("Paint", "Glass", "GlassLight", "GlassRed", "Light", "Taillight", "Tire", "Rim", "RimDark", "Disc", "Caliper", "Black", "Chrome", "Leather", "Mirror")]),
+    # Вторая своя машина, строит build_apex_ronin.py.
+    "Ronin": dict(file="apex_ronin.glb", wheelbase=2.56, thin=0.5, tire=r"^Tire", wheel=r"^$", wheel_objects=r"^Wheel_", caliper=r"^$", caliper_objects=r"^Fixed caliper", no_wing=True, drop=r"^$", seat_side=1, steering=r"^SteeringWheel",
         kinds=[(f"^{k}$", k) for k in ("Paint", "Glass", "GlassLight", "GlassRed", "Light", "Taillight", "Tire", "Rim", "RimDark", "Disc", "Caliper", "Black", "Chrome", "Leather", "Mirror")]),
     # Машины городского потока: за руль не сесть, поэтому салон не нужен.
     "G63": dict(file="mercedes_g63.glb", wheelbase=2.89, tire=r"Wheel1A", wheel=r"Wheel1A|Tire_Hub|Tire_Disk", caliper=r"Tire_Brake", no_wing=True, drop=r"Details_INT", seat_side=1, steering=None,

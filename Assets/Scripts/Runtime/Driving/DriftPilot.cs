@@ -12,6 +12,8 @@ namespace ApexRacing
         public float gripShare = 0.6f;      // запас по скорости в повороте
         public float pathGain = 1.1f;       // насколько угол меняется, если машина едет мимо цели
         public float lineGain = 2f;         // градусов на метр ухода от середины
+        public float mistakes;              // 0..1: как часто гонщик теряет занос и едет поворот просто так
+        private float calmLeft, thinkIn;
 
         private Vehicle vehicle;
         private float lastAngle, rate;
@@ -36,6 +38,15 @@ namespace ApexRacing
             for (int i = 0; i < 5; i++) ahead += path.Curvature(nearest + Mathf.RoundToInt((4f + i * speed * 0.17f) / path.spacing)) / 5f;
             float share = Mathf.Clamp(ahead * 45f, -1f, 1f);
             float wanted = share * cornerAngle;
+            // Ошибка: на пару секунд выравнивает машину, и связка заканчивается.
+            thinkIn -= Time.fixedDeltaTime;
+            calmLeft -= Time.fixedDeltaTime;
+            if (thinkIn <= 0f)
+            {
+                thinkIn = 2.5f;
+                if (Random.value < mistakes) calmLeft = Random.Range(1.6f, 2.6f);
+            }
+            if (calmLeft > 0f) wanted = share = 0f;
             if (Mathf.Abs(share) > 0.3f) wanted += Mathf.Clamp(courseError * pathGain - offLine * lineGain, -18f, 18f);
 
             float now = -vehicle.SlipAngle;
