@@ -83,12 +83,12 @@ CARS = {
                (r"Glass_2", "Mirror"), (r"Reflector|Grill|Bumper_1", "Chrome"), (r"Black_Mat|Bottom|Plastic|Bumper_2|Mirror|Body2", "Black")]),
     "RX7": dict(file="mazda_rx7.glb", wheelbase=2.425, plain=True, thin=0.6, tire=r"Wheel1A", wheel=r"Wheel1A", caliper=r"Calliper", no_wing=True, drop=r"ManufacturerPlate|EngineA|swatch", seat_side=-1, steering=None, steering_box=((-.6, -.25, .56), (-.18, -.04, .93)),
         kinds=[(r"Paint_", "Paint"), (r"WindowA_|dark_glass", "Glass"), (r"light_glass", "GlassLight"), (r"red_glass", "GlassRed"), (r"orange_glass", "GlassOrange"), (r"LightA_", "LIGHTS"), (r"Calliper", "Caliper"), (r"glass_surr|Grille|Carbon|Base_|TexturedA", "Black")]),
-    # Наша собственная машина: её целиком строит Tools/Blender/build_apex_vanta.py. Колёса и руль там отдельные предметы.
-    "Vanta": dict(file="apex_vanta.glb", wheelbase=2.7, thin=0.5, tire=r"^Tire", wheel=r"^$", wheel_objects=r"^Wheel_", caliper=r"^$", caliper_objects=r"^Fixed caliper", no_wing=True, drop=r"^$", seat_side=1, steering=r"^SteeringWheel",
-        kinds=[(f"^{k}$", k) for k in ("Paint", "Glass", "GlassLight", "GlassRed", "Light", "Taillight", "Tire", "Rim", "RimDark", "Disc", "Caliper", "Black", "Chrome", "Leather", "Mirror")]),
-    # Вторая своя машина, строит build_apex_ronin.py.
-    "Ronin": dict(file="apex_ronin.glb", wheelbase=2.56, thin=0.5, tire=r"^Tire", wheel=r"^$", wheel_objects=r"^Wheel_", caliper=r"^$", caliper_objects=r"^Fixed caliper", no_wing=True, drop=r"^$", seat_side=1, steering=r"^SteeringWheel",
-        kinds=[(f"^{k}$", k) for k in ("Paint", "Glass", "GlassLight", "GlassRed", "Light", "Taillight", "Tire", "Rim", "RimDark", "Disc", "Caliper", "Black", "Chrome", "Leather", "Mirror")]),
+    "TurboS": dict(file="porsche_turbo_s.glb", wheelbase=2.45, turn=-90, tire=r"^tires$", wheel=r"^tires$|^rim_|^Discs$", caliper=r"^brakes$", no_wing=True, solid=True, seat_side=1, steering=None,
+        # Дверь водителя у модели распахнута: вместо неё ставим отражение закрытой.
+        drop_objects=r"door_2|body_all_Ext_3|^mirror_cover", low_only=(r"^monitors_seconds", .9), mirror=r"door_1", drop=r"^LOGO1$|^invisible_all|^windows_dots", steering_box=((.13, -.285, .57), (.57, -.08, .99)),
+        slim=[(r"^bl_pl_M_int|^rug|^belts", 0.3), (r"^pl_leather|^leather|^chrom_int|^black_metal|^reisin|^upholstery", 0.4), (r"^bl_pl_M_ext|^bl_pl__GL|^Discs|^brakes|^rim_", 0.55)],
+        kinds=[(r"^body_main", "Paint"), (r"^windows$", "Glass"), (r"^lights$|^headlights_pattern", "GlassLight"), (r"^red_light", "Taillight"), (r"^reflectors", "LIGHTS"), (r"^tires", "Tire"), (r"^rim_black", "RimDark"), (r"^rim_chrome", "Rim"),
+               (r"^Discs", "Disc"), (r"^brakes", "Caliper"), (r"^Mirror", "Mirror"), (r"^chrom_int|^pipes", "Chrome"), (r"^leather|^pl_leather", "Leather"), (r"^number_plate", "TEX"), (r".", "Black")]),
     # Машины городского потока: за руль не сесть, поэтому салон не нужен.
     "G63": dict(file="mercedes_g63.glb", wheelbase=2.89, tire=r"Wheel1A", wheel=r"Wheel1A|Tire_Hub|Tire_Disk", caliper=r"Tire_Brake", no_wing=True, drop=r"Details_INT", seat_side=1, steering=None,
         kinds=[(r"CarPaint", "Paint"), (r"Glass1", "Glass"), (r"Lights1", "LIGHTS"), (r"Tire_Hub", "Rim"), (r"Tire_Disk", "Disc"), (r"Wheel1A", "Tire"), (r"Tire_Brake", "Caliper"), (r"Carbon|Details_MAT|Grid", "Black")]),
@@ -172,6 +172,23 @@ for item in [o for o in scene.objects if o.type == "MESH"]:
             bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != index], context="FACES")
             bm.to_mesh(part); bm.free()
         if len(part.polygons): pieces.append((item.name, bpy.data.materials[material], part))
+
+for item, material, mesh in pieces:                            # у модели одним куском идут экраны и стекло на зеркале: стекло убираем
+    if not match(CAR.get("low_only", ("",))[0] or None, item): continue
+    bm = bmesh.new(); bm.from_mesh(mesh)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z > CAR["low_only"][1]], context="FACES")
+    bm.to_mesh(mesh); bm.free()
+for item, material, mesh in list(pieces):                      # отражённая копия через середину машины
+    if not match(CAR.get("mirror"), item): continue
+    twin = mesh.copy(); twin.transform(Matrix.Scale(-1, 4, (0, 1, 0))); twin.flip_normals()
+    pieces.append((item, material, twin))
+for index, (item, material, mesh) in enumerate(pieces):        # салон и мелочи облегчаем отдельно, кузов остаётся целым
+    ratio = next((r for pattern, r in CAR.get("slim", []) if match(pattern, material.name)), None)
+    if ratio is None: continue
+    thing = bpy.data.objects.new("slim", mesh); scene.collection.objects.link(thing)
+    thing.modifiers.new("Thin", "DECIMATE").ratio = ratio
+    pieces[index] = (item, material, bpy.data.meshes.new_from_object(thing.evaluated_get(bpy.context.evaluated_depsgraph_get())))
+    bpy.data.objects.remove(thing)
 
 if CAR.get("turn"):
     around = Matrix.Rotation(math.radians(CAR["turn"]), 4, "Z")
@@ -328,6 +345,10 @@ def slot(kind):
 def build(title, items):
     objects = []
     for kind, mesh in items:
+        if CAR.get("slim"):                                    # точки без граней сбивают размеры деталей
+            bm = bmesh.new(); bm.from_mesh(mesh)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+            bm.to_mesh(mesh); bm.free()
         mesh.materials.clear(); mesh.materials.append(slot(kind))
         for f in mesh.polygons: f.material_index = 0
         item = bpy.data.objects.new(title, mesh); scene.collection.objects.link(item); objects.append(item)

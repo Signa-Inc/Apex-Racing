@@ -17,7 +17,7 @@ namespace ApexRacing.Tests
         }
 
         // Против любой машины, даже Chiron, в драге найдётся ровня: соперника готовят, пока он не поедет за нужное время.
-        [TestCase("vaz2107"), TestCase("s15"), TestCase("f40"), TestCase("vanta"), TestCase("chiron"), TestCase("gemera")]
+        [TestCase("vaz2107"), TestCase("s15"), TestCase("f40"), TestCase("chiron"), TestCase("gemera")]
         public void DragAlwaysHasAWorthyRival(string id)
         {
             CarInfo mine = CarLibrary.Find(id);

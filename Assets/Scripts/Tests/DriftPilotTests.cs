@@ -36,7 +36,7 @@ namespace ApexRacing.Tests
             TrackPath path = course.Path;
             Random.InitState(5);
             riders = new List<Rider>();
-            foreach (string car in new[] { "s15", "rx7", "m5e34", "ronin" })
+            foreach (string car in new[] { "s15", "rx7", "m5e34", "supra" })
                 for (int level = 0; level < 4; level++)
                 {
                     CarInfo info = CarLibrary.Find(car);

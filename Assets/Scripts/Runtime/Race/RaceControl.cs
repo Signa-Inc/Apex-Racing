@@ -229,7 +229,7 @@ namespace ApexRacing
         }
 
         // На чём соперники дрифтуют: лёгкие машины с задним приводом.
-        public static readonly string[] DriftCars = { "s15", "ae86", "supra", "rx7", "m5e34", "vaz2107", "ronin" };
+        public static readonly string[] DriftCars = { "s15", "ae86", "supra", "rx7", "m5e34", "vaz2107" };
 
         public void StartDrift()
         {

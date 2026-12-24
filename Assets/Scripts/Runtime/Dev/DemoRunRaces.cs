@@ -178,7 +178,7 @@ namespace ApexRacing
         private IEnumerator Duels(int part)
         {
             RaceControl race = session.race;
-            string[][] sets = { new[] { "chiron", "s15", "p911" }, new[] { "gemera", "vaz2107", "vanta" }, new[] { "laferrari", "s1", "gt500" } };
+            string[][] sets = { new[] { "chiron", "s15", "p911" }, new[] { "gemera", "vaz2107", "p1" }, new[] { "laferrari", "s1", "gt500" } };
             foreach (string id in sets[part])
             {
                 session.ChooseCar(CarLibrary.Find(id));

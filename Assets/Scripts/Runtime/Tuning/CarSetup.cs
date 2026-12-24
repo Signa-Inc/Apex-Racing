@@ -132,7 +132,6 @@ namespace ApexRacing
         // Мощные машины последних лет настраиваются как гиперкары.
         public static CarSetup[] ForAllWheel(CarSpec car) => FitHyper(car, true);
         public static CarSetup[] ForRearWheel(CarSpec car) => FitHyper(car, false);
-        public static CarSetup[] ForVanta(CarSpec car) => FitHyper(car, true);
 
         // Гиперкары и так цепкие и мощные: рецепты добавляют меньше сил, а в дрифте даже убавляют.
         public static CarSetup[] ForChiron(CarSpec car) => FitHyper(car, true);

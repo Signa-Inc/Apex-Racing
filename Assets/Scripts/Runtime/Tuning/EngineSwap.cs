@@ -24,23 +24,24 @@ namespace ApexRacing
             New("s15", "Турбо 2.0", 150), New("ae86", "Гоночный 1.6", 130), New("rx7", "Роторный битурбо 1.3", 200), New("r34", "Битурбо 2.6", 255),
             New("supra", "Битурбо 3.0", 230), New("r35", "Битурбо V6 3.8", 276), New("m5e34", "Рядный 3.8", 230), New("m5f90", "Битурбо V8 4.4", 230),
             New("vaz2107", "Турбо 1.8", 140), New("gt500", "Компрессорный V8 5.2", 290), New("p911", "Оппозит 3.8", 200), New("gt3", "Оппозит 4.0", 195),
-            New("f40", "Битурбо V8 2.9", 210), New("s1", "Турбо 2.1", 190), New("vanta", "Гибрид V10 5.2", 330), New("ronin", "Дрифтовый турбо 3.0", 215),
-            New("chiron", "Четыре турбины W16 8.0", 435), New("laferrari", "Гибрид V12 6.3", 360), New("revuelto", "Гибрид V12 6.5", 370), New("gemera", "Гибрид V8 5.0", 330),
-            New("p1", "Гибрид V8 3.8", 300), New("zonda", "V12 6.0", 240)
+            New("f40", "Битурбо V8 2.9", 210), New("s1", "Турбо 2.1", 190),
+            // Номера 15 и 16 были у убранных машин, их больше не занимать.
+            New("chiron", "Четыре турбины W16 8.0", 435, 2), New("laferrari", "Гибрид V12 6.3", 360), New("revuelto", "Гибрид V12 6.5", 370), New("gemera", "Гибрид V8 5.0", 330),
+            New("p1", "Гибрид V8 3.8", 300), New("zonda", "V12 6.0", 240), New("turbos", "Оппозит битурбо 3.7", 235)
         };
 
         // Мотор за водителем: вес ложится на заднюю ось.
-        private static readonly string[] Rear = { "p911", "gt3", "f40", "vanta", "chiron", "laferrari", "revuelto", "gemera", "p1", "zonda" };
+        private static readonly string[] Rear = { "p911", "gt3", "turbos", "f40", "chiron", "laferrari", "revuelto", "gemera", "p1", "zonda" };
         // Что из настроек мотора к новому уже не подходит. Главную пару пересчитываем отдельно.
         private static readonly string[] Own = { "power", "boost", "band", "limiter", "flywheel", "launch" };
 
         private static int count;
-        private static Donor New(string car, string name, float weight) => new Donor { car = car, name = name, weight = weight, number = ++count };
+        private static Donor New(string car, string name, float weight, int skip = 0) => new Donor { car = car, name = name, weight = weight, number = count += skip + 1 };
 
         // Все моторы от слабого к сильному: так их листает экран настройки.
         public static readonly Donor[] ByPower = All.OrderBy(d => d.Power).ToArray();
 
-        public static Donor Find(int number) => number > 0 && number <= All.Length ? All[number - 1] : null;
+        public static Donor Find(int number) => Array.Find(All, d => d.number == number);
         public static Donor OwnOf(CarInfo info) => Array.Find(All, d => d.car == info.id);
         private static Donor OwnOf(CarSpec stock) => Array.Find(All, d => d.Info.Stock.displayName == stock.displayName);
 

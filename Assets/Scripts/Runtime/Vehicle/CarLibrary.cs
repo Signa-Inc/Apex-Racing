@@ -84,6 +84,12 @@ namespace ApexRacing
             },
             new CarInfo
             {
+                id = "turbos", number = 92, title = "Porsche 911 Turbo S", facts = "Полный привод, битурбо 3.7, 650 сил", build = Porsche992TurboS, presets = SetupLibrary.ForAllWheel,
+                eye = new Vector3(-0.34f, 1.02f, -0.27f), hood = new Vector3(0f, 1.12f, 0.95f),
+                look = () => new CarLook { paint = new Color(0.02f, 0.26f, 0.42f), livery = 0, rims = new Color(0.45f, 0.45f, 0.47f), calipers = new Color(0.8f, 0.55f, 0.01f) }
+            },
+            new CarInfo
+            {
                 id = "f40", number = 40, title = "Ferrari F40", facts = "Задний привод, битурбо V8 2.9", build = FerrariF40, presets = SetupLibrary.ForRearWheel,
                 eye = new Vector3(-0.31f, 0.92f, 0.0f), hood = new Vector3(0f, 1.0f, 1.1f),
                 look = () => new CarLook { paint = new Color(0.68f, 0.008f, 0.006f), livery = 0, rims = new Color(0.72f, 0.73f, 0.75f), calipers = new Color(0.1f, 0.1f, 0.1f) }
@@ -93,18 +99,6 @@ namespace ApexRacing
                 id = RallyCar, number = 47, title = "Audi Sport quattro S1", facts = "Легенда группы B: полный привод, турбо 2.1", build = AudiS1, presets = SetupLibrary.ForAudi,
                 hood = new Vector3(0f, 1.06f, 0.62f),
                 look = () => new CarLook { paint = new Color(0.86f, 0.86f, 0.85f), livery = 0, finish = 0, rims = new Color(0.85f, 0.85f, 0.85f) }
-            },
-            new CarInfo
-            {
-                id = "vanta", hyper = true, number = 77, title = "Apex Vanta", facts = "Полный привод, гибрид V10 5.2. Её нет больше нигде", build = ApexVanta, presets = SetupLibrary.ForVanta,
-                eye = new Vector3(-0.36f, 0.87f, -0.24f), hood = new Vector3(0f, 1.0f, 1.2f),
-                look = () => new CarLook { paint = new Color(0.01f, 0.27f, 0.2f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.85f, 0.2f, 0.008f) }
-            },
-            new CarInfo
-            {
-                id = "ronin", number = 24, title = "Apex Ronin", facts = "Задний привод, турбо 3.0. Создана для заноса", build = ApexRonin, presets = SetupLibrary.ForRearWheel,
-                eye = new Vector3(-0.36f, 1.045f, -0.19f), hood = new Vector3(0f, 1.05f, 0.95f),
-                look = () => new CarLook { paint = new Color(0.74f, 0.71f, 0.62f), livery = 0, rims = new Color(0.5f, 0.38f, 0.2f), calipers = new Color(0.85f, 0.2f, 0.008f) }
             },
             new CarInfo
             {
@@ -423,6 +417,17 @@ namespace ApexRacing
             return Finish(car, 9000f, 0.56f, 4000f, 0.78f);
         }
 
+        // Porsche 911 Turbo S (992): 650 л.с. / 6750, 800 Н·м / 2500–4000, база 2450, 255 и 315, 1640 кг, 330 км/ч.
+        public static CarSpec Porsche992TurboS()
+        {
+            CarSpec car = Hyper("Porsche 911 Turbo S", 1715f, 0.39f, 0.44f, 2.45f);
+            Engine(car, new[] { 1000f, 2000f, 2500f, 4000f, 5000f, 6000f, 6750f, 7200f }, new[] { 380f, 690f, 800f, 800f, 770f, 725f, 676f, 600f }, 7200f, 0.12f, 0.4f);
+            Gears(car, 3.7f, 0.07f, 5000f, 3.4f, 2.25f, 1.62f, 1.25f, 0.98f, 0.78f);
+            AllWheels(car, 0.2f);
+            Corners(car, 1.583f, 1.6f, Tire(0.255f, 0.344f, 1.55f, 3), Tire(0.315f, 0.361f, 1.95f, 3), 0.2f, 0.45f);
+            return Finish(car, 10200f, 0.58f, 4300f, 0.72f);
+        }
+
         // Ferrari F40: 478 л.с. / 7000, 577 Н·м / 4000, база 2450, 245 и 335, 1235 кг, 324 км/ч. Без электроники и без жалости.
         public static CarSpec FerrariF40()
         {
@@ -431,27 +436,6 @@ namespace ApexRacing
             Gears(car, 3.7f, 0.16f, 4400f, 3f, 2f, 1.48f, 1.17f, 0.95f, 0.78f);
             Corners(car, 1.588f, 1.598f, Tire(0.245f, 0.315f, 1.3f, 2), Tire(0.335f, 0.335f, 1.9f, 2), 0.25f, 0.45f);
             return Finish(car, 8000f, 0.58f, 3900f, 0.66f);
-        }
-
-        // Apex Vanta — машина самой игры. V10 5.2 и два электромотора: 1180 л.с., база 2700, 265 и 335, 1420 кг.
-        public static CarSpec ApexVanta()
-        {
-            CarSpec car = Hyper("Apex Vanta", 1500f, 0.45f, 0.39f, 2.7f);
-            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7200f, 8600f, 9200f }, new[] { 720f, 900f, 990f, 1040f, 1070f, 1085f, 1060f, 964f, 850f }, 9200f, 0.1f, 0f);
-            Gears(car, 4.25f, 0.06f, 4200f, 2.95f, 2.05f, 1.57f, 1.24f, 0.99f, 0.79f);
-            AllWheels(car, 0.47f);
-            Corners(car, 1.64f, 1.6f, Tire(0.265f, 0.362f, 1.5f, 3), Tire(0.335f, 0.373f, 2f, 3), 0.45f, 0.85f);
-            return Finish(car, 10400f, 0.6f, 4300f, 1.0f);
-        }
-
-        // Apex Ronin — вторая машина самой игры, для заноса. Рядная «шестёрка» 3.0 с турбиной: 600 л.с., база 2560, 255 и 285, 1180 кг.
-        public static CarSpec ApexRonin()
-        {
-            CarSpec car = Hyper("Apex Ronin", 1180f, 0.52f, 0.43f, 2.56f);
-            Engine(car, new[] { 1000f, 2000f, 3000f, 4000f, 5000f, 6000f, 7000f, 7600f, 8200f }, new[] { 220f, 330f, 510f, 620f, 640f, 630f, 595f, 555f, 450f }, 8200f, 0.11f, 0.45f);
-            Gears(car, 3.7f, 0.12f, 4200f, 2.9f, 1.95f, 1.45f, 1.15f, 0.94f, 0.78f);
-            Corners(car, 1.58f, 1.57f, Tire(0.255f, 0.322f, 1.25f, 2), Tire(0.285f, 0.332f, 1.5f, 2), 0.18f, 0.32f);
-            return Finish(car, 7200f, 0.62f, 4800f, 0.8f);
         }
 
         // --- Сборка ---

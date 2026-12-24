@@ -115,6 +115,14 @@ var motors = new[]
         muffler = 1.4, mufflerLength = 0.22, turbine = 0, pressure = 5.4, rough = 0.025, intake = 0.8, intakeLength = 0.32,
         air = 0.24, drive = 1.9, low = 0.8, high = 1.45, rooms = new[] { ("sharp_01", 0.8), ("minimal_muffling_03", 0.4) }, dry = 0.55
     },
+    // MDB оппозитная «шестёрка» 3.7 с двумя турбинами: низкий плотный рык и свист.
+    new MotorSpec
+    {
+        id = "turbos", limiter = 7200, firing = Even(6), bank = new[] { 0, 1, 0, 1, 0, 1 }, header = new[] { 0.34, 0.4, 0.31, 0.43, 0.37, 0.33 },
+        bore = 0.102, stroke = 0.0764, headerDiameter = 0.044, pipeDiameter = 0.072, tailDiameter = 0.105, middle = 0.7, tail = 0.45,
+        muffler = 1.6, mufflerLength = 0.35, turbine = 0.36, pressure = 6.1, rough = 0.045, intake = 0.2, intakeLength = 0.28,
+        air = 0.42, drive = 2.0, low = 1.2, high = 1.05, rooms = new[] { ("minimal_muffling_02", 0.8), ("sharp_01", 0.3) }, dry = 0.45
+    },
     // F120A: V8 с плоским валом, две турбины, три трубы по центру. Рвёт воздух.
     new MotorSpec
     {
@@ -122,22 +130,6 @@ var motors = new[]
         bore = 0.082, stroke = 0.0695, headerDiameter = 0.04, pipeDiameter = 0.07, tailDiameter = 0.1, middle = 0.6, tail = 0.35,
         muffler = 1.35, mufflerLength = 0.25, turbine = 0.4, pressure = 6.0, rough = 0.05, intake = 0.2, intakeLength = 0.24,
         air = 0.5, drive = 2.2, low = 1.0, high = 1.25, rooms = new[] { ("minimal_muffling_02", 0.8), ("sharp_01", 0.4) }, dry = 0.5
-    },
-    // V10 5.2: пять плюс пять, равные трубы. Высокая чистая нота с рыком внизу.
-    new MotorSpec
-    {
-        id = "vanta", limiter = 9200, firing = Even(10), bank = new[] { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 }, header = new[] { 0.58, 0.6, 0.57, 0.61, 0.59, 0.58, 0.6, 0.57, 0.61, 0.59 },
-        bore = 0.0845, stroke = 0.0928, headerDiameter = 0.044, pipeDiameter = 0.075, tailDiameter = 0.09, middle = 0.7, tail = 0.35,
-        muffler = 1.4, mufflerLength = 0.28, turbine = 0, pressure = 5.8, rough = 0.03, intake = 0.55, intakeLength = 0.3,
-        air = 0.26, drive = 1.9, low = 1.0, high = 1.4, rooms = new[] { ("sharp_01", 0.7), ("minimal_muffling_03", 0.6) }, dry = 0.5
-    },
-    // Apex Ronin: рядная «шестёрка» 3.0, одна большая турбина и прямая труба. Хриплый рёв, на верху переходит в вой.
-    new MotorSpec
-    {
-        id = "ronin", limiter = 8200, firing = Even(6), bank = One(6), header = new[] { 0.42, 0.36, 0.45, 0.38, 0.43, 0.35 },
-        bore = 0.087, stroke = 0.084, headerDiameter = 0.042, pipeDiameter = 0.08, tailDiameter = 0.12, middle = 1.6, tail = 0.4,
-        muffler = 1.35, mufflerLength = 0.25, turbine = 0.42, pressure = 6.3, rough = 0.06, intake = 0.3, intakeLength = 0.26,
-        air = 0.5, drive = 2.5, low = 1.3, high = 1.2, rooms = new[] { ("minimal_muffling_02", 0.9), ("sharp_01", 0.35) }, dry = 0.5
     },
     // W16 8.0 с четырьмя турбинами: шестнадцать мягких вспышек сливаются в низкий плотный гул.
     new MotorSpec

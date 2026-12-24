@@ -38,6 +38,7 @@ namespace ApexRacing
             Credit("ВАЗ-2107", "Aslan", "CC BY 4.0");
             Credit("Ford Mustang Shelby GT500", "Jiaxing", "CC BY 4.0");
             Credit("Porsche 911 GT3", "Ddiaz Design", "CC BY 4.0");
+            Credit("Porsche 911 Turbo S", "n.brizitskaya", "CC BY 4.0");
             Credit("Ferrari F40", "Ddiaz Design", "CC BY 4.0");
             Credit("Bugatti Chiron", "ALIEEEN", "CC BY 4.0");
             Credit("Ferrari LaFerrari", "Ddiaz Design", "CC BY 4.0");

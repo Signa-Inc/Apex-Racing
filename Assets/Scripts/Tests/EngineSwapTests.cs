@@ -12,6 +12,10 @@ namespace ApexRacing.Tests
         {
             CollectionAssert.AreEquivalent(CarLibrary.All.Select(c => c.id), EngineSwap.All.Select(d => d.car));
             foreach (EngineSwap.Donor donor in EngineSwap.All) Assert.That(EngineSwap.Find(donor.number), Is.SameAs(donor));
+            // Моторы убранных машин: старый конфиг с ними получает родной мотор, а номера остальных не сдвинулись.
+            Assert.That(EngineSwap.Clean(CarLibrary.All[0], 15) + EngineSwap.Clean(CarLibrary.All[0], 16), Is.Zero);
+            Assert.That(EngineSwap.Find(17).car, Is.EqualTo("chiron"));
+            Assert.That(CarLibrary.Find("vanta"), Is.SameAs(CarLibrary.All[0]));
         }
 
         [Test]

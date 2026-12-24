@@ -142,7 +142,7 @@ namespace ApexRacing.EditorTools
             dayTime.wetRoads = wetRoads.ToArray();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            LoadingBuilder.UseScenes();
             AssetDatabase.SaveAssets();
             Debug.Log("[SETUP] Proving ground built");
         }
