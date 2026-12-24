@@ -21,6 +21,22 @@ namespace ApexRacing.Tests
         [TestCase("track"), TestCase("city"), TestCase("rally"), TestCase("pass"), TestCase("forest"), TestCase("cityring"), TestCase("country")]
         public void RoadIsWholeAndClear(string id) => Check(Load(id).path, id, 0);
 
+        // Полотно лежит ровно по всей ширине: ни провалов к краю, ни торчащей земли. На скорости такая ямка подбрасывает машину.
+        [Test]
+        public void SurfaceIsLevelAcrossTheRoad()
+        {
+            Load("track");
+            GameSession game = Object.FindFirstObjectByType<GameSession>();
+            foreach (TrackPath path in game.courses.Select(c => c.path).Concat(game.links).Distinct())
+                for (int i = 0; i < (path.open ? path.points.Length - 1 : path.points.Length); i++)
+                    foreach (float side in new[] { -0.8f, -0.4f, 0f, 0.4f, 0.8f })
+                    {
+                        Vector3 p = path.Point(i) + path.Side(i) * (path.width * 0.5f * side);
+                        Assert.That(Physics.Raycast(p + Vector3.up, Vector3.down, out RaycastHit hit, 3f, ~0, QueryTriggerInteraction.Ignore), $"{path.name}, точка {i}: дыра");
+                        Assert.That(Mathf.Abs(hit.point.y - p.y), Is.LessThan(0.2f), $"{path.name}, точка {i} {p}, сбоку {side}: {hit.collider.name}");
+                    }
+        }
+
         // Дороги между местами: последние метры лежат на чужом полотне, там стыки проверяем мягче.
         [Test]
         public void ConnectingRoadsAreWholeAndClear()
@@ -45,6 +61,43 @@ namespace ApexRacing.Tests
             CollectionAssert.IsSubsetOf(new[] { "country", "rally", "drag", "drift", "garage", "story-town", "story-drift" }, places.Select(p => p.id));
             foreach (MapPlace place in places)
                 Assert.IsTrue(Physics.Raycast(place.position + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 8f, 1, QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<Surface>(), place.id);
+        }
+
+        // Дороги сходятся только на съездах: нигде больше полотно одной не лежит на полотне другой.
+        [Test]
+        public void RoadsMeetOnlyAtJunctions()
+        {
+            Load("track");
+            var session = Object.FindFirstObjectByType<GameSession>();
+            TrackPath[] all = session.courses.Select(c => c.path).Append(session.driftCourse.Path).Concat(session.links).Distinct().ToArray();
+            var ends = session.links.SelectMany(l => new[] { l.points[0], l.points[l.points.Length - 1] }).ToArray();
+            var wrong = new System.Collections.Generic.List<string>();
+            foreach (TrackPath path in all)
+            {
+                string last = null;
+                int together = 0;
+                for (int i = 0; i < path.points.Length; i++)
+                {
+                    Vector3 middle = path.Point(i), side = path.Side(i);
+                    if (ends.Any(e => Vector3.Distance(e, middle) < 22f)) continue;
+                    bool shared = false;
+                    foreach (float across in new[] { -0.5f, -0.25f, 0f, 0.25f, 0.5f })
+                    {
+                        Vector3 spot = middle + side * (across * path.width);
+                        Collider[] under = Physics.RaycastAll(spot + Vector3.up * 2.5f, Vector3.down, 4.5f, 1, QueryTriggerInteraction.Ignore)
+                            .Where(h => h.collider.GetComponent<Surface>()).Select(h => h.collider).ToArray();
+                        // Своя дорога лежит кусками и на своей обочине, круги по городу — на его улицах.
+                        string[] roads = under.Select(c => c.name).Where(n => n != "Land" && n != "Sidewalks" && !n.EndsWith("Verge") && !n.EndsWith("Kerbs")).Distinct().OrderBy(n => n).ToArray();
+                        if (roads.Length < 2) continue;
+                        shared = true;
+                        last = $"{path.name} {i}: {string.Join(" + ", roads)}, место {spot}";
+                    }
+                    // Съезд занимает несколько метров. Всё, что длиннее, — дороги лежат одна на другой.
+                    together = shared ? together + 1 : 0;
+                    if (together == 5) wrong.Add(last);
+                }
+            }
+            Assert.IsEmpty(wrong);
         }
 
         private static void Check(TrackPath path, string id, int skip)

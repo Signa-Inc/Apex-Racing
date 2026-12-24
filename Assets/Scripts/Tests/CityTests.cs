@@ -68,7 +68,7 @@ namespace ApexRacing.Tests
             var session = Object.FindFirstObjectByType<GameSession>();
             foreach (System.Reflection.FieldInfo field in typeof(GameSession).GetFields())
                 if (typeof(Object).IsAssignableFrom(field.FieldType)) Assert.IsNotNull(field.GetValue(session) as Object, field.Name);
-            Assert.AreEqual(32, city.traffic.cars.Length);
+            Assert.AreEqual(72, city.traffic.cars.Length);
             foreach (TrafficCar car in city.traffic.cars)
             {
                 Assert.AreEqual(4, car.rims.Count(r => r != null), car.name);

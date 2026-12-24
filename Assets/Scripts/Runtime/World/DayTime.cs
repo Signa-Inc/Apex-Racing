@@ -47,6 +47,9 @@ namespace ApexRacing
         public static Color SmokeLight { get; private set; } = Color.white;
         public int Current { get; private set; } = 1;
         public bool Night => looks[Current].lamps;
+        // Темнеет уже на закате: фонари зажглись, пора включать и фары.
+        public bool Dusk => Dark(looks[Current]);
+        private static bool Dark(Look look) => look.lamps || look.lampGlow > 0f;
         public string CurrentName => looks[Current].name;
 
         private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
@@ -104,6 +107,14 @@ namespace ApexRacing
 
         private Look litFor;
 
+        // Фары по освещению. После ролика в гараже их надо зажечь заново: он гасит их за собой.
+        public void LightCars()
+        {
+            bool on = !inGarage && Dusk;
+            car.LightsOn = on;
+            foreach (CarVisual other in otherCars) other.LightsOn = on;
+        }
+
         private void Apply()
         {
             Look look = inGarage ? garageLook : looks[Current];
@@ -142,8 +153,7 @@ namespace ApexRacing
             if (litFor != look)
             {
                 litFor = look;
-                car.LightsOn = look.lamps;
-                foreach (CarVisual other in otherCars) other.LightsOn = look.lamps;
+                LightCars();
             }
             lampMaterial.SetColor(EmissionId, new Color(9f, 7.6f, 5.6f) * (looks[Current].lamps ? 1f : looks[Current].lampGlow));
             foreach (Material wall in windowMaterials) wall.SetColor(EmissionId, Color.white * looks[Current].windows);

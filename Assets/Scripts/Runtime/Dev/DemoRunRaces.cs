@@ -34,6 +34,7 @@ namespace ApexRacing
             else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
             else if (part.StartsWith("story")) yield return StoryRun(ui, root, part[5] - '0');
             else if (part == "cones") yield return PushedCones();
+            else if (part == "gates") yield return GatesTest(ui);
             else if (part == "city") yield return CityViews(ui);
             else if (part == "citytraffic") yield return CityTraffic(ui);
             else if (part == "cityrace") yield return CityRace(ui);
@@ -247,9 +248,70 @@ namespace ApexRacing
         private void Substitute(float skill, Vehicle[] others)
         {
             session.driver.enabled = false;
-            if (stand == null) stand = session.car.gameObject.AddComponent<RivalDriver>();
+            if (stand == null && !session.car.TryGetComponent(out stand)) stand = session.car.gameObject.AddComponent<RivalDriver>();
             stand.others = others;
-            stand.Begin(session.race.LineOf(session.race.Path), skill);
+            stand.Begin(session.race.LineOf(session.race.Path), skill, 0f, GameOptions.Arcade);
+        }
+
+        // Контрольные ворота: объехали одни — круг и место замирают, вернулись — всё идёт дальше. Потом финиш: машина едет сама.
+        private IEnumerator GatesTest(RenderTexture ui)
+        {
+            RaceControl race = session.race;
+            race.Laps.Value = 0;
+            race.StartCircuit();
+            Substitute(0.9f, race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
+            race.Circuit.Tick += tick => { if (tick == 0) stand.Go = true; };
+            LapCounter laps = race.Circuit.Player.laps;
+            Vehicle car = session.car;
+            TrackPath path = race.Path;
+            float limit = Time.time + 60f;
+            while (laps.gates.Next < 2 && Time.time < limit) yield return null;
+            Check("первые ворота взяты по ходу гонки", laps.gates.Next == 2 && !laps.gates.Missed, laps.gates.Next);
+            while (laps.InLap < laps.gates.Target.distance - 38f && Time.time < limit) yield return null;
+            yield return Shot(ui, "gate_ahead");
+
+            // Объезжаем третьи ворота по траве.
+            Checkpoints.Gate gate = laps.gates.Target;
+            stand.enabled = false;
+            car.PlaceRolling(gate.place + gate.along * 4f + gate.side * (gate.half + 4f) + Vector3.up * 0.3f, Quaternion.LookRotation(gate.along, Vector3.up), 14f);
+            yield return new WaitForSeconds(1.5f);
+            Check("объехал ворота — точка пропущена", laps.gates.Missed && laps.gates.Next == 2, laps.gates.Next);
+            float counted = laps.Counted;
+            yield return Shot(ui, "gate_missed");
+            stand.Begin(race.Line, 0.9f);
+            stand.Go = true;
+            stand.enabled = true;
+            yield return new WaitForSeconds(6f);
+            Check("дальше путь не засчитывается", laps.gates.Missed && Mathf.Abs(laps.Counted - counted) < 1f && laps.Progress > counted + 30f, laps.Progress - laps.Counted);
+            stand.enabled = false;
+            Press();
+            yield return null;
+            yield return Hold(0.1f, Controls.Find(Act.Return).Key);
+            yield return new WaitForSeconds(0.3f);
+            Vector3 to = gate.place - car.transform.position;
+            Check("R ставит машину перед воротами", Vector3.Dot(to, gate.along) > 5f && to.magnitude < 45f, to.magnitude);
+            yield return Shot(ui, "gate_return");
+            stand.Begin(race.Line, 0.9f);
+            stand.Go = true;
+            stand.enabled = true;
+            limit = Time.time + 20f;
+            while (laps.gates.Missed && Time.time < limit) yield return null;
+            Check("проехал ворота — гонка пошла дальше", !laps.gates.Missed && laps.gates.Next == 3, laps.gates.Next);
+
+            Time.timeScale = 3f;
+            limit = Time.time + 300f;
+            while (race.Circuit.State != CircuitRace.Phase.Finished && Time.time < limit) yield return null;
+            Time.timeScale = 1f;
+            Check("финиш засчитан", race.Circuit.State == CircuitRace.Phase.Finished && laps.Lap > race.Circuit.Laps, laps.Lap);
+            session.driver.enabled = true;           // водителя после финиша игра ставит сама
+            yield return new WaitForSeconds(2f);
+            Press(Key.S, Key.A);                     // игрок давит тормоз и руль — машина не слушается
+            yield return new WaitForSeconds(6f);
+            Press();
+            Vector3 off = car.transform.position - path.Point(path.NearestIndex(car.transform.position));
+            off.y = 0f;
+            Check("после финиша машина едет сама по дороге", session.driver.HandsOff && car.SpeedKmh > 20f && off.magnitude < path.width * 0.5f + 1f, car.SpeedKmh);
+            yield return Shot(ui, "after_finish");
         }
 
         // Сбитый конус кладём прямо перед бампером едущей машины: он обязан отстать.

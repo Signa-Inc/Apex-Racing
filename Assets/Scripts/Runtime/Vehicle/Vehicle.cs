@@ -121,10 +121,12 @@ namespace ApexRacing
         private static float MeanRideHeight(CarSpec spec) => 0.5f * (spec.front.rideHeightOffset + spec.rear.rideHeightOffset);
 
         // Сколько g машина может держать в повороте на этой скорости, с учётом прижима воздуха.
-        public float CorneringGrip(float speed)
+        public float CorneringGrip(float speed) => gripBoost * CorneringGrip(Spec, speed);
+
+        public static float CorneringGrip(CarSpec spec, float speed)
         {
-            float downforce = 0.5f * AirDensity * speed * speed * (Spec.aero.frontDownforceArea + Spec.aero.rearDownforceArea);
-            return gripBoost * Mathf.Min(Spec.front.tire.gripLat, Spec.rear.tire.gripLat) * (1f + downforce / (Spec.body.mass * 9.81f));
+            float downforce = 0.5f * AirDensity * speed * speed * (spec.aero.frontDownforceArea + spec.aero.rearDownforceArea);
+            return Mathf.Min(spec.front.tire.gripLat, spec.rear.tire.gripLat) * (1f + downforce / (spec.body.mass * 9.81f));
         }
 
         // Ставит машину сразу едущей с нужной скоростью.
@@ -134,6 +136,19 @@ namespace ApexRacing
             Body.linearVelocity = rotation * Vector3.forward * speed;
             foreach (Wheel wheel in Wheels) wheel.spinSpeed = speed / wheel.Radius;
             Powertrain.StartRolling(speed);
+        }
+
+        // Призрачный заезд: машины проезжают друг сквозь друга, и колёса чужих крыш тоже не замечают.
+        public static bool GhostRace { get; private set; }
+
+        public static void MakeGhosts(System.Collections.Generic.IReadOnlyList<Vehicle> cars, bool on)
+        {
+            GhostRace = on;
+            for (int i = 0; i < cars.Count; i++)
+                for (int k = i + 1; k < cars.Count; k++)
+                    foreach (Collider mine in cars[i].GetComponentsInChildren<Collider>(true))
+                        foreach (Collider other in cars[k].GetComponentsInChildren<Collider>(true))
+                            Physics.IgnoreCollision(mine, other, on);
         }
 
         private Wheel CreateWheel(AxleSpec axle, bool isFront, bool isLeft)
@@ -348,7 +363,7 @@ namespace ApexRacing
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
             {
-                if (hits[i].rigidbody == Body || hits[i].distance >= best) continue;
+                if (hits[i].rigidbody == Body || hits[i].distance >= best || GhostRace && hits[i].rigidbody != null && hits[i].rigidbody.TryGetComponent<Vehicle>(out _)) continue;
                 best = hits[i].distance;
                 nearest = hits[i];
             }
@@ -516,7 +531,7 @@ namespace ApexRacing
             float rollingForce = -Mathf.Clamp(speedLong, -1f, 1f) * tire.rollingResistance * wheel.surfaceDrag * wheel.load;
 
             Vector3 groundForce = wheel.contactNormal * wheel.springForce;
-            Vector3 longForce = forwardDirection * (forceLong + rollingForce);
+            Vector3 longForce = forwardDirection * (forceLong * (1f - backPart) + rollingForce);
             Vector3 latForce = sideDirection * forceLat;
             Vector3 arm = wheel.contactPoint - center;
             force += groundForce + longForce + latForce;

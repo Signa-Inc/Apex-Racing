@@ -29,7 +29,7 @@ namespace ApexRacing
                 foreach (StoryEvent one in c < chapter ? StoryBook.Chapters[c].events : StoryBook.Chapters[c].events.Take(from))
                 {
                     while (Shop(story)) { }
-                    story.Save.Settle(one, true, 1, out _);
+                    story.Save.Settle(one, true, out _);
                 }
 
             foreach (StoryEvent one in StoryBook.Chapters[chapter].events.Skip(from).Take(count))
@@ -41,19 +41,19 @@ namespace ApexRacing
                     yield return null;
                     session.OpenStory(chapter);
                     while (Shop(story)) { }
-                    int own = story.OwnRating, rival = one.Drift ? 0 : story.RivalRating(one, 1);
+                    StoryOdds odds = story.OddsOf(one);
                     tries++;
                     int money = story.Save.money;
                     session.OpenMenu();
-                    story.Begin(one, 1);
-                    yield return DriveStory();
+                    story.Begin(one);
+                    yield return DriveStory(tries);
                     StoryMode.Outcome last = story.Last;
                     if (last == null)
                     {
                         Check($"{one.id}: заезд закончился", false, tries);
                         yield break;
                     }
-                    Debug.Log($"[RACE] {one.id} «{one.title}», попытка {tries}: {(last.victory ? "победа" : "поражение")}, рейтинг {own} против {rival}, {Margin()}, заплатили {last.pay}, стало {money + last.pay}, детали {string.Join("", story.Save.Current.stages)}");
+                    Debug.Log($"[RACE] {one.id} «{one.title}», попытка {tries}: {(last.victory ? "победа" : "поражение")}, оценка «{odds.Name}» ({odds.own:0.0} против {odds.rival:0.0}), {Margin()}, заплатили {last.pay}, стало {money + last.pay}, детали {string.Join("", story.Save.Current.stages)}");
                     if (tries == 1) yield return Shot(ui, one.id);
                     if (last.victory)
                     {
@@ -67,7 +67,7 @@ namespace ApexRacing
                     // Проиграл: зарабатываем на стороне, как сделал бы игрок.
                     story.SideKind = RaceKind.Drag;
                     session.OpenMenu();
-                    story.Begin(StoryBook.Chapters[chapter].side, 1);
+                    story.Begin(StoryBook.Chapters[chapter].side);
                     yield return DriveStory();
                     Debug.Log($"[RACE] подработка: {(story.Last.victory ? "победа" : "поражение")}, {Margin()}, заплатили {story.Last.pay}");
                     story.SideKind = null;
@@ -93,7 +93,7 @@ namespace ApexRacing
                 int price = story.Save.NextPrice(i);
                 if (price == 0 || price > story.Save.money) continue;
                 stages[i]++;
-                float value = (0.3f + StoryParts.Rating(StoryParts.Setup(info, stages, false).Build(info.Stock)) - story.OwnRating) / price;
+                float value = (0.3f + StoryParts.Rating(StoryParts.Setup(info, stages, false, story.Save.Current.engine).Build(info.Stock)) - story.OwnRating) / price;
                 stages[i]--;
                 if (value <= most) continue;
                 most = value;
@@ -119,15 +119,24 @@ namespace ApexRacing
             story.Sit(true);
             session.race.StartOrder(new RaceOrder
             {
-                story = StoryBook.Chapters[1].side, kind = RaceKind.Drift, runs = 3, level = 1, skill = skill,
+                story = StoryBook.Chapters[1].side, kind = RaceKind.Drift, runs = 3, skill = skill,
                 names = people.Select(p => p.name).ToArray(), cars = people.Select(p => CarLibrary.Find(p.car)).ToArray(), mark = StoryParts.Yardstick(0f)
             });
+            TrackPath road = session.driftCourse.Path;
+            foreach (DriftContest.Racer r in session.race.Contest.racers)
+                r.score.Happened += (what, points) =>
+                {
+                    if (what != DriftEvent.Lost && what != DriftEvent.RunFinished) return;
+                    Vector3 at = r.car.transform.position;
+                    int n = road.NearestIndex(at);
+                    Debug.Log($"[RACE]   {r.name}: {(what == DriftEvent.Lost ? "потерял связку" : "заезд")} {points}, точка {n} из {road.points.Length}, поперёк {road.Across(at, n):0.0} из {road.width * 0.5f:0.0}, {r.car.SpeedKmh:0} км/ч, угол {-r.car.SlipAngle:0}, задел {(r.score.LastHit == null ? "" : r.score.LastHit.name)}");
+                };
             yield return DriveStory();
             foreach (DriftContest.Racer r in session.race.Contest.racers)
                 Debug.Log($"[RACE] мастерство {skill}: {r.name}, всего {r.Points:0}, заездов {r.runs}, лучший {r.best:0}, потерял связок {r.lost}");
         }
 
-        private IEnumerator DriveStory()
+        private IEnumerator DriveStory(int tries = 1)
         {
             RaceControl race = session.race;
             float limit = Time.realtimeSinceStartup + 170f;
@@ -153,12 +162,13 @@ namespace ApexRacing
                     session.driver.enabled = false;
                     var pilot = session.car.gameObject.AddComponent<DriftPilot>();
                     pilot.path = session.driftCourse.Path;
-                    pilot.mistakes = 0.15f;              // уверенный игрок, который иногда ошибается
+                    DriftContest.Teach(pilot, 2f + 0.5f * Mathf.Min(2, tries - 1));       // уверенный игрок, который с каждой попыткой едет лучше
+                    session.car.gripBoost = DriftContest.PilotGrip;
                     hands = pilot;
                 }
                 else
                 {
-                    Substitute(PlayerSkill, race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
+                    Substitute(PlayerSkill + 0.07f * Mathf.Min(2, tries - 1), race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
                     hands = stand;
                 }
                 hands.enabled = false;
@@ -183,6 +193,7 @@ namespace ApexRacing
                 }
                 hands.enabled = false;
                 if (hands != stand) Destroy(hands);
+                session.car.gripBoost = GameSession.GripBoost;
                 session.driver.enabled = true;
             }
             Time.timeScale = 1f;

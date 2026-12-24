@@ -27,7 +27,9 @@ namespace ApexRacing
         public int Count { get; private set; }
 
         private static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
-        private const float Near = 70f, Far = 230f, Lost = 290f;
+        private const float Near = 70f, Behind = 95f;       // м: отставшие дальше этого переезжают вперёд
+        private static float Far => GameOptions.TrafficReach;
+        private static float Lost => Far + 55f;
         private float timer;
         private int nextCheck;
 
@@ -47,7 +49,7 @@ namespace ApexRacing
             Collect();
             timer -= Time.fixedDeltaTime;
             if (timer > 0f) return;
-            timer = 0.12f;
+            timer = 0.06f;
             nextCheck = (nextCheck + 1) % Count;
             Look(cars[nextCheck]);
         }
@@ -109,16 +111,67 @@ namespace ApexRacing
                 if (car.LooseTime > 2.5f && car.Recover()) return;
                 if (car.transform.position.y > -5f && (car.LooseTime < 8f || seen)) return;
             }
-            else if (distance < Lost) return;
+            else if (distance < Lost + 100f && (seen || distance < Behind || !Left(apart) && (distance < Lost || OnMyStreet(car.transform.position)) && !Needed(car))) return;
             Place(car, Near, true);
+        }
+
+        // Игрок уезжает от этого места: там поток уже никому не нужен.
+        private bool Left(Vector3 apart)
+        {
+            Vector3 velocity = session.car.Body.linearVelocity;
+            return velocity.sqrMagnitude > 64f && Vector3.Dot(velocity.normalized, apart.normalized) < -0.2f;
+        }
+
+        // Три четверти потока держатся на улице игрока: на боковых машин всё равно не видно, а своя иначе кажется пустой.
+        private bool alongX;
+        private int street;
+        private void FindMyStreet()
+        {
+            Vector3 p = session.car.transform.position;
+            int i = Nearest(city.xs, p.x), j = Nearest(city.zs, p.z);
+            alongX = Mathf.Abs(city.zs[j] - p.z) < Mathf.Abs(city.xs[i] - p.x);
+            street = alongX ? j : i;
+
+            static int Nearest(float[] lines, float at)
+            {
+                int best = 0;
+                for (int n = 1; n < lines.Length; n++) if (Mathf.Abs(lines[n] - at) < Mathf.Abs(lines[best] - at)) best = n;
+                return best;
+            }
+        }
+        private bool OnMyStreet(Vector3 p) => Mathf.Abs(alongX ? p.z - city.zs[street] : p.x - city.xs[street]) < 9f;
+        private bool Ahead(Vector3 p) => Vector3.Dot(p - session.car.transform.position, session.car.transform.forward) > 0f;
+        private bool Needed(TrafficCar car)
+        {
+            FindMyStreet();
+            bool mine = OnMyStreet(car.transform.position);
+            if (mine && Ahead(car.transform.position)) return false;
+            int here = 0, front = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                Vector3 p = cars[i].transform.position;
+                if (!cars[i].gameObject.activeSelf || !OnMyStreet(p)) continue;
+                here++;
+                if (Ahead(p)) front++;
+            }
+            // Позади машин нужно меньше, чем впереди: там их не видно.
+            return mine ? front * 5 < Count * 3 : here * 4 < Count * 3;
         }
 
         private bool Place(TrafficCar car, float nearest, bool hidden)
         {
+            FindMyStreet();
             Transform view = session.chaseCamera.transform;
-            for (int attempt = 0; attempt < 40; attempt++)
+            bool front = hidden || Random.value < 0.65f;
+            for (int attempt = 0; attempt < 150; attempt++)
             {
                 int i = Random.Range(0, city.xs.Length), j = Random.Range(0, city.zs.Length), way = Random.Range(0, 4), lane = Random.Range(0, 2);
+                bool mine = attempt < 125;
+                if (mine)
+                {
+                    if (alongX) { j = street; way = Random.value < 0.5f ? 1 : 3; }
+                    else { i = street; way = Random.value < 0.5f ? 0 : 2; }
+                }
                 if (!city.HasStreet(i, j, way)) continue;
                 float part = Random.Range(0.05f, 0.85f);
                 int toI = i, toJ = j;
@@ -126,11 +179,13 @@ namespace ApexRacing
                 Vector3 inset = City.Ways[way] * City.StopLine;      // полоса начинается и кончается у стоп-линий
                 Vector3 spot = Vector3.Lerp(city.Node(i, j) + inset, city.Node(toI, toJ) - inset, part) + City.Right(way) * City.LaneOffset(lane);
                 float distance = Vector3.Distance(spot, session.car.transform.position);
-                if (distance < nearest || distance > Far) continue;
-                if (hidden && distance < 180f && Vector3.Dot(view.forward, (spot - view.position).normalized) > 0.45f && !Behind(view.position, spot)) continue;
+                if (distance < nearest || distance > (mine ? Mathf.Max(Far, 270f) : Far)) continue;
+                if (mine && front && !Ahead(spot)) continue;
+                if (attempt < 130 && Left(spot - session.car.transform.position)) continue;      // сначала ищем место по ходу движения
+                if (hidden && distance < 165f && Vector3.Dot(view.forward, (spot - view.position).normalized) > 0.45f && !Covered(view.position, spot)) continue;
                 bool free = true;
                 foreach (Body other in bodies)
-                    if (other.owner != car && (other.position - spot).sqrMagnitude < 15f * 15f) { free = false; break; }
+                    if (other.owner != car && (other.position - spot).sqrMagnitude < 10f * 10f) { free = false; break; }
                 if (!free) continue;
                 car.Begin(this, i, j, way, lane, part);
                 return true;
@@ -139,7 +194,7 @@ namespace ApexRacing
         }
 
         // Точка закрыта домом.
-        private static bool Behind(Vector3 from, Vector3 to) => Physics.Linecast(from, to + Vector3.up * 1.5f, 1, QueryTriggerInteraction.Ignore);
+        private static bool Covered(Vector3 from, Vector3 to) => Physics.Linecast(from, to + Vector3.up * 1.5f, 1, QueryTriggerInteraction.Ignore);
 
         // Перед нами стоит игрок, а не хвост потока.
         public bool PlayerBlocks(TrafficCar car)
@@ -167,12 +222,18 @@ namespace ApexRacing
             return false;
         }
 
+        private void Start()
+        {
+            foreach (TrafficCar car in cars) CarLights.MarkCar(car.gameObject);
+            CarLights.SortAll();
+        }
+
         private void Update()
         {
             // Здесь, а не вместе с физикой: в меню время стоит, а машины должны исчезнуть.
             int wanted = Wanted();
             if (wanted != Count && !Puppet) Fill(wanted);
-            Night = session.dayTime.Night;
+            Night = session.dayTime.Dusk;
             headlight.SetColor(EmissionId, Night ? CarVisual.LampGlow : Color.black);
             Vector3 center = session.chaseCamera.transform.position;
             foreach (TrafficCar car in cars)

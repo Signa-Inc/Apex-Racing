@@ -254,8 +254,8 @@ namespace ApexRacing.EditorTools
                 for (int j = 0; j < Zs.Length - 1; j++) Markings(paint, new Vector3(x, 0.022f, Zs[j]), Vector3.forward, Zs[j + 1] - Zs[j]);
             foreach (float z in Zs)
                 for (int i = 0; i < Xs.Length - 1; i++) Markings(paint, new Vector3(Xs[i], 0.022f, z), Vector3.right, Xs[i + 1] - Xs[i]);
-            for (float x = Link.xMin + 8f; x < left - 14f; x += 9f) Plate(paint, x, Link.center.y - 0.08f, x + 3f, Link.center.y + 0.08f, 0.022f);
-            foreach (float z in new[] { Link.yMin + 2.4f, Link.yMax - 2.4f }) Plate(paint, Link.xMin + 8f, z - 0.08f, left - Road - 1f, z + 0.08f, 0.022f);
+            for (float x = Link.xMin + 20f; x < left - 14f; x += 9f) Plate(paint, x, Link.center.y - 0.08f, x + 3f, Link.center.y + 0.08f, 0.022f);
+            foreach (float z in new[] { Link.yMin + 2.4f, Link.yMax - 2.4f }) Plate(paint, Link.xMin + 17f, z - 0.08f, left - Road - 1f, z + 0.08f, 0.022f);
             Add("Street Paint", paint.Save("CityPaint"), White);
 
             // Люки.
@@ -1064,7 +1064,7 @@ namespace ApexRacing.EditorTools
                 new Color(0.33f, 0.02f, 0.02f), new Color(0.03f, 0.09f, 0.06f), new Color(0.42f, 0.38f, 0.31f)
             };
             var cars = new List<TrafficCar>();
-            for (int n = 0; n < 32; n++)
+            for (int n = 0; n < 72; n++)
             {
                 bool taxi = models[n % models.Length] == "M5E34" && n % 2 == 1;
                 int paint = (n * 5 + n / 8) % paints.Length;

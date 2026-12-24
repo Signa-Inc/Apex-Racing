@@ -49,16 +49,21 @@ namespace ApexRacing
         }
 
         // Рита ставит детали и настраивает машину под вид заезда.
-        public static CarSetup Setup(CarInfo info, float[] stages, bool drift)
+        public static CarSetup Setup(CarInfo info, float[] stages, bool drift, int swap = 0)
         {
-            CarSpec stock = info.Stock;
+            swap = EngineSwap.Clean(info, swap);
+            CarSpec stock = EngineSwap.Into(info.Stock, swap);
             // Для заноса за основу взят готовый дрифтовый конфиг, но сила, шины и вес в нём зависят от купленных деталей.
             CarSetup setup = drift ? info.Presets[2].Copy("Сюжет") : new CarSetup { name = "Сюжет" };
-            CarSpec from = setup.Build(stock);
+            EngineSwap.Put(setup, info, swap);
+            CarSpec from = setup.Build(info.Stock);
             float engine = stages[0], tires = stages[1], weight = stages[2], gearbox = stages[3], chassis = stages[4], nitro = stages[5];
 
             float power = drift ? from.engine.powerScale * 100f * 0.85f : 100f;
-            setup.Set("power", power * At(engine, 1f, 1.15f, 1.3f, 1.5f, 1.75f));
+            power *= At(engine, 1f, 1.15f, 1.3f, 1.5f, 1.75f);
+            // Гигантский чужой мотор для заноса Рита придушивает: иначе машину не удержать.
+            if (drift && swap > 0) power = Mathf.Min(power, 100f * DriftPower / stock.engine.PeakPower(out _));
+            setup.Set("power", power);
             if (engine > 0f) setup.Set("limiter", Mathf.Max(from.engine.limiterRpm, stock.engine.limiterRpm + 100f * engine));
 
             // Состав меняется ступенями: сначала цепче зад, потом перед, и так два раза. Ширина растёт плавно.
@@ -111,6 +116,8 @@ namespace ApexRacing
             setup.Set("nitroTime", At(nitro, 5f, 5f, 6f, 7f, 8f));
             return setup;
         }
+
+        private const float DriftPower = 550f;        // л.с.
 
         public static float[] Even(float stage)
         {

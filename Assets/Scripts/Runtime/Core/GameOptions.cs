@@ -68,9 +68,9 @@ namespace ApexRacing
         public static bool ShowTiming { get; private set; }     // замер разгона слева вверху
         public static int DriftPoints { get; private set; } = 1; // 0 — никогда, 1 — на дрифт-трассе и с конфигом для дрифта, 2 — всегда
         public static int AssistIcons { get; private set; } = 2; // 0 — нет, 1 — только когда помогают, 2 — всегда
-        public static int GarageCamera { get; private set; } = 2; // 0 — стоит, 1 — кружит, 2 — ролик
         public static bool Clean { get; private set; }          // на экране только машина и дорога
         public static int TrafficCount { get; private set; }
+        public static float TrafficReach { get; private set; } = 230f;   // м: чем плотнее поток, тем ближе он держится
         public static int RoadMirror { get; private set; } = 2;      // 0 — сухая дорога
         public static event Action Changed;
 
@@ -93,9 +93,7 @@ namespace ApexRacing
             new GameOption { id = "gearbox", group = Game, title = "Коробка передач", hint = "С ручной передачи переключаешь сам: E выше, Q ниже",
                 names = new[] { "Автомат", "Ручная" }, apply = i => ManualGearbox = i == 1 },
             new GameOption { id = "traffic", group = Game, title = "Поток в городе", hint = "Сколько машин ездит вокруг. Нагружает и процессор, и видеокарту",
-                names = new[] { "Нет", "Редкий", "Обычный", "Плотный" }, standard = 2, apply = i => TrafficCount = new[] { 0, 10, 20, 32 }[i] },
-            new GameOption { id = "garage", group = Game, title = "Камера в гараже", hint = "Ролик — наезды и крупные планы. Поведёшь мышью, и машину можно крутить самому",
-                names = new[] { "Стоит", "Кружит", "Ролик" }, standard = 2, apply = i => GarageCamera = i },
+                names = new[] { "Нет", "Редкий", "Обычный", "Плотный" }, standard = 2, apply = i => { TrafficCount = new[] { 0, 12, 28, 72 }[i]; TrafficReach = new[] { 230f, 230f, 210f, 175f }[i]; } },
 
             new GameOption { id = "start", group = Control, title = "Старт без пробуксовки", hint = "Есть — машина сама дозирует газ на старте. Нет — колёса срываются с места, дымят и теряют время",
                 names = new[] { "Нет", "Есть" }, standard = 1, apply = i => StartHelp = i == 1 },

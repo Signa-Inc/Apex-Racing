@@ -95,24 +95,26 @@ namespace ApexRacing
         }
 
         // Скорость в каждой точке: сначала предел поворота, потом с конца — чтобы хватило места затормозить.
-        public float[] PlanSpeed(Vehicle car, float skill, float[] plan = null)
+        public float[] PlanSpeed(Vehicle car, float skill, float[] plan = null) => PlanSpeed(car.Spec, car.gripBoost, skill, plan);
+
+        public float[] PlanSpeed(CarSpec car, float boost, float skill, float[] plan = null)
         {
             int count = points.Length;
             if (plan == null || plan.Length != count) plan = new float[count];
             for (int i = 0; i < count; i++)
             {
                 float speed = 40f, bend = Mathf.Max(0.0004f, Mathf.Abs(curvature[i]));
-                for (int k = 0; k < 5; k++) speed = Mathf.Min(95f, Mathf.Sqrt(Grip(car, skill, speed) / bend));
+                for (int k = 0; k < 5; k++) speed = Mathf.Min(95f, Mathf.Sqrt(Grip(car, boost, skill, speed) / bend));
                 // На гребне машина становится легче и хуже держит: чуть подпрыгнуть можно, улететь — нет.
-                float crest = Crest(i), grip = Grip(car, skill, speed);
-                if (crest > 0.001f) speed = Mathf.Min(speed, Mathf.Sqrt(grip / (bend + 0.5f * crest * grip / 9.81f)));
+                float crest = Crest(i), grip = Grip(car, boost, skill, speed);
+                if (crest > 0.001f) speed = Mathf.Min(speed, Mathf.Sqrt(grip / (bend + 0.75f * crest * grip / 9.81f)));
                 plan[i] = speed;
             }
             for (int round = 0; round < 2; round++)
                 for (int i = count - 1; i >= 0; i--)
                 {
                     float next = plan[(i + 1) % count];
-                    float grip = Grip(car, skill, next) * 0.92f, side = next * next * Mathf.Abs(curvature[i]);
+                    float grip = Grip(car, boost, skill, next) * 0.92f, side = next * next * Mathf.Abs(curvature[i]);
                     float left = Mathf.Sqrt(Mathf.Max(0.04f * grip * grip, grip * grip - side * side)) * Mathf.Clamp(1f - Crest(i) * next * next / 9.81f, 0.15f, 1f); // запас шины делится между поворотом и торможением
                     float length = Vector3.Distance(points[i], points[(i + 1) % count]);
                     // Под гору тормозить труднее, в гору легче.
@@ -130,17 +132,19 @@ namespace ApexRacing
         }
 
         // Примерное время круга на пределе. Нужно только для сравнения машин между собой.
-        public float LapEstimate(Vehicle car)
+        public float LapEstimate(Vehicle car) => LapEstimate(car.Spec, car.gripBoost, 0.85f);
+
+        public float LapEstimate(CarSpec car, float boost, float skill)
         {
-            float[] plan = PlanSpeed(car, 0.85f);
-            float power = car.Spec.engine.PeakPower(out _) * 735.5f * 0.8f / car.Spec.body.mass, time = 0f, speed = plan[0];
+            float[] plan = PlanSpeed(car, boost, skill);
+            float power = car.engine.PeakPower(out _) * 735.5f * 0.8f / car.body.mass, time = 0f, speed = plan[0];
             for (int round = 0; round < 2; round++)
             {
                 time = 0f;
                 for (int i = 0; i < Count; i++)
                 {
                     float length = Vector3.Distance(points[i], points[(i + 1) % Count]);
-                    float push = Mathf.Min(power / Mathf.Max(8f, speed), 0.5f * Grip(car, 0.85f, speed));
+                    float push = Mathf.Min(power / Mathf.Max(8f, speed), 0.5f * Grip(car, boost, skill, speed));
                     speed = Mathf.Min(plan[(i + 1) % Count], Mathf.Sqrt(speed * speed + 2f * push * length));
                     time += length / Mathf.Max(5f, speed);
                 }
@@ -149,6 +153,6 @@ namespace ApexRacing
         }
 
         // На грунте машина скользит дольше, поэтому берём запас.
-        private float Grip(Vehicle car, float skill, float speed) => car.Firmness(path.grip) / car.gripBoost * (path.grip < 0.9f ? 0.8f : 1f) * skill * 0.88f * 9.81f * car.CorneringGrip(speed);
+        private float Grip(CarSpec car, float boost, float skill, float speed) => Vehicle.Firmness(path.grip, boost) * (path.grip < 0.9f ? 0.8f : 1f) * skill * 0.88f * 9.81f * Vehicle.CorneringGrip(car, speed);
     }
 }

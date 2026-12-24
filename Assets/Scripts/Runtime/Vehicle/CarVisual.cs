@@ -29,7 +29,7 @@ namespace ApexRacing
         private static readonly int MetallicId = Shader.PropertyToID("_Metallic");
         private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
         private static readonly int CoatId = Shader.PropertyToID("_ClearCoatMask");
-        private static readonly float[] TintAlpha = { 0.3f, 0.66f, 0.93f };
+        private static readonly float[] TintAlpha = { 0.3f, 0.66f, 0.93f, 1f };     // последняя — для моделей без салона
 
         private readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
         private readonly Dictionary<string, List<Material>> variants = new Dictionary<string, List<Material>>();
@@ -56,6 +56,9 @@ namespace ApexRacing
             brakeLamp.innerSpotAngle = 30f;
             brakeLamp.transform.localRotation = Quaternion.LookRotation(new Vector3(0f, -0.7f, -1f), Vector3.up);
             brakeLamp.color = new Color(1f, 0.06f, 0.03f);
+            CarLights.MarkCar(gameObject);
+            CarLights.Aim(brakeLamp, CarLights.World | CarLights.Cars);
+            foreach (Light lamp in neon) CarLights.Aim(lamp, CarLights.World | CarLights.Cars);
         }
 
         // Своя копия каждого материала: перекраска не портит файлы проекта, а четыре колеса красятся вместе.
@@ -85,6 +88,27 @@ namespace ApexRacing
             Model.gameObject.SetActive(true);
         }
 
+        // Призрак: сквозь машину можно проехать, и рядом с игроком она становится прозрачной.
+        private readonly Dictionary<Renderer, Material[]> solid = new Dictionary<Renderer, Material[]>();
+
+        public void ShowGhost(Material material)
+        {
+            if (material != null == solid.Count > 0) return;
+            if (material == null)
+            {
+                foreach (KeyValuePair<Renderer, Material[]> part in solid) part.Key.sharedMaterials = part.Value;
+                solid.Clear();
+                return;
+            }
+            foreach (Renderer part in Model.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] own = part.sharedMaterials, clear = new Material[own.Length];
+                System.Array.Fill(clear, material);
+                solid[part] = own;
+                part.sharedMaterials = clear;
+            }
+        }
+
         private Light Lamp(string title, Vector3 place, float range)
         {
             var lamp = new GameObject(title, typeof(Light)).GetComponent<Light>();
@@ -111,7 +135,7 @@ namespace ApexRacing
             }
             Tone("CarRim", BaseColorId, look.rims);
             Tone("CarCaliper", BaseColorId, look.calipers);
-            tint = Mathf.Clamp(look.tint, 0, TintAlpha.Length - 1);
+            tint = CarLibrary.Find(Model.id).HasCockpit ? Mathf.Clamp(look.tint, 0, CarLook.Tints.Length - 1) : TintAlpha.Length - 1;
             if (Model.wing != null) Model.wing.SetActive(look.wing);
             foreach (Light lamp in neon)
             {
@@ -204,6 +228,32 @@ namespace ApexRacing
         public static readonly Color LampGlow = new Color(1.1f, 0.8f, 0.42f);
 
         private float roadLamp;
+        private float roadShare = 1f, carPower, ahead = 45f, wall = 45f, lookTimer;
+        private Light carLamp;
+        private CarModel lampOf;
+
+        // Фары приглушаются перед стеной, а машину впереди освещает отдельная лампа.
+        private void LookAhead()
+        {
+            if (lampOf != Model)
+            {
+                lampOf = Model;
+                if (carLamp != null) Destroy(carLamp.gameObject);
+                foreach (Light lamp in Model.headlights) CarLights.Aim(lamp, CarLights.World);
+                carLamp = CarLights.Make(Model.headlights[0], transform);
+                lookTimer = 0f;
+            }
+            lookTimer -= Time.deltaTime;
+            if (lookTimer <= 0f)
+            {
+                lookTimer = 0.08f;
+                CarLights.Measure(transform, carLamp.transform.position, out ahead, out wall);
+            }
+            float quick = Time.timeScale == 0f ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 9f);
+            roadShare = Mathf.Lerp(roadShare, CarLights.ForRoad(wall), quick);
+            carPower = Mathf.Lerp(carPower, CarLights.ForCar(ahead), quick);
+            carLamp.intensity = carPower;
+        }
 
         private void UpdateLights()
         {
@@ -213,13 +263,15 @@ namespace ApexRacing
             Tone("CarGlassRed", EmissionId, rear * 0.22f);
             // В гараже до стены и пола пара метров: дорожная яркость там слепит, поэтому фары горят вполнакала.
             Tone("CarHeadlight", EmissionId, !LightsOn ? Color.black : Parked ? LampGlow * 0.6f : LampGlow);
+            if (LightsOn) LookAhead();
             foreach (Light lamp in Model.headlights)
             {
                 lamp.enabled = LightsOn;
                 if (roadLamp <= 0f) roadLamp = lamp.intensity;
-                lamp.intensity = Parked ? 16f : roadLamp;
+                lamp.intensity = Parked ? 16f : roadLamp * roadShare;
                 lamp.shadows = GameOptions.HeadlightShadows && !simpleLights ? LightShadows.Soft : LightShadows.None;
             }
+            if (carLamp != null) carLamp.enabled = LightsOn && !Parked;
             brakeLamp.enabled = braking || LightsOn;
             brakeLamp.intensity = braking ? 2.6f : 0.2f;
             Tone("CarGlass", BaseColorId, new Color(0.004f, 0.005f, 0.006f, InsideView ? 0.12f : TintAlpha[tint]));

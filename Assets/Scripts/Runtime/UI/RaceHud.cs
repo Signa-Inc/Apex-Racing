@@ -103,6 +103,12 @@ namespace ApexRacing
                 Round(bulbs[i], 22f);
                 bulbRow.Add(bulbs[i]);
             }
+            turnLabel = Big("", 44f, Paper);
+            turnLabel.style.marginTop = 14f;
+            turnLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            turnLabel.style.whiteSpace = WhiteSpace.Normal;
+            Shade(turnLabel);
+            center.Add(turnLabel);
             big = Big("", 148f, Paper);
             big.style.unityTextAlign = TextAnchor.MiddleCenter;
             Shade(big);
@@ -164,6 +170,7 @@ namespace ApexRacing
             storyButtons.Add(new PlateButton("Меню", session.OpenMenu, false));
         }
 
+        private Label turnLabel;                // чья очередь стартовать в дрифте
         private VisualElement freeButtons, storyButtons;
         private PlateButton storyOn;
         private Label storyPay;
@@ -208,9 +215,19 @@ namespace ApexRacing
                 };
                 race.Circuit.Finished += FillCircuit;
             }
+            Checkpoints gates = GateFlags.Current(race);
+            if (gates != null)
+            {
+                gates.Taken += _ => sounds.PlayOneShot(tickSound, 0.35f);
+                gates.Skipped += _ => sounds.PlayOneShot(foulSound, 0.6f);
+            }
             if (race.Contest != null)
             {
                 race.Contest.Tick += tick => Flash(tick == 0 ? "Старт" : tick.ToString(), tick == 0 ? Good : Paper, tick == 0 ? 1.2f : 1.05f, tick == 0 ? goSound : tickSound);
+                race.Contest.Lamp += (racer, lamp) =>
+                {
+                    if (!racer.IsPlayer && lamp != DragTree.Red) sounds.PlayOneShot(lamp == DragTree.Green ? goSound : tickSound, 0.25f);
+                };
                 race.Contest.Finished += FillDrift;
             }
             if (race.Trial != null)
@@ -239,7 +256,14 @@ namespace ApexRacing
             bool wrongWay = race.Trial != null && race.Trial.laps.WrongWay || race.Circuit != null && race.Circuit.Player.laps.WrongWay;
             if (wrongWay && bigLeft <= 0f) Flash("Не туда", Bad, 0.3f, null);
             big.style.display = active && bigLeft > 0f ? DisplayStyle.Flex : DisplayStyle.None;
-            bulbRow.style.display = race.Drag != null && race.Drag.Clock < 2.5f ? DisplayStyle.Flex : DisplayStyle.None;
+            bulbRow.style.display = race.Drag != null && race.Drag.Clock < 2.5f || race.Contest != null && race.Contest.LightsOn ? DisplayStyle.Flex : DisplayStyle.None;
+            bool turn = race.Contest != null && race.Contest.LightsOn;
+            if (turn)
+            {
+                turnLabel.style.color = Paper;
+                Back(false);
+            }
+            turnLabel.style.display = (turn || ShowMissed()) && bigLeft <= 0f ? DisplayStyle.Flex : DisplayStyle.None;
             info.style.visibility = active && !race.ShowResults ? Visibility.Visible : Visibility.Hidden;
             results.style.visibility = race.ShowResults && !session.hud.Paused ? Visibility.Visible : Visibility.Hidden;
             if (!active) return;
@@ -274,18 +298,23 @@ namespace ApexRacing
             return row + 1;
         }
 
+        // Четыре лампы слева направо и последняя — красная.
+        private void LightBulbs(int lane)
+        {
+            for (int i = 0; i < bulbs.Length; i++)
+            {
+                int bulb = i + 1;
+                bool on = race.tree.lit[lane + bulb];
+                bulbs[i].style.backgroundColor = !on ? Dim : bulb == DragTree.Green ? new Color(0.2f, 1f, 0.35f) : bulb == DragTree.Red ? new Color(1f, 0.15f, 0.12f) : new Color(1f, 0.75f, 0.1f);
+            }
+        }
+
         private int ShowDrag(int row)
         {
             headLine.style.display = DisplayStyle.None;
             DragRace drag = race.Drag;
             int lane = drag.Player.lane * DragTree.Bulbs;
-            for (int i = 0; i < bulbs.Length; i++)
-            {
-                // Четыре лампы слева направо и последняя — красная.
-                int bulb = i + 1;
-                bool on = race.tree.lit[lane + bulb];
-                bulbs[i].style.backgroundColor = !on ? Dim : bulb == DragTree.Green ? new Color(0.2f, 1f, 0.35f) : bulb == DragTree.Red ? new Color(1f, 0.15f, 0.12f) : new Color(1f, 0.75f, 0.1f);
-            }
+            LightBulbs(lane);
             DragRace.Runner player = drag.Player;
             row = Line(row, "Соперник", session.race.InfoOf(drag.Rival.car).title);
             row = Line(row, race.RivalTuned ? "Его мотор, тюнинг" : "Его мотор", $"{race.RivalPower} л.с.");
@@ -317,6 +346,26 @@ namespace ApexRacing
                 sectors[i].Ink = fresh ? Ink : Soft;
             }
             return row;
+        }
+
+        // Пропустил ворота: надпись висит, пока не вернёшься.
+        private bool ShowMissed()
+        {
+            Checkpoints gates = race.Kind == RaceKind.None || race.ShowResults ? null : GateFlags.Current(race);
+            if (gates == null || !gates.Missed) return false;
+            Vector3 to = gates.Target.place - session.car.transform.position;
+            to.y = 0f;
+            turnLabel.text = $"Контрольная точка пропущена\n<size=26>Вернись к красным флагам: {to.magnitude:0} м, или нажми {Controls.Name(Controls.Find(Act.Return).Key)}</size>";
+            turnLabel.style.color = Paper;
+            Back(true);
+            return true;
+        }
+
+        private void Back(bool on)
+        {
+            turnLabel.style.backgroundColor = on ? Panel : Color.clear;
+            turnLabel.style.paddingLeft = turnLabel.style.paddingRight = on ? 28f : 0f;
+            turnLabel.style.paddingTop = turnLabel.style.paddingBottom = on ? 12f : 0f;
         }
 
         private int ShowCircuit(int row)
@@ -363,6 +412,11 @@ namespace ApexRacing
         {
             DriftContest contest = race.Contest;
             DriftContest.Racer player = contest.Player;
+            if (contest.LightsOn)
+            {
+                LightBulbs(0);
+                turnLabel.text = contest.Turn.IsPlayer ? "Твоя очередь" : $"Стартует {contest.Turn.name}";
+            }
             Head(DriftHud.Number(player.Points), $"очков   заезд {Mathf.Min(player.runs + 1, contest.Runs)} из {contest.Runs}");
             row = Line(row, "Место", $"{player.place} из {contest.racers.Count}");
             if (player.runs > 0) row = Line(row, "Лучший заезд", DriftHud.Number(player.best));
@@ -451,27 +505,28 @@ namespace ApexRacing
             DriftContest contest = race.Contest;
             int place = contest.Player.place;
             TitlePlace(place);
-            resultNote.text = $"Дрифт-трасса, заездов: {contest.Runs}. Сложность: {LevelName}";
+            resultNote.text = $"Дрифт-трасса, заездов: {contest.Runs}{LevelNote}";
             resultRows.Clear();
             Row(true, "Гонщик", "Очки", "Лучший заезд");
             foreach (DriftContest.Racer racer in contest.racers)
-                Row(false, $"{racer.place}. {racer.name}, {race.InfoOf(racer.car).title}", (racer.estimated ? "около " : "") + DriftHud.Number(racer.Points), racer.best > 0f ? DriftHud.Number(racer.best) : "нет", racer.IsPlayer);
+                Row(false, $"{racer.place}. {racer.name}, {race.InfoOf(racer.car).title}", DriftHud.Number(racer.Points), racer.best > 0f ? DriftHud.Number(racer.best) : "нет", racer.IsPlayer);
         }
 
-        private string LevelName => race.Level.names[race.LevelNow].ToLower();
+        // В сюжете сложность не выбирают, и писать о ней нечего.
+        private string LevelNote => race.Order != null ? "" : ". Сложность: " + race.Level.names[race.LevelNow].ToLower();
 
         private void FillCircuit()
         {
             CircuitRace circuit = race.Circuit;
             int place = circuit.Player.place;
             TitlePlace(place);
-            resultNote.text = $"{race.Course.title}. Сложность: {LevelName}";
+            resultNote.text = $"{race.Course.title}{LevelNote}";
             resultRows.Clear();
             Row(true, "Гонщик", "Время", "Лучший круг");
             float first = circuit.racers[0].finishTime;
             foreach (CircuitRace.Racer racer in circuit.racers)
             {
-                string time = racer.place == 1 ? Time(racer.finishTime) : (racer.estimated ? "около " : "") + "+" + Seconds(racer.finishTime - first, "0.0");
+                string time = racer.place == 1 ? Time(racer.finishTime) : "+" + Seconds(racer.finishTime - first, "0.0");
                 Row(false, $"{racer.place}. {racer.name}", time, racer.bestLap > 0f ? Time(racer.bestLap) : racer.laps.LastLap > 0f ? "с выездом" : "нет", racer.IsPlayer);
             }
         }

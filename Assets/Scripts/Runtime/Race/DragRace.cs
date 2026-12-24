@@ -37,6 +37,7 @@ namespace ApexRacing
         public Runner Rival { get; private set; }
         public float Clock { get; private set; }     // с, минус — до зелёного
         public bool PlayerWon { get; private set; }
+        public bool HandedOver { get; set; }         // после финиша соперника ведёт автопилот
         public event Action<int> LampOn;             // 1..3 — жёлтые, 4 — зелёный, 5 — красный
         public event Action Finished;
 
@@ -78,7 +79,7 @@ namespace ApexRacing
             }
             time += dt;
             Clock = time - greenAt;
-            DriveRival();
+            if (!HandedOver) DriveRival();
 
             int due = Mathf.Clamp(Mathf.FloorToInt((Clock + Step * 3f) / Step) + 1, 0, 4);
             if (State == Phase.Staging && due > 0) State = Phase.Countdown;

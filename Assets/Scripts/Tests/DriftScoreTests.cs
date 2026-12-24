@@ -77,13 +77,33 @@ namespace ApexRacing.Tests
         }
 
         [Test]
-        public void SpinBurnsChain()
+        public void BackwardIsStillDrift()
         {
             Slide(3f, 40f, 60f);
-            Slide(0.3f, 170f, 40f);
-            Assert.That(score.Chain, Is.EqualTo(0f));
-            Assert.That(lost, Is.GreaterThan(100));
+            float before = score.Chain;
+            Slide(1f, 120f, 60f);
+            Assert.That(score.Angle, Is.EqualTo(120f).Within(3f));
+            Assert.That(score.Chain, Is.GreaterThan(before + 100f));
+            Slide(0.5f, 40f, 60f);
+            Assert.That(lost, Is.EqualTo(0));
             Assert.That(banked, Is.EqualTo(0));
+        }
+
+        // На траве очки не идут, но связка ждёт, сколько бы машина ни скользила.
+        [Test]
+        public void GrassKeepsChain()
+        {
+            Slide(3f, 40f, 60f);
+            var grass = GameObject.Find("Cube").AddComponent<Surface>();
+            grass.grip = 0.5f;
+            Slide(0.1f, 40f, 60f);
+            float chain = score.Chain;
+            Slide(3f, 40f, 60f);
+            Assert.That(score.Chain, Is.EqualTo(chain).Within(1f));
+            grass.grip = 1f;
+            Slide(1f, 40f, 60f);
+            Assert.That(score.Chain, Is.GreaterThan(chain + 50f));
+            Assert.That(lost + banked, Is.EqualTo(0));
         }
 
         [Test]
@@ -140,7 +160,7 @@ namespace ApexRacing.Tests
         }
 
         [Test]
-        public void LeavingCourseBurnsRunAndChain()
+        public void LongTripAwayEndsRunButKeepsPoints()
         {
             MakeCourse(400);
             Slide(0.5f, 0f, 60f);
@@ -148,10 +168,22 @@ namespace ApexRacing.Tests
             Assert.That(score.RunActive);
             lab.car.transform.position += new Vector3(120f, 0f, 0f);
             lab.car.Body.position = lab.car.transform.position;
-            Slide(0.1f, 40f, 60f);
+            Slide(1f, 40f, 60f);
+            Assert.That(score.RunActive);
+            Slide(6f, 40f, 60f);
             Assert.That(score.RunActive, Is.False);
-            Assert.That(lost, Is.GreaterThan(100));
-            Assert.That(score.Total, Is.EqualTo(0f));
+            Assert.That(lost, Is.EqualTo(0));
+            Assert.That(score.Total, Is.GreaterThan(100f));
+        }
+
+        // Игрок доехал первым: сопернику досчитываем очки вместе со связкой, а не почти ноль, как раньше.
+        [Test]
+        public void UnfinishedRivalKeepsTheChain()
+        {
+            Assert.That(DriftContest.Expected(18000f, 0.9f, 1, 2f), Is.EqualTo(20000f).Within(1f));
+            Assert.That(DriftContest.Expected(0f, 0f, 1, 3f), Is.GreaterThan(20000f));
+            Assert.That(DriftContest.Expected(21000f, 1f, 1, 3f), Is.EqualTo(21000f));
+            Assert.That(DriftContest.Expected(25000f, 1f, 2, 3f), Is.EqualTo(50000f).Within(1f));
         }
 
         [Test]

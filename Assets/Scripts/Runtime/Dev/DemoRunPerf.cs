@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -57,6 +58,17 @@ namespace ApexRacing
             session.dayTime.Choose(place.EndsWith("night") ? 2 : 0, false);
             yield return new WaitForSeconds(race ? 7.5f : 1.5f);
 
+            // Во что обходится поток: по очереди обычный, плотный и пустой город на ходу.
+            if (city && !race)
+                foreach (int amount in new[] { 0, 2, 3, 0, 2, 3 })
+                {
+                    GameOptions.Set(GameOptions.Find("traffic"), amount);
+                    yield return new WaitForSeconds(4f);
+                    Time.captureDeltaTime = 1f / 60f;
+                    yield return PerfSample(perfBig, 120);
+                    Time.captureDeltaTime = 0f;
+                    Debug.Log($"[PERF] поток {amount}: машин {session.city.traffic.cars.Count(c => c.gameObject.activeSelf)}, кадр вместе с игрой {perfTime:0.0} мс");
+                }
             Time.captureDeltaTime = 1f / 60f;
             yield return PerfSample(null, 90);
             float game = perfTime;

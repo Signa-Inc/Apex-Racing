@@ -216,6 +216,45 @@ namespace ApexRacing.Tests
         }
 
         [Test]
+        public void MissedGateHoldsTheLapUntilTheCarReturns()
+        {
+            TrackPath path = Oval();
+            var laps = new LapCounter(path, new Vector3(-60f, 0f, 0f)) { gates = new Checkpoints(path, new Vector3(-60f, 0f, 0f)) };
+            float length = path.points.Length * 4f, place = 190f, aside = 0f;
+            Vector3 Here() { int i = Mathf.RoundToInt(place / 4f); return At(path, place) + path.Side(i) * aside; }
+            laps.Reset(Here());
+            int done = 0;
+            laps.LapDone += (_, _) => done++;
+            void Go(float to) { float step = Mathf.Sign(to - place) * 0.5f; while (Mathf.Abs(to - place) > 0.3f) { place += step; laps.Step(0.01f, Here(), false); } }
+
+            // Чистый круг засчитан, ворота взяты все.
+            Go(200f + length + 5f);
+            Assert.AreEqual(1, done);
+            Assert.AreEqual(2, laps.Lap);
+            Assert.IsFalse(laps.gates.Missed);
+
+            // Вторые ворота объехали по траве.
+            float gate = 200f + length + laps.gates.gates[1].distance;
+            Go(gate - 20f);
+            Assert.AreEqual(1, laps.gates.Next);
+            aside = laps.gates.gates[1].half + 3f;
+            Go(gate + 20f);
+            aside = 0f;
+            Assert.IsTrue(laps.gates.Missed);
+            Go(200f + 2f * length + 30f);
+            Assert.AreEqual(1, done, "без пропущенных ворот круг не считается");
+            Assert.AreEqual(gate - 200f, laps.Counted, 1f, "и место в гонке не растёт");
+
+            // Вернулись, проехали между флагами и доехали круг.
+            Go(gate - 20f);
+            Assert.IsFalse(laps.gates.Missed);
+            Assert.IsFalse(laps.WrongWay && laps.gates.Missed);
+            Go(200f + 2f * length + 5f);
+            Assert.AreEqual(2, done);
+            Assert.AreEqual(3, laps.Lap);
+        }
+
+        [Test]
         public void SkillMakesTheLapFaster()
         {
             TrackPath path = null;

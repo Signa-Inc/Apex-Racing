@@ -6,7 +6,7 @@ namespace ApexRacing
 {
     public enum Act
     {
-        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Headlights, Horn, Camera, Return, Tuning, Replay, Photo, Map
+        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Headlights, Horn, Camera, LookBack, Return, Tuning, Replay, Photo, Map
     }
 
     // Все клавиши игры в одном месте. Игрок меняет их в настройках, а остальной код спрашивает только действие.
@@ -28,11 +28,31 @@ namespace ApexRacing
             New(Act.Handbrake, "Ручник", Key.Space), New(Act.Nitro, "Закись азота", Key.F),
             New(Act.ShiftUp, "Передача выше", Key.E), New(Act.ShiftDown, "Передача ниже", Key.Q),
             New(Act.Headlights, "Фары", Key.H), New(Act.Horn, "Сигнал", Key.G),
-            New(Act.Camera, "Сменить камеру", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
+            New(Act.Camera, "Сменить камеру", Key.B), New(Act.LookBack, "Смотреть назад", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
             New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Повтор", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M)
         };
 
         private const string Prefix = "key-";
+
+        // До девятой версии камера была на C. Кто хоть раз менял клавиши, у того записана она: переводим на B, а C отдаём виду назад.
+        static Controls()
+        {
+            if (DemoRun.Active || PlayerPrefs.HasKey(Prefix + Act.LookBack)) return;
+            Renew(All);
+            if (PlayerPrefs.HasKey(Prefix + Act.Camera)) Save();
+        }
+
+        public static void Renew(Bind[] binds)
+        {
+            Bind camera = Array.Find(binds, b => b.act == Act.Camera), back = Array.Find(binds, b => b.act == Act.LookBack);
+            bool Taken(Key key, Bind me) => Array.Exists(binds, b => b != me && b.Key == key);
+            if (camera.Key == Key.C && !Taken(Key.B, camera)) camera.Key = Key.B;
+            foreach (Key key in new[] { Key.C, Key.V, Key.X, Key.Z, Key.N, Key.B, Key.L, Key.K, Key.J })
+            {
+                back.Key = key;
+                if (!Taken(key, back)) return;
+            }
+        }
         private static Bind New(Act act, string title, Key key, Key spare = Key.None)
         {
             var bind = new Bind { act = act, title = title, standard = key, spare = spare, Key = key };

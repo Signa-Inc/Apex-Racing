@@ -107,8 +107,12 @@ Shader "ApexRacing/RoomWindows"
 
                 // Взгляд в долях комнаты: x вправо, y вверх, z вглубь.
                 float3 look = float3(dot(-view, tangent) / RoomSize.x, -view.y / RoomSize.y, max(dot(view, normal), 0.02) / RoomSize.z);
-                float2 edge = (step(0, look.xy) - p) / (abs(look.xy) < 1e-4 ? 1e-4 : look.xy);
-                float far = min(min(edge.x, edge.y), 1 / look.z);
+                // Взгляд ровно вдоль стены или горизонта: делим на крошечное число С ТЕМ ЖЕ ЗНАКОМ. Иначе расстояние выходит
+                // отрицательным, и по горизонту и по центру улицы через весь экран идут белые линии.
+                float2 side = step(0, look.xy);
+                look.xy = (side * 2 - 1) * max(abs(look.xy), 1e-4);
+                float2 edge = (side - p) / look.xy;
+                float far = clamp(min(edge.x, edge.y), 0, 1 / look.z);
                 float3 hit = float3(p + look.xy * far, look.z * far);
                 float2 flat = (hit.xy - 0.5) / (1 + hit.z) + 0.5;
                 if (RoomKind < 1.5 && other > 0.5) flat.x = 1 - flat.x;

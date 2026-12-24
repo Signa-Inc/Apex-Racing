@@ -29,7 +29,7 @@ namespace ApexRacing
             this.ghost = ghost;
             this.recordName = recordName;
             this.setupName = setupName;
-            laps = new LapCounter(path, line);
+            laps = new LapCounter(path, line) { gates = new Checkpoints(path, line) };
             laps.Reset(car.transform.position);
             laps.LapDone += Finish;
             Record = TrackRecords.Load(recordName);

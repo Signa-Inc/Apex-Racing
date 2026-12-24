@@ -28,7 +28,7 @@ namespace ApexRacing
 
             internal void Note(float clock)
             {
-                while ((passed.Count * Mark) - Before <= laps.Progress) passed.Add(clock);
+                while ((passed.Count * Mark) - Before <= laps.Counted) passed.Add(clock);
             }
 
             internal float TimeAt(float progress)
@@ -51,7 +51,7 @@ namespace ApexRacing
 
         private int lastTick = 4;
 
-        public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill)
+        public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill, float temper = 0f, bool sharp = false)
         {
             Laps = laps;
             int count = rivals.Count + 1;
@@ -69,6 +69,7 @@ namespace ApexRacing
                 car.Place(spot, Quaternion.LookRotation(along, Vector3.up));
 
                 var racer = new Racer { car = car, name = isPlayer ? "Ты" : names[i], laps = new LapCounter(path, start), place = i + 1 };
+                if (isPlayer) racer.laps.gates = new Checkpoints(path, start);
                 racer.laps.Reset(spot);
                 if (isPlayer) Player = racer;
                 else
@@ -76,7 +77,9 @@ namespace ApexRacing
                     racer.brain = car.GetComponent<RivalDriver>();
                     racer.brain.others = all;
                     // Первые в решётке чуть сильнее: гонка не превращается в паровоз.
-                    racer.brain.Begin(line, skill * (1f - i * 0.012f), side);
+                    racer.brain.Begin(line, skill * (1f - i * 0.012f), side, sharp);
+                    racer.brain.temper = temper;
+                    racer.brain.prey = player;
                 }
                 racers.Add(racer);
             }
@@ -126,14 +129,14 @@ namespace ApexRacing
         private void Sort()
         {
             racers.Sort((a, b) => a.finishTime > 0f && b.finishTime > 0f ? a.finishTime.CompareTo(b.finishTime)
-                : a.finishTime > 0f ? -1 : b.finishTime > 0f ? 1 : b.laps.Progress.CompareTo(a.laps.Progress));
+                : a.finishTime > 0f ? -1 : b.finishTime > 0f ? 1 : b.laps.Counted.CompareTo(a.laps.Counted));
             for (int i = 0; i < racers.Count; i++) racers[i].place = i + 1;
         }
 
         // Отставание соперника от игрока в секундах: плюс — соперник впереди.
         // Это время, за которое отставший доехал или доедет до того же места, а не расстояние, делённое на скорость.
-        public float Gap(Racer other) => other.laps.Progress > Player.laps.Progress
-            ? Mathf.Max(0f, Clock - other.TimeAt(Player.laps.Progress)) : -Mathf.Max(0f, Clock - Player.TimeAt(other.laps.Progress));
+        public float Gap(Racer other) => other.laps.Counted > Player.laps.Counted
+            ? Mathf.Max(0f, Clock - other.TimeAt(Player.laps.Counted)) : -Mathf.Max(0f, Clock - Player.TimeAt(other.laps.Counted));
 
         public static bool OffRoad(Vehicle car)
         {

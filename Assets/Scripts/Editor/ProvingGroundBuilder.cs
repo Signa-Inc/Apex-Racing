@@ -19,7 +19,7 @@ namespace ApexRacing.EditorTools
         public const string SmokePath = "Assets/Art/Effects/Smoke.png", MarkPath = "Assets/Art/Effects/TireMark.png";
         private const float RoadWidth = 13f;
         private const float Spacing = 4f;
-        private static readonly Rect Pad = new Rect(-180f, -20f, 175f, 160f); // площадка для заносов: x, z, ширина, длина
+        private static readonly Rect Pad = new Rect(-180f, -20f, 169f, 160f); // площадка для заносов: x, z, ширина, длина. До трассы остаётся полоса травы
 
         private static readonly Vector2[] Loop =
         {
@@ -84,11 +84,14 @@ namespace ApexRacing.EditorTools
 
             // Соединительные дороги: сначала запоминаем, где они кончаются, чтобы там не вырос отбойник или щит.
             MountainRoads.Gates.Clear();
+            MountainRoads.Mains.Clear();
+            MountainRoads.Joining.Clear();
             RallyScenery.Ways.Clear();
             foreach (string link in LinkNames)
             {
-                float[] n = WorldBuilder.Read<float>(link);
+                float[] n = MountainRoads.LinkPoints(link);
                 for (int i = 0; i + 2 < n.Length; i += 3) RallyScenery.Ways.Add(new Vector3(n[i], n[i + 1], n[i + 2]));
+                MountainRoads.Joining.Add(Enumerable.Range(0, n.Length / 3).Select(i => new Vector3(n[i * 3], n[i * 3 + 1], n[i * 3 + 2])).ToArray());
                 MountainRoads.Gates.Add(new Vector3(n[0], n[1], n[2]));
                 MountainRoads.Gates.Add(new Vector3(n[n.Length - 3], n[n.Length - 2], n[n.Length - 1]));
             }
@@ -111,10 +114,12 @@ namespace ApexRacing.EditorTools
             var notes = session.gameObject.AddComponent<RallyHud>();
             notes.session = session;
             session.city = CityBuilder.Build(dayTime, lamps, session);
+            MountainRoads.Mains.AddRange(new[] { path, course.Path, rally.path });
             TrackPath pass = MountainRoads.Build("pass", 9.2f, false, rally.terrain, WorldBuilder.Read<float>("pass"));
             TrackPath forest = MountainRoads.Build("forest", 11.2f, true, rally.terrain, WorldBuilder.Read<float>("forest"));
             TrackPath country = MountainRoads.Build("country", 8.8f, false, rally.terrain, WorldBuilder.Read<float>("country"));
-            session.links = LinkNames.Select(link => MountainRoads.Build(link, 8f, false, rally.terrain, WorldBuilder.Read<float>(link), true)).ToArray();
+            session.links = LinkNames.Select(link => MountainRoads.Build(link, 8f, false, rally.terrain, MountainRoads.LinkPoints(link), true)).ToArray();
+            MountainRoads.TrimLand(rally.terrain, new[] { pass, forest, country }.Concat(session.links));
             Countryside.Build(rally.terrain, country, session.links);
             City city = session.city;
             session.courses = new[]
@@ -453,7 +458,7 @@ namespace ApexRacing.EditorTools
             if (point.x > Link.xMin - 12f && point.x < Link.xMax && point.z > Link.yMin - 1f && point.z < Link.yMax + 1f) return true;
             Rect city = CityBuilder.Link;                // выезд в город
             if (point.x > city.xMin - 12f && point.x < city.xMax && point.z > city.yMin - 1f && point.z < city.yMax + 1f) return true;
-            if (MountainRoads.AtGate(point, 13f)) return true;
+            if (MountainRoads.AtGate(point, 13f) || MountainRoads.NearLink(point, 6.5f)) return true;
             int nearest = path.NearestIndex(point);
             return Vector3.Distance(path.Point(nearest), point) < RoadWidth * 0.5f + 5.5f;
         }
@@ -943,6 +948,9 @@ namespace ApexRacing.EditorTools
             dayTime.otherCars = race.rivals.Select(rival => rival.GetComponent<CarVisual>()).ToArray();
             race.tree = BuildDragTree(new Vector3(0f, 0f, race.startLine.z + 9f));
 
+            var flags = new GameObject("Checkpoint Flags").AddComponent<GateFlags>();
+            flags.session = session;
+            flags.material = GetMaterial("GateFlag", "Universal Render Pipeline/Unlit");
             race.ghost = new GameObject("Ghost").AddComponent<GhostCar>();
             Material ghost = Paint("Ghost", new Color(0.35f, 0.75f, 1f, 0.2f), 0.4f);
             SetBlend(ghost, BlendMode.SrcAlpha, BlendMode.OneMinusSrcAlpha);

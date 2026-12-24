@@ -7,7 +7,7 @@ namespace ApexRacing
 
     // Очки за занос. Чем больше угол и скорость, тем быстрее они копятся.
     // Связка живёт, пока между заносами проходит меньше полутора секунд, и попадает в счёт, когда закончилась чисто.
-    // Удар, разворот или вылет на траву сжигают связку.
+    // Сжигает связку только удар. На траве очки не идут, но пока машина боком, связка ждёт. Кормой вперёд — тот же занос.
     [RequireComponent(typeof(Vehicle))]
     public class DriftScore : MonoBehaviour
     {
@@ -17,7 +17,9 @@ namespace ApexRacing
         public const float MaxMultiplier = 5f;
         private const float ClipReach = 2.6f;       // м от борта машины до стойки
         private const float ClipPoints = 400f;
-        private const float CrashSpeed = 1.2f;      // м/с, потеря скорости при ударе
+        private const float CrashSpeed = 1.6f;      // м/с, потеря скорости при ударе
+        private const float MostAngle = 150f;       // дальше машина уже просто катится назад
+        private const float AwayTime = 6f;          // с вне трассы, после которых заезд прерван
 
         public DriftCourse course;
 
@@ -34,7 +36,7 @@ namespace ApexRacing
         public float BestRun { get; private set; }
         public float RunTime { get; private set; }
 
-        // Соревнование: вылет сжигает связку, но заезд не обрывает. Рекорд пишет только игрок.
+        // Соревнование: вылет заезд не обрывает, сколько бы ни длился. Рекорд пишет только игрок.
         public bool InContest { get; private set; }
         private bool own = true;                           // машина игрока
         public float RunShare => course == null ? 0f : Mathf.Clamp01(progress / (float)course.Path.points.Length);   // какую часть круга уже проехал
@@ -60,6 +62,7 @@ namespace ApexRacing
         private int lastIndex = -1, progress;
         private float furthest;         // самое дальнее место заезда: на пройденном участке очки второй раз не копятся
         private bool newGround = true;
+        private float away;             // с вне трассы
         private float lineDistance;     // м до линии старта, минус — ещё не доехали
         private float[] clipBest;       // лучшая близость к каждой стойке, пока проезжаем мимо
         private bool[] clipDone;
@@ -78,10 +81,10 @@ namespace ApexRacing
             foreach (Wheel wheel in vehicle.Wheels)
                 if (wheel.grounded && wheel.surfaceGrip < 0.7f) offRoad++;
 
-            Angle = Mathf.Abs(vehicle.SlipAngle);
+            Angle = vehicle.TrueAngle;
             float speed = vehicle.SpeedKmh;
-            bool spun = vehicle.ForwardSpeed < -1f && speed > 8f;
-            Drifting = !spun && Angle > MinAngle && speed > MinSpeed && vehicle.GroundedWheels >= 2 && offRoad < 2;
+            bool sideways = Angle > MinAngle && Angle < MostAngle && speed > MinSpeed && vehicle.GroundedWheels >= 2;
+            Drifting = sideways && offRoad < 3;
 
             int nearest = course != null ? course.Path.NearestIndex(transform.position) : 0;
             bool onCourse = course != null && course.IsOnCourse(transform.position, nearest);
@@ -89,9 +92,8 @@ namespace ApexRacing
                      && (TouchesZone(vehicle.Wheels[2], nearest) || TouchesZone(vehicle.Wheels[3], nearest));
             FollowRun(dt, nearest, onCourse);
 
-            if (Chain > 0f && (spun || offRoad >= 3)) LoseChain();
-            else if (Drifting && newGround) AddPoints(dt, speed);
-            else if (Chain > 0f)
+            if (Drifting && newGround) AddPoints(dt, speed);
+            else if (Chain > 0f && !sideways)
             {
                 pause += dt;
                 if (pause >= ChainPause) BankChain();
@@ -165,16 +167,18 @@ namespace ApexRacing
             if (!onCourse)
             {
                 lastIndex = -1;
-                if (RunActive && !InContest) CancelRun();
+                away += dt;
+                if (RunActive && !InContest && away > AwayTime) CancelRun();
                 return;
             }
+            away = 0f;
             float before = lineDistance;
             lineDistance = Vector3.Dot(transform.position - course.Path.Point(0), course.Path.Direction(0));
             int count = course.Path.points.Length;
             if (lastIndex < 0)
             {
                 lastIndex = nearest;
-                if (InContest && RunActive) progress = nearest;       // вернулся на трассу: круг продолжается с этого места
+                if (RunActive) progress = nearest;       // вернулся на трассу: круг продолжается с этого места
                 return;
             }
             int step = nearest - lastIndex;
@@ -184,8 +188,7 @@ namespace ApexRacing
             lastIndex = nearest;
             if (Mathf.Abs(step) > 8)
             {
-                if (RunActive && InContest) progress = nearest;
-                else if (RunActive) CancelRun();
+                if (RunActive) progress = nearest;
                 return;
             } // машину переставили
 
@@ -235,12 +238,12 @@ namespace ApexRacing
             Happened?.Invoke(record ? DriftEvent.NewRecord : DriftEvent.RunFinished, Mathf.RoundToInt(LastRun));
         }
 
-        // Заезд прерван: сгорает и его незаконченная связка.
+        // Заезд прерван. Связка не пропадает: идёт в счёт вне заезда.
         private void CancelRun()
         {
-            LoseChain();
             RunActive = false;
             RunPoints = 0f;
+            if (Chain > 0f) BankChain();
         }
 
         private void BankChain()
@@ -276,7 +279,7 @@ namespace ApexRacing
         {
             if (InContest && RunActive)
             {
-                LoseChain();
+                if (Chain > 0f) BankChain();
                 newGround = true;
                 lastIndex = -1;
                 return;
@@ -289,9 +292,11 @@ namespace ApexRacing
             if (forgetResult) LastRun = Total = 0f;
         }
 
+        public Collider LastHit { get; private set; }      // для проверок
         private void OnCollisionEnter(Collision collision)
         {
-            if (collision.rigidbody != null) return; // конусы и стойки сбивать можно
+            if (collision.rigidbody != null && !collision.rigidbody.TryGetComponent<Vehicle>(out _) && !collision.rigidbody.TryGetComponent<TrafficCar>(out _)) return; // конусы и стойки сбивать можно
+            LastHit = collision.collider;
             if (collision.impulse.magnitude / vehicle.Spec.body.mass > CrashSpeed && Chain > 0f) LoseChain();
         }
     }

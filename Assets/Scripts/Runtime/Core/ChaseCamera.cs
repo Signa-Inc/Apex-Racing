@@ -14,7 +14,7 @@ namespace ApexRacing
         public float AutoTurn { get; set; }      // градусов в секунду: в меню машина медленно поворачивается
 
         private int ViewCount => Info.HasCockpit ? 4 : 3;
-        private static readonly Vector3 Near = new Vector3(0f, 1.5f, 5.3f), Far = new Vector3(0f, 2.2f, 7.4f); // вбок, вверх, назад
+        private static readonly Vector3 Near = new Vector3(0f, 1.9f, 5.3f), Far = new Vector3(0f, 2.65f, 7.4f); // вбок, вверх, назад
 
         // С капота и из салона у каждой машины своя точка.
         private Vector3 ViewOffset() => viewIndex == 0 ? Near : viewIndex == 1 ? Far : viewIndex == 2 ? Info.hood : Info.eye;
@@ -37,7 +37,7 @@ namespace ApexRacing
 
         // Осмотр машины на экране настройки
         private bool showroom;
-        private float orbitYaw = 212f, orbitPitch = 14f, orbitZoom = 1f;
+        private float orbitYaw = HomeYaw, orbitPitch = HomePitch, orbitZoom = 1f;
         private Rect showroomArea = new Rect(0.2f, 0f, 0.47f, 0.65f); // свободное от панелей место, доли экрана от верха
 
         private void Awake() => view = GetComponent<Camera>();
@@ -54,6 +54,49 @@ namespace ApexRacing
             Follow(1f);
             Cut();
         }
+
+        // --- Смотреть назад: пока держат клавишу. У каждого вида свой взгляд ---
+
+        public bool LookingBack { get; private set; }
+
+        private void WatchBack()
+        {
+            bool back = Time.timeScale > 0f && !showroom && !Free && !Locked && !CarAudio.Muted && Controls.Held(Act.LookBack);
+            if (back == LookingBack) return;
+            LookingBack = back;
+            lookYaw = lookPitch = 0f;
+            behind = lift = 0f;
+            Cut();
+        }
+
+        private CarModel tailOf;
+        private float tail, deck;                   // м: где кончается машина сзади и насколько высок её задний край
+
+        // С капота назад смотрим от заднего бампера, иначе весь кадр займёт собственный салон.
+        private Vector3 TailPoint()
+        {
+            if (tailOf != visual.Model)
+            {
+                tailOf = visual.Model;
+                tail = 0f;
+                deck = 1.1f;
+                foreach (MeshFilter part in tailOf.GetComponentsInChildren<MeshFilter>())
+                {
+                    if (part.sharedMesh == null) continue;
+                    Bounds bounds = part.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+                        tail = Mathf.Min(tail, target.transform.InverseTransformPoint(part.transform.TransformPoint(corner)).z);
+                    }
+                }
+            }
+            return new Vector3(0f, deck, tail - 0.05f);
+        }
+
+        // Из салона голова поворачивается через плечо к середине машины: сбоку мешала бы стойка.
+        // Где мотор спереди, смотрим с заднего дивана: спинки кресел закрыли бы весь кадр. Где он сзади, там сразу перегородка.
+        private Vector3 TurnedHead() => target.Spec.body.frontWeight > 0.47f ? new Vector3(0f, info.eye.y + 0.02f, info.eye.z - 0.62f) : new Vector3(info.eye.x * 0.35f, info.eye.y + 0.03f, info.eye.z + 0.12f);
 
         private int cutFrames;
 
@@ -78,6 +121,8 @@ namespace ApexRacing
             showroom = on;
             StopShow();
             RestartShow();
+            Idle = 0f;
+            GoHome();
             view.nearClipPlane = 0.15f;
             visual.InsideView = false;
             view.ResetProjectionMatrix();
@@ -93,7 +138,7 @@ namespace ApexRacing
         {
             Mouse mouse = Mouse.current;
             bool can = !showroom && !Free && !Locked && Time.timeScale > 0f && mouse != null && !CarAudio.Muted;
-            bool held = can && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+            bool held = can && !LookingBack && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
             Look(held ? mouse.delta.ReadValue() * 0.18f : Vector2.zero, held);
         }
 
@@ -148,7 +193,7 @@ namespace ApexRacing
             if (yaw != 0f || pitch != 0f || zoom != 0f)
             {
                 StopShow();
-                freeLeft = 7f;              // камеру взял игрок: ролик подождёт
+                Idle = 0f;
             }
             orbitYaw += yaw;
             orbitPitch = Mathf.Clamp(orbitPitch + pitch, 6f, 50f);
@@ -160,8 +205,9 @@ namespace ApexRacing
         {
             const float fieldOfView = 40f, visibleMeters = 5.6f;
             room.StandUnder(target);
+            WatchIdle();
             if (PlayShow()) return;
-            if (GameOptions.GarageCamera > 0 && freeLeft <= 0f) orbitYaw += AutoTurn * Time.unscaledDeltaTime;
+            if (WantsCircle) orbitYaw += AutoTurn * Time.unscaledDeltaTime;
             view.fieldOfView = fieldOfView;
             float halfHeight = Mathf.Tan(fieldOfView * 0.5f * Mathf.Deg2Rad);
             float distance = visibleMeters / (2f * halfHeight * view.aspect * showroomArea.width);
@@ -189,6 +235,7 @@ namespace ApexRacing
         {
             if (Time.timeScale > 0f && !Locked && Controls.Pressed(Act.Camera)) NextView();
             if (cutFrames > 0 && --cutFrames == 0) GameOptions.HoldBlur(false);
+            WatchBack();
             LookAround();
             Follow(Time.deltaTime);
         }
@@ -226,6 +273,14 @@ namespace ApexRacing
             bool inside = viewIndex == 3;
             view.nearClipPlane = inside ? 0.06f : 0.15f;
             visual.InsideView = inside;
+            if (viewIndex >= 2 && LookingBack)
+            {
+                view.fieldOfView = (inside ? 72f : 66f) + GameOptions.FieldOfView;
+                headTurn = 0f;
+                transform.SetPositionAndRotation(car.TransformPoint(inside ? TurnedHead() : TailPoint()) + Vector3.up * (jolt * 0.12f),
+                    car.rotation * Quaternion.Euler(0f, 180f, 0f) * Quaternion.Euler(inside ? 2f : 5f, 0f, 0f) * Tremble(0.5f));
+                return;
+            }
             if (viewIndex >= 2) // с капота и из салона: жёстко закреплена
             {
                 // Голова водителя чуть поворачивается в сторону движения.
@@ -255,6 +310,12 @@ namespace ApexRacing
             if (target.GroundedWheels > 1 || dt == 1f) slope = Mathf.Lerp(slope, Mathf.Clamp(hill, -0.45f, 0.45f), 1f - Mathf.Exp(-dt * 3.2f));
             crest = Mathf.Lerp(crest, Mathf.Clamp((nearAhead - farAhead - 0.03f) * 9f, 0f, 1.3f), 1f - Mathf.Exp(-dt * 3f));
             Vector3 along = (direction + Vector3.up * slope).normalized;
+            // Назад: камера встаёт перед машиной. Дальняя выше и видит больше дороги.
+            if (LookingBack)
+            {
+                along = (-direction - Vector3.up * slope).normalized;
+                offset.y += viewIndex == 0 ? 0.25f : 0.5f;
+            }
             if (lookYaw != 0f || lookPitch != 0f)
             {
                 along = Quaternion.AngleAxis(lookYaw, Vector3.up) * along;

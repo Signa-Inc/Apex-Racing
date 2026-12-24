@@ -118,6 +118,28 @@ namespace ApexRacing.Tests
             Assert.That(Mathf.Abs(run.Angle), Is.LessThan(12f), "без газа не выпрямляется");
         }
 
+        // Вход кормой вперёд: держим ручник и клавишу в поворот. Машина летит дальше, а газ возвращает её в обычный занос.
+        [Test]
+        public void BackwardEntryKeepsMoving([ValueSource(nameof(Cars))] string car)
+        {
+            var run = new Run(car, 2);
+            using CarLab lab = run.lab;
+            run.Speed(110f);
+            run.Keys(0.4f, true, false, 1f, true);
+            float entry = lab.car.SpeedKmh, most = 0f;
+            for (float t = 0f; t < 2.2f; t += 0.1f) { run.Keys(0.1f, true, false, 1f, true); most = Mathf.Max(most, lab.car.TrueAngle); }
+            float flying = lab.car.SpeedKmh;
+            run.Keys(1.2f, true, false, 0f, false);
+            float angle = lab.car.TrueAngle, after = lab.car.SpeedKmh;
+            run.Keys(1f, true, false, 0f, false);
+            Debug.Log($"[INFO] backward {car}: вход {entry:0} км/ч, угол до {most:0}°, в конце {flying:0} км/ч, после газа {after:0} км/ч и {angle:0}°, ещё через секунду {lab.car.SpeedKmh:0} км/ч и {lab.car.TrueAngle:0}°");
+            Assert.That(most, Is.InRange(95f, 150f));
+            Assert.That(flying, Is.GreaterThan(entry * 0.7f), "встала кормой вперёд");
+            Assert.That(angle, Is.LessThan(70f), "газ не возвращает нос");
+            Assert.That(lab.car.SpeedKmh, Is.GreaterThan(entry * 0.65f), "после входа машина еле едет");
+            Assert.That(lab.car.TrueAngle, Is.InRange(10f, 66f), "после входа занос пропал");
+        }
+
         // Обычный конфиг: ручник ставит боком, но стоит отпустить клавиши — машина едет прямо.
         [Test]
         public void StockSlideEndsByItself([ValueSource(nameof(Cars))] string car)
@@ -137,27 +159,30 @@ namespace ApexRacing.Tests
             Assert.That(run.turns, Is.LessThan(3f));
         }
 
-        // Ручная коробка: остановились на любой передаче, одно нажатие вниз — нейтраль, второе — задняя. На ходу всё по порядку.
+        // Ручная коробка: врезались на высокой передаче — сама встаёт на первую, одно нажатие вниз даёт заднюю. На ходу всё по порядку.
         [Test]
-        public void StoppedShiftsToNeutral([Values(2, 4, 6)] int gear)
+        public void CrashDropsToFirstGear([Values(2, 4, 6)] int gear)
         {
             var run = new Run("s15", 0);
             using CarLab lab = run.lab;
             var driver = lab.car.GetComponent<KeyboardDriver>();
+            run.Speed(110f);
             lab.car.AutoGearbox.enabled = false;
             lab.car.Powertrain.ShiftTo(gear);
-            lab.Run(1f, () => lab.car.brake = 1f);
-            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(gear));
+            lab.Run(0.6f, () => driver.Drive(CarLab.Dt, false, false, 0f, false));
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(gear), "на ходу коробку не трогаем");
+            lab.car.Body.linearVelocity = Vector3.zero;         // стена
+            lab.Run(0.6f, () => driver.Drive(CarLab.Dt, false, true, 0f, false));
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(1), "после удара — первая");
             driver.ShiftManually(-1);
-            lab.Run(0.6f, null);
-            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(0), "первое нажатие — нейтраль");
-            driver.ShiftManually(-1);
-            lab.Run(0.6f, null);
-            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(-1), "второе — задняя");
+            lab.Run(0.4f, () => driver.Drive(CarLab.Dt, false, true, 0f, false));
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(-1), "одно нажатие — задняя");
+            lab.Run(1.5f, () => driver.Drive(CarLab.Dt, true, false, 0f, false));
+            Assert.That(lab.car.ForwardSpeed, Is.LessThan(-1.5f), "поехали назад");
+            lab.Run(3f, () => driver.Drive(CarLab.Dt, false, true, 0f, false));
             driver.ShiftManually(1);
-            driver.ShiftManually(1);
-            lab.Run(0.8f, null);
-            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(1), "вверх — снова первая");
+            lab.Run(0.6f, () => driver.Drive(CarLab.Dt, false, true, 0f, false));
+            Assert.That(lab.car.Powertrain.Gear, Is.EqualTo(1), "вверх — сразу первая");
 
             run.Speed(90f);
             lab.car.AutoGearbox.enabled = false;

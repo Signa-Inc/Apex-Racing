@@ -11,11 +11,12 @@ namespace ApexRacing
         public StoryEvent story;
         public Course course;
         public RaceKind kind;
-        public int laps, runs, level;
+        public int laps, runs;
         public string[] names;
         public CarInfo[] cars;
         public CarSpec mark;             // соперник едет так, как поехала бы эта машина
         public float skill;              // мастерство в дрифте
+        public float temper;             // характер на круге
         public float hand = 1f;          // уступка на круге
     }
 
@@ -61,35 +62,21 @@ namespace ApexRacing
 
         // --- Прогноз ---
 
-        // На сколько соперник быстрее мерки на каждой сложности.
-        private static readonly float[] Pace = { 1.05f, 1.015f, 0.985f, 0.96f };
-        public static float PaceOf(int level) => Pace[level];
-
-        // Рейтинг соперника: для дрифта его нет, там решает рука.
-        public int RivalRating(StoryEvent one, int level)
-        {
-            CarSpec mark = one.side ? Save.SpecOf(Save.car, false) : StoryParts.Yardstick(one.power);
-            float pace = Pace[level];
-            return Mathf.RoundToInt(StoryParts.Rating(mark) / (pace * pace));
-        }
+        // Сложность в сюжете не выбирают: у каждого соперника своя сила, свои руки и свой характер.
+        public const int Level = 1;                      // реакция и старт соперников — средние
+        public const float Skill = 0.86f;                // запас по скорости на круге, его ещё умножают на hand
+        public const float Pace = 1.015f;                // на столько соперник в драге медленнее своей мерки
+        public static float HandOf(StoryEvent one) => Mathf.Lerp(one.hand, 1f, 1f / 3f);
 
         public int OwnRating => StoryParts.Rating(Save.SpecOf(Save.car, false));
 
-        public string Forecast(StoryEvent one, int level)
-        {
-            if (one.Drift) return "Рита: здесь важнее руки, чем мотор";
-            float edge = OwnRating / (float)RivalRating(one, level);
-            if (edge > 1.06f) return "Рита: машина сильнее. Главное – не ошибись";
-            if (edge > 0.98f) return "Рита: шансы равные";
-            if (edge > 0.92f) return "Рита: будет тяжело, но можно";
-            return "Рита: рано. Сначала прокачай машину";
-        }
+        public StoryOdds OddsOf(StoryEvent one) =>
+            StoryOdds.Of(this, one, session.race, one.kind == RaceKind.Circuit ? Array.Find(session.courses, c => c.id == one.course) : null);
 
         // --- Заезд ---
 
-        public void Begin(StoryEvent one, int level)
+        public void Begin(StoryEvent one)
         {
-            Save.level = level;
             Last = null;
             RaceKind kind = one.kind;
             string course = one.course;
@@ -107,20 +94,19 @@ namespace ApexRacing
                 course = places[UnityEngine.Random.Range(0, chapter > 0 ? 4 : 2)];
                 string[] known = StoryBook.Chapters[chapter].events.SelectMany(e => e.Rivals).Distinct().ToArray();
                 rivals = new[] { known[UnityEngine.Random.Range(0, known.Length)] };
-                skill = 0.4f + chapter * 0.5f;
+                skill = StoryOdds.DriftSkill(Save.drift * 0.95f);     // соперник дрифтует почти как ты сам
                 day = UnityEngine.Random.Range(0, 3);
             }
             Sit(kind == RaceKind.Drift);
             Order = new RaceOrder
             {
-                story = one, kind = kind, laps = one.laps, runs = one.runs, level = level,
+                story = one, kind = kind, laps = one.laps, runs = one.runs, temper = one.temper,
                 course = kind == RaceKind.Circuit ? Array.Find(session.courses, c => c.id == course) : null,
                 names = rivals.Select(id => StoryBook.Person(id).name).ToArray(),
                 cars = rivals.Select(id => CarLibrary.Find(StoryBook.Person(id).car)).ToArray(),
                 mark = one.side ? Save.SpecOf(Save.car, false) : StoryParts.Yardstick(one.power),
-                hand = Mathf.Lerp(one.hand, 1f, level / 3f),
-                // Сложность двигает и мастерство дрифтеров.
-                skill = Mathf.Clamp(skill + (level - 1) * 0.5f, 0f, 3f)
+                hand = HandOf(one),
+                skill = skill
             };
             session.HideStory();
             session.dayTime.Choose(day, false);
@@ -136,7 +122,9 @@ namespace ApexRacing
             if (Order == null) return;
             StoryEvent one = Order.story;
             bool victory = place <= one.top;
-            int pay = Save.Settle(one, victory, Order.level, out bool first);
+            DriftContest contest = session.race.Contest;
+            if (contest != null) Save.drift = Mathf.Lerp(Save.drift, Mathf.Max(500f, contest.Player.Points / contest.Runs), 0.6f);
+            int pay = Save.Settle(one, victory, out bool first);
             Last = new Outcome { story = one, victory = victory, first = first, pay = pay };
             if (!Save.Write()) session.driftHud.Say("Сюжет не удалось записать на диск", UiKit.Bad, null, 6f);
         }

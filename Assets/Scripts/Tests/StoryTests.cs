@@ -106,22 +106,52 @@ namespace ApexRacing.Tests
             }
         }
 
-        // Соперник в драге обязан ехать так, как обещает рейтинг, на любой сложности.
+        // Соперник в драге обязан ехать так, как обещает расчёт.
         [Test]
         public void DragRivalsCanBeMatched()
         {
             foreach (StoryEvent one in StoryBook.Events.Where(e => e.kind == RaceKind.Drag && !e.side))
-                for (int level = 0; level < 4; level++)
+            {
+                float target = DragEstimate.Time(StoryParts.Yardstick(one.power), 1.2f) * StoryMode.Pace;
+                CarSpec rival = DragEstimate.Match(CarLibrary.Find(StoryBook.Person(one.rival).car), target, 1.2f);
+                Assert.AreEqual(target, DragEstimate.Time(rival, 1.2f), 0.15f, one.id);
+            }
+        }
+
+        // Оценка соперника обязана меняться от покупок: прокачанная машина не бывает хуже заводской, а каждый соперник кому-то по силам.
+        [Test]
+        public void OddsFollowTheCar()
+        {
+            foreach (StoryEvent one in StoryBook.Events.Where(e => !e.side))
+            {
+                RacingLine line = null;
+                if (one.kind == RaceKind.Circuit)
                 {
-                    float target = DragEstimate.Time(StoryParts.Yardstick(one.power), 1.2f) * StoryMode.PaceOf(level);
-                    CarSpec rival = DragEstimate.Match(CarLibrary.Find(StoryBook.Person(one.rival).car), target, 1.2f);
-                    Assert.AreEqual(target, DragEstimate.Time(rival, 1.2f), 0.15f, $"{one.id}, сложность {level}");
+                    UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/ProvingGround.unity");
+                    GameSession game = Object.FindFirstObjectByType<GameSession>();
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    line = new RacingLine(System.Array.Find(game.courses, c => c.id == one.course).path);
+                    Debug.Log($"[INFO] {one.course}: линия за {clock.ElapsedMilliseconds} мс");
                 }
+                CarInfo info = CarLibrary.Find("s15");
+                int last = 9;
+                string all = "";
+                for (int stage = 0; stage <= StoryParts.Stages; stage++)
+                {
+                    StoryOdds odds = StoryOdds.For(StoryParts.Setup(info, StoryParts.Even(stage), one.Drift).Build(info.Stock), one, line, 16500f);
+                    Assert.LessOrEqual(odds.grade, last, $"{one.id}, ступень {stage}");
+                    last = odds.grade;
+                    all += $" {odds.Name} ({odds.own:0.0}/{odds.rival:0.0})";
+                }
+                Debug.Log($"[INFO] {one.id}:{all}");
+                Assert.LessOrEqual(last, 2, $"{one.id}: с лучшими деталями шансы хотя бы равные");
+            }
         }
 
         [Test]
         public void LadderOpensStepByStep()
         {
+            Assert.AreEqual(12000f, StoryOdds.DriftPoints(StoryOdds.DriftSkill(12000f)), 1f);
             StorySave save = Fresh();
             StoryChapter first = StoryBook.Chapters[0], second = StoryBook.Chapters[1];
             Assert.IsTrue(save.Open(first.events[0]));
@@ -132,9 +162,9 @@ namespace ApexRacing.Tests
             foreach (StoryEvent one in first.events)
             {
                 Assert.AreEqual(one, save.NextIn(0));
-                save.Settle(one, false, 1, out bool lost);
+                save.Settle(one, false, out bool lost);
                 Assert.IsFalse(lost || save.Won(one), "поражение лестницу не двигает");
-                save.Settle(one, true, 1, out bool won);
+                save.Settle(one, true, out bool won);
                 Assert.IsTrue(won);
             }
             Assert.IsNull(save.NextIn(0));
@@ -148,16 +178,15 @@ namespace ApexRacing.Tests
         {
             StorySave save = Fresh();
             StoryEvent one = StoryBook.Chapters[0].events[0];
-            int before = save.money, full = save.RewardFor(one, true, 1);
+            int before = save.money, full = save.RewardFor(one, true);
             Assert.AreEqual(one.reward, full);
-            Assert.AreEqual(full, save.Settle(one, true, 1, out bool first));
+            Assert.AreEqual(full, save.Settle(one, true, out bool first));
             Assert.IsTrue(first);
             Assert.AreEqual(before + full, save.money);
-            int again = save.Settle(one, true, 1, out first);
+            int again = save.Settle(one, true, out first);
             Assert.IsFalse(first);
             Assert.Less(again, full / 3);
-            Assert.Greater(save.RewardFor(one, false, 1), 0, "за проигрыш тоже что-то платят");
-            Assert.Greater(save.RewardFor(StoryBook.Chapters[0].side, true, 3), save.RewardFor(StoryBook.Chapters[0].side, true, 0), "на высокой сложности платят больше");
+            Assert.Greater(save.RewardFor(one, false), 0, "за проигрыш тоже что-то платят");
         }
 
         [Test]
@@ -188,7 +217,7 @@ namespace ApexRacing.Tests
         {
             StorySave save = StorySave.Load();
             Assert.AreEqual(StoryBook.FirstMoney, save.money);
-            save.Settle(StoryBook.Chapters[0].events[0], true, 1, out _);
+            save.Settle(StoryBook.Chapters[0].events[0], true, out _);
             save.BuyPart(0);
             Assert.IsTrue(save.Write());
             Assert.IsTrue(save.Write(), "поверх старого файла тоже пишется");
@@ -213,13 +242,12 @@ namespace ApexRacing.Tests
         [Test]
         public void StrangeSaveIsRepaired()
         {
-            var save = new StorySave { car = "нет такой", money = -5, level = 9 };
+            var save = new StorySave { car = "нет такой", money = -5 };
             save.cars.Add(new StorySave.OwnedCar { id = "нет такой" });
             save.cars.Add(new StorySave.OwnedCar { id = "ae86", stages = new[] { 9, -1 } });
             save.Repair();
             Assert.AreEqual(StoryBook.FirstCar, save.car);
             Assert.AreEqual(0, save.money);
-            Assert.AreEqual(3, save.level);
             Assert.AreEqual(2, save.cars.Count);
             Assert.AreEqual(StoryParts.All.Length, save.Owned("ae86").stages.Length);
             Assert.AreEqual(StoryParts.Stages, save.Owned("ae86").stages[0]);

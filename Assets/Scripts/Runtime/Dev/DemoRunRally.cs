@@ -87,7 +87,7 @@ namespace ApexRacing
             Time.timeScale = 1f;
             Debug.Log($"[RACE] ралли: круг {race.Trial.laps.LastLap:0.0} с, средняя {race.Trial.laps.length / Mathf.Max(1f, race.Trial.laps.LastLap) * 3.6f:0} км/ч, наибольшая {top:0}, прыжков {flights}, самый долгий {longest:0.00} с, вне дороги {off * Time.fixedDeltaTime:0.0} с, возвратов {stand.Returns}");
             Debug.Log("[RACE] точка:скорость" + way);
-            Check("ралли: круг засчитан", race.Trial.Record != null && TrackRecords.Load(session.CarId + "-rally") != null, race.Trial.laps.LastLap);
+            Check("ралли: круг засчитан", race.Trial.Record != null && TrackRecords.Load(race.RecordName) != null, race.Trial.laps.LastLap);
             race.Stop();
         }
 

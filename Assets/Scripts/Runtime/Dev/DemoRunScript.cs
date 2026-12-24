@@ -44,6 +44,7 @@ namespace ApexRacing
                     case "menu": session.OpenMenu(); yield return null; break;
                     case "wait": yield return new WaitForSecondsRealtime(Number(1)); break;
                     case "hold": yield return Hold(Number(1), Array.ConvertAll(words[2..], w => Enum.Parse<Key>(w, true))); break;
+                    case "down": InputSystem.QueueStateEvent(keyboard, new KeyboardState(Array.ConvertAll(words[1..], w => Enum.Parse<Key>(w, true)))); yield return new WaitForSecondsRealtime(0.4f); break;      // держать, пока не придёт следующая клавиша
                     case "press": yield return Hold(0.08f, Array.ConvertAll(words[1..], w => Enum.Parse<Key>(w, true))); break;
                     case "speed": Time.timeScale = Number(1); break;
                     case "say": break;
@@ -101,6 +102,18 @@ namespace ApexRacing
                         session.car.PlaceRolling(new Vector3(Number(1), 0.15f, Number(2)), Quaternion.Euler(0f, Number(3), 0f), Number(4));
                         session.AfterPlacing();
                         break;
+                    case "view":            // view имя откуда_x y z куда_x y z — снимок с любого места
+                        yield return ViewShot(ui, words[1], new Vector3(Number(2), Number(3), Number(4)), new Vector3(Number(5), Number(6), Number(7)));
+                        break;
+                    case "ahead":           // ahead 6 — поставить белую машину впереди на столько метров
+                    {
+                        TrafficCar white = System.Linq.Enumerable.First(session.city.traffic.cars, c => c.gameObject.activeSelf && System.Array.Exists(c.GetComponentsInChildren<Renderer>(), r => System.Array.Exists(r.sharedMaterials, m => m.name.StartsWith("Traffic") && m.color.r > 0.7f && m.color.b > 0.7f)));
+                        white.enabled = false;
+                        white.Body.isKinematic = true;
+                        Transform me = session.car.transform;
+                        white.transform.SetPositionAndRotation(me.position + me.forward * (Number(1) + 4.5f), me.rotation);
+                        break;
+                    }
                     case "shot": yield return Shot(ui, words[1]); break;
                     case "screen": ui = UseScreen((int)Number(1), (int)Number(2), ui, words.Length < 4); yield return new WaitForSecondsRealtime(0.2f); break;
                     case "click":

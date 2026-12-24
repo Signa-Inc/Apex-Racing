@@ -86,6 +86,9 @@ namespace ApexRacing
                 foreach (Vehicle rival in race.rivals)
                     if (rival.gameObject.activeSelf) Dot(pen, rival.transform.position, 5f, Accent);
 
+            Checkpoints gates = race.Kind == RaceKind.None ? null : GateFlags.Current(race);
+            if (gates != null && gates.Missed) Goal(pen, gates.Target.place);
+
             // Места с карты мира. Выбранная цель видна всегда: если она далеко, прижимается к краю.
             if (race.Kind == RaceKind.None)
             {

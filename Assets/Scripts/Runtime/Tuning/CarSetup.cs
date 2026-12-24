@@ -17,6 +17,7 @@ namespace ApexRacing
 
         public string name = "Заводская";
         public List<Value> values = new List<Value>();
+        public int engine;                           // мотор другой машины, номер в EngineSwap; 0 — свой
         public CarLook look = new CarLook();
 
         public CarSetup Copy(string newName)
@@ -42,9 +43,13 @@ namespace ApexRacing
 
         public void Forget(string id) => values.RemoveAll(v => v.id == id);
 
+        // Base — заводская машина с выбранным мотором, от неё считаются остальные настройки.
         // Параметры машины с этой настройкой. Чужие и испорченные значения из файла отбрасываются.
+        public CarSpec Base(CarSpec stock) => EngineSwap.Into(stock, engine);
+
         public CarSpec Build(CarSpec stock)
         {
+            stock = Base(stock);
             CarSpec spec = stock.Copy();
             foreach (Value entry in values)
             {
@@ -58,6 +63,7 @@ namespace ApexRacing
 
         public bool SameTuning(CarSetup other, CarSpec stock)
         {
+            if (Base(stock) != other.Base(stock)) return false;
             CarSpec mine = Build(stock), theirs = other.Build(stock);
             foreach (TuneItem item in TuningCatalog.Items)
                 if (Mathf.Abs(item.get(mine) - item.get(theirs)) > item.step * 0.01f) return false;

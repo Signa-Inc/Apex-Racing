@@ -18,6 +18,196 @@ namespace ApexRacing.EditorTools
         public static readonly List<Vector3> Gates = new List<Vector3>();
         public static bool AtGate(Vector3 p, float reach) => Gates.Any(g => (g.x - p.x) * (g.x - p.x) + (g.z - p.z) * (g.z - p.z) < reach * reach);
 
+        // --- Съезды ---
+        // Соединительная дорога подходит к главной вровень и уходит под её полотно: край остаётся ровным, и ничто не лежит сверху.
+        public static readonly List<TrackPath> Mains = new List<TrackPath>();
+        public static readonly List<Vector3[]> Joining = new List<Vector3[]>();
+        private const float LinkHalf = 4f, Flare = 4.5f, FlareLength = 6f, MeetReach = 14f;
+
+        // Сколько метров до края ближайшей главной дороги (минус — уже на ней) и какой она здесь высоты.
+        private static float ToMain(Vector3 p, out float height)
+        {
+            float best = 1e3f;
+            height = 0f;
+            foreach (TrackPath main in Mains)
+            {
+                int i = main.NearestIndex(p);
+                Vector3 off = p - main.Point(i);
+                float along = Vector3.Dot(off, main.Direction(i)), across = Mathf.Abs(Vector3.Dot(off, main.Side(i)));
+                if (Mathf.Abs(along) > main.spacing * 1.5f || across - main.width * 0.5f >= best) continue;
+                best = across - main.width * 0.5f;
+                height = Mathf.LerpUnclamped(main.Point(i).y, main.Point(along > 0f ? i + 1 : i - 1).y, Mathf.Abs(along) / main.spacing);
+            }
+            return best;
+        }
+
+        // Точки съезда. Если он не дотянул до главной дороги, продлеваем до её середины.
+        public static float[] LinkPoints(string id)
+        {
+            var line = new List<Vector3>();
+            float[] n = WorldBuilder.Read<float>(id);
+            for (int i = 0; i + 2 < n.Length; i += 3) line.Add(new Vector3(n[i], n[i + 1], n[i + 2]));
+            for (int end = 0; end < 2; end++)
+            {
+                Vector3 tip = line[line.Count - 1], best = tip;
+                float closest = 25f;
+                foreach (string main in new[] { "pass", "forest", "country" })
+                {
+                    float[] m = WorldBuilder.Read<float>(main);
+                    for (int i = 0; i + 2 < m.Length; i += 3)
+                    {
+                        var q = new Vector3(m[i], m[i + 1], m[i + 2]);
+                        float far = Vector2.Distance(new Vector2(q.x, q.z), new Vector2(tip.x, tip.z));
+                        if (far >= closest) continue;
+                        closest = far;
+                        best = q;
+                    }
+                }
+                if (closest < 25f && closest > 4.5f)
+                {
+                    int more = Mathf.Max(1, Mathf.RoundToInt(closest / 4f));
+                    for (int i = 1; i <= more; i++) line.Add(Vector3.Lerp(tip, best, i / (float)more));
+                }
+                line.Reverse();
+            }
+            return line.SelectMany(p => new[] { p.x, p.y, p.z }).ToArray();
+        }
+
+        // Рядом ли полотно съезда: на нём ничего не ставим.
+        public static bool NearLink(Vector3 p, float reach) => Joining.Any(line => Enumerable.Range(0, line.Length - 1).Any(i => ToSegment(p, line[i], line[i + 1]) < reach));
+
+        private static float ToSegment(Vector3 p, Vector3 from, Vector3 to)
+        {
+            Vector2 a = new Vector2(from.x, from.z), b = new Vector2(to.x, to.z), q = new Vector2(p.x, p.z), way = b - a;
+            return Vector2.Distance(q, a + way * Mathf.Clamp01(Vector2.Dot(q - a, way) / way.sqrMagnitude));
+        }
+
+        // Съезд не вылезает по ту сторону главной дороги: дальше её середины точек нет. from — точка на самом съезде.
+        private static Vector3 Inside(Vector3 p, Vector3 from)
+        {
+            foreach (TrackPath main in Mains)
+            {
+                int i = main.NearestIndex(p);
+                Vector3 middle = main.Point(i), side = main.Side(i);
+                if ((middle - p).sqrMagnitude > 400f) continue;
+                float here = Vector3.Dot(p - middle, side), there = Vector3.Dot(from - middle, side);
+                if (here * there < 0f) return p - side * here;
+            }
+            return p;
+        }
+
+        // sunk — прятать ли под полотно главной дороги: сетку прячем, а путь остаётся вровень.
+        private static Vector3 Meet(Vector3 p, bool sunk = true)
+        {
+            float away = ToMain(p, out float height);
+            if (away < MeetReach) p.y = away < 0f ? height - (sunk ? 0.06f + 0.3f * Mathf.Clamp01(-away / 1.5f) : 0f) : Mathf.Lerp(height, p.y, Mathf.SmoothStep(0f, 1f, away / MeetReach));
+            return p;
+        }
+
+        // У главной дороги съезд расширяется закруглениями.
+        private static float Widen(float away) => away >= FlareLength ? 0f : Flare * (1f - Mathf.Sqrt(1f - Mathf.Pow(1f - Mathf.Clamp01(away / FlareLength), 2f)));
+
+        // Обочина главной дороги не должна лежать на съезде: под ним она ныряет вниз.
+        private static float UnderLink(Vector3 p, float away)
+        {
+            foreach (Vector3[] line in Joining)
+            {
+                if ((line[0] - p).sqrMagnitude > 900f && (line[line.Length - 1] - p).sqrMagnitude > 900f) continue;
+                for (int i = 0; i + 1 < line.Length; i++)
+                {
+                    if (ToSegment(p, line[i], line[i + 1]) < LinkHalf + Widen(away) + 1.4f) return 0.45f;
+                }
+            }
+            return 0f;
+        }
+
+        // Земля под последними метрами съезда и рядом: чуть ниже полотна, дальше плавно возвращается к склону.
+        private static void Settle(TrackPath path)
+        {
+            TerrainData data = land.terrainData;
+            int size = data.heightmapResolution;
+            float cell = data.size.x / (size - 1), bottom = land.transform.position.y;
+            Vector3 corner = land.transform.position;
+            foreach (int end in new[] { 0, path.points.Length - 1 })
+            {
+                Vector3 middle = path.points[end];
+                if (ToMain(middle, out _) > 5f) continue;       // этот конец в городе, там ровно
+                const float reach = 60f;
+                int x0 = Mathf.Max(0, Mathf.FloorToInt((middle.x - corner.x - reach) / cell)), z0 = Mathf.Max(0, Mathf.FloorToInt((middle.z - corner.z - reach) / cell));
+                int n = Mathf.CeilToInt(reach * 2f / cell) + 1;
+                float[,] heights = data.GetHeights(x0, z0, n, n);
+                for (int z = 0; z < n; z++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        var p = new Vector3(corner.x + (x0 + x) * cell, 0f, corner.z + (z0 + z) * cell);
+                        int i = path.NearestIndex(p);
+                        Vector3 off = p - path.Point(i);
+                        off.y = 0f;
+                        float fromEnd = Vector3.Distance(path.Point(i), middle);
+                        if (fromEnd > reach - 12f) continue;
+                        float along = Vector3.Dot(off, path.Direction(i));
+                        p.y = Mathf.LerpUnclamped(path.Point(i).y, path.Point(along > 0f ? i + 1 : i - 1).y, Mathf.Clamp01(Mathf.Abs(along) / path.spacing));
+                        float side = off.magnitude, main = ToMain(p, out _), now = heights[z, x] * data.size.y + bottom;
+                        float part = Mathf.SmoothStep(1f, 0f, (side - LinkHalf - 3.5f - Widen(main)) / 9f) * Mathf.SmoothStep(1f, 0f, (fromEnd - reach + 24f) / 12f);
+                        if (part <= 0f) continue;
+                        float wanted = Mathf.Lerp(now, Meet(p).y - 0.22f, part);
+                        if (main < 4.5f + cell) wanted = Mathf.Min(now, wanted);        // под главной дорогой землю только опускаем
+                        heights[z, x] = (wanted - bottom) / data.size.y;
+                    }
+                data.SetHeights(x0, z0, heights);
+                // И трава на асфальте съезда не растёт.
+                float tile = data.size.x / data.detailResolution;
+                int gx = Mathf.Max(0, Mathf.FloorToInt((middle.x - corner.x - 30f) / tile)), gz = Mathf.Max(0, Mathf.FloorToInt((middle.z - corner.z - 30f) / tile)), wide = Mathf.CeilToInt(60f / tile);
+                for (int layer = 0; layer < data.detailPrototypes.Length; layer++)
+                {
+                    int[,] grass = data.GetDetailLayer(gx, gz, wide, wide, layer);
+                    for (int z = 0; z < wide; z++)
+                        for (int x = 0; x < wide; x++)
+                        {
+                            var p = new Vector3(corner.x + (gx + x + 0.5f) * tile, 0f, corner.z + (gz + z + 0.5f) * tile);
+                            Vector3 off = p - path.Point(path.NearestIndex(p));
+                            off.y = 0f;
+                            if (off.magnitude < LinkHalf + Widen(Mathf.Max(0f, ToMain(p, out _))) + 2.5f) grass[z, x] = 0;
+                        }
+                    data.SetDetailLayer(gx, gz, layer, grass);
+                }
+            }
+        }
+
+        // Земля нигде не торчит из асфальта: под полотном и рядом с ним она всегда чуть ниже.
+        public static void TrimLand(Terrain terrain, IEnumerable<TrackPath> paths)
+        {
+            TerrainData data = terrain.terrainData;
+            int size = data.heightmapResolution, lowered = 0;
+            float cell = data.size.x / (size - 1);
+            Vector3 corner = terrain.transform.position;
+            float[,] heights = data.GetHeights(0, 0, size, size);
+            foreach (TrackPath path in paths)
+            {
+                float near = path.width * 0.5f + cell * 1.45f;
+                int reach = Mathf.CeilToInt((near + path.spacing) / cell);
+                for (int i = 0; i < path.points.Length; i++)
+                {
+                    int cx = Mathf.RoundToInt((path.points[i].x - corner.x) / cell), cz = Mathf.RoundToInt((path.points[i].z - corner.z) / cell);
+                    for (int z = Mathf.Max(0, cz - reach); z <= Mathf.Min(size - 1, cz + reach); z++)
+                        for (int x = Mathf.Max(0, cx - reach); x <= Mathf.Min(size - 1, cx + reach); x++)
+                        {
+                            Vector3 off = new Vector3(corner.x + x * cell, 0f, corner.z + z * cell) - path.points[i];
+                            float along = Vector3.Dot(off, path.Direction(i));
+                            if (Mathf.Abs(along) > path.spacing * 0.75f || Mathf.Abs(Vector3.Dot(off, path.Side(i))) > near) continue;
+                            float road = path.points[i].y + path.Direction(i).y * along;
+                            float most = (road - 0.15f - corner.y) / data.size.y;
+                            if (heights[z, x] <= most) continue;
+                            heights[z, x] = most;
+                            lowered++;
+                        }
+                }
+            }
+            data.SetHeights(0, 0, heights);
+            EditorUtility.SetDirty(data);
+            Debug.Log($"[SETUP] Points of land lowered under roads: {lowered}");
+        }
+
         // kerbs — гоночное кольцо с бордюрами, иначе дорога с отбойниками. open — соединительная дорога от одного места к другому.
         public static TrackPath Build(string id, float width, bool kerbs, Terrain terrain, float[] numbers, bool open = false)
         {
@@ -32,7 +222,13 @@ namespace ApexRacing.EditorTools
             path.spacing = Enumerable.Range(0, count).Average(i => Vector3.Distance(path.Point(i), path.Point(i + 1)));
             path.width = width;
             path.open = open;
-            if (open) path.spacing = Enumerable.Range(0, count - 1).Average(i => Vector3.Distance(path.points[i], path.points[i + 1]));
+            if (open)
+            {
+                path.spacing = Enumerable.Range(0, count - 1).Average(i => Vector3.Distance(path.points[i], path.points[i + 1]));
+                for (int i = 0; i < count; i++) path.points[i] = Meet(path.points[i], false);
+                Settle(path);
+            }
+            else Mains.Add(path);
             Pave(parent, name, path, kerbs);
             Rails(parent, name, path, kerbs);
             if (!open) Dress(parent, path, kerbs);
@@ -48,7 +244,8 @@ namespace ApexRacing.EditorTools
             Material asphalt = ProvingGroundBuilder.Textured("HillAsphalt", "asphalt_track", new Color(1.35f, 1.5f, 1.62f), 0.12f, 1f);
             Material gravel = AssetDatabase.LoadAssetAtPath<Material>("Assets/Art/Materials/RallyGravel.mat") ?? ProvingGroundBuilder.Paint("RallyGravel", new Color(0.90f, 1.02f, 1.18f), 0.12f);
             int count = path.points.Length - (path.open ? 1 : 0);
-            const int cut = 2, piece = 60;                                    // шаг 2 м, кусок 240 м
+            const int piece = 60;                                    // кусок 240 м
+            int cut = path.open ? 4 : 2;                             // шаг 2 м, у съездов метр
             float half = path.width * 0.5f;
             for (int from = 0; from < count; from += piece)
             {
@@ -69,27 +266,52 @@ namespace ApexRacing.EditorTools
                     void Strip(MeshTools mesh, float x0, float y0, float x1, float y1, float scale = 1f, int part = 0, float from01 = 0f, float to01 = 1f)
                     {
                         Vector3 A = Vector3.Lerp(a, b, from01), B = Vector3.Lerp(a, b, to01), sa = Vector3.Slerp(ra, rb, from01), sb = Vector3.Slerp(ra, rb, to01);
-                        mesh.Quad(A + sa * x0 + Vector3.up * y0, B + sb * x0 + Vector3.up * y0, B + sb * x1 + Vector3.up * y1, A + sa * x1 + Vector3.up * y1,
-                            new Vector2(x0, v0) * scale, new Vector2(x0, v1) * scale, new Vector2(x1, v1) * scale, new Vector2(x1, v0) * scale, part);
+                        mesh.Quad(Lay(A, sa, x0, y0), Lay(B, sb, x0, y0), Lay(B, sb, x1, y1), Lay(A, sa, x1, y1),
+                            new Vector2(x0, Mathf.Lerp(v0, v1, from01)) * scale, new Vector2(x0, Mathf.Lerp(v0, v1, to01)) * scale, new Vector2(x1, Mathf.Lerp(v0, v1, to01)) * scale, new Vector2(x1, Mathf.Lerp(v0, v1, from01)) * scale, part);
                     }
-                    Strip(road, -half, 0f, 0f, 0f);
-                    Strip(road, 0f, 0f, half, 0f);
+                    // Точка полотна: x поперёк, y над ним.
+                    Vector3 Lay(Vector3 middle, Vector3 right, float x, float y)
+                    {
+                        if (!path.open)
+                        {
+                            Vector3 spot = middle + right * x + Vector3.up * y;
+                            return Mathf.Abs(x) < half + 0.95f && y > 0f || Mathf.Abs(x) <= half + 0.01f ? spot : spot + Vector3.down * UnderLink(spot, Mathf.Abs(x) - half);
+                        }
+                        float away = ToMain(middle, out _), wide = Widen(Mathf.Max(0f, away));
+                        int mine = path.NearestIndex(middle);
+                        Vector3 from = path.points[mine < path.points.Length / 2 ? Mathf.Min(mine + 6, path.points.Length - 1) : Mathf.Max(mine - 6, 0)];
+                        return Meet(Inside(middle + right * (x * (Mathf.Abs(x) >= half ? 1f + wide / Mathf.Abs(x) : 1f + wide / half)), from)) + Vector3.up * y;
+                    }
+                    int lanes = path.open ? 4 : 1;
+                    for (int k = -lanes; k < lanes; k++) Strip(road, half * k / lanes, 0f, half * (k + 1) / lanes, 0f);
                     int index = from + s / cut;
                     float bend = Mathf.Max(Mathf.Abs(path.Curvature(index)), Mathf.Abs(path.Curvature(index + 2)), Mathf.Abs(path.Curvature(index - 2)));
                     bool striped = kerbs && bend > 1f / 130f;
                     float edge = striped ? half + 0.9f : half;
-                    Strip(side, edge, striped ? 0.05f : 0f, edge + 1.5f, -0.05f, 0.22f); Strip(side, edge + 1.5f, -0.05f, edge + 3f, -0.7f, 0.22f);
-                    Strip(side, -edge - 1.5f, -0.05f, -edge, striped ? 0.05f : 0f, 0.22f); Strip(side, -edge - 3f, -0.7f, -edge - 1.5f, -0.05f, 0.22f);
+                    // Возле съездов обочина мельче: она должна уйти под чужой асфальт ровно по его краю.
+                    int fine = !path.open && NearLink(a, 24f) ? 4 : 1;
+                    float top = striped ? 0.05f : 0f;
+                    for (int n = 0; n < fine; n++)
+                        for (int k = 0; k < fine; k++)
+                        {
+                            float t0 = n / (float)fine, t1 = (n + 1f) / fine, u0 = k / (float)fine, u1 = (k + 1f) / fine;
+                            foreach ((float x0, float y0, float x1, float y1) in new[] { (edge, top, edge + 1.5f, -0.05f), (edge + 1.5f, -0.05f, edge + 3f, -0.7f) })
+                            {
+                                float xa = Mathf.Lerp(x0, x1, u0), xb = Mathf.Lerp(x0, x1, u1), ya = Mathf.Lerp(y0, y1, u0), yb = Mathf.Lerp(y0, y1, u1);
+                                Strip(side, xa, ya, xb, yb, 0.22f, 0, t0, t1);
+                                Strip(side, -xb, yb, -xa, ya, 0.22f, 0, t0, t1);
+                            }
+                        }
                     if (striped)
                         for (int k = 0; k < 2; k++)
                         {
                             Strip(kerb, half, 0.004f, half + 0.9f, 0.055f, 1f, (s + k) % 2, k * 0.5f, k * 0.5f + 0.5f);
                             Strip(kerb, -half - 0.9f, 0.055f, -half, 0.004f, 1f, (s + k) % 2, k * 0.5f, k * 0.5f + 0.5f);
                         }
-                    bool gate = AtGate(a, path.open ? half + 5f : half + 4f);
+                    bool gate = path.open ? ToMain(a, out _) < 3f || ToMain(b, out _) < 3f || AtGate(a, half + 5f) : AtGate(a, half + 4f);
                     foreach (float x in new[] { -half + 0.3f, half - 0.42f }) if (!gate) Strip(paint, x, 0.014f, x + 0.12f, 0.014f);
                     // Посередине пунктир, в поворотах перевала — сплошная.
-                    if (!kerbs && !(gate && path.open) && (bend > 1f / 90f || s % 5 < 2)) Strip(paint, -0.06f, 0.014f, 0.06f, 0.014f);
+                    if (!kerbs && !(gate && path.open) && (bend > 1f / 90f || s % (cut * 5 / 2) < cut)) Strip(paint, -0.06f, 0.014f, 0.06f, 0.014f);
                 }
                 string number = (from / piece).ToString();
                 GameObject Make(string what, MeshTools mesh, float? grip, float drag, params Material[] looks)
@@ -140,7 +362,7 @@ namespace ApexRacing.EditorTools
                     Vector3 p = path.Point(i) + path.Side(i) * (side * offset);
                     Vector3 to = path.Point(path.NearestIndex(p)) - p;
                     to.y = 0f;
-                    all[k][i] = wide[i] && to.magnitude > offset - 1.2f && !AtGate(p, offset + 9f);            // внутри шпильки рядом уже другой виток
+                    all[k][i] = wide[i] && to.magnitude > offset - 1.2f && !AtGate(p, offset + 9f) && (path.open || !NearLink(p, 6.5f));            // внутри шпильки рядом уже другой виток
                 }
             }
             const int piece = 60;
@@ -199,7 +421,7 @@ namespace ApexRacing.EditorTools
             {
                 Vector3 to = path.Point(path.NearestIndex(p)) - p;
                 to.y = 0f;
-                return to.magnitude > half + reach && !AtGate(p, half + reach + 5f);
+                return to.magnitude > half + reach && !AtGate(p, half + reach + 5f) && !NearLink(p, 6f);
             }
             for (int i = 4; i < count; i += 9)
                 foreach (float side in new[] { -1f, 1f })

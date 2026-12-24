@@ -50,7 +50,17 @@ namespace ApexRacing
             GameOption amount = GameOptions.Find("traffic");
             GameOptions.Set(amount, 3);
             yield return new WaitForSeconds(1f);
-            Check("машин на улицах", traffic.cars.Count(c => c.gameObject.activeSelf) >= 28, traffic.cars.Count(c => c.gameObject.activeSelf));
+            // Плотный поток должен быть виден: считаем машины впереди на своей улице.
+            float seen = 0f;
+            session.driver.enabled = false;
+            for (int n = 0; n < 40; n++)
+            {
+                yield return new WaitForSeconds(0.5f);
+                Transform me = session.car.transform;
+                seen += traffic.cars.Count(c => c.gameObject.activeSelf && Vector3.Dot(c.transform.position - me.position, me.forward) is > 0f and < 200f && Mathf.Abs(Vector3.Dot(c.transform.position - me.position, me.right)) < 16f) / 40f;
+            }
+            Check("машин на улицах", traffic.cars.Count(c => c.gameObject.activeSelf) >= 60, traffic.cars.Count(c => c.gameObject.activeSelf));
+            Check("впереди плотно", seen >= 14f, seen);
             Time.timeScale = 3f;
             var still = new float[traffic.cars.Length];
             float worst = 0f, sum = 0f, crashes = 0f, bump = 0f, lean = 0f;
@@ -169,7 +179,7 @@ namespace ApexRacing
             limit = Time.time + 200f;
             while (race.Trial.laps.Lap < 2 && Time.time < limit) yield return null;
             Time.timeScale = 1f;
-            Check("круг на время в городе засчитан", race.Trial.Record != null && TrackRecords.Load(session.CarId + "-city") != null, race.Trial.laps.LastLap);
+            Check("круг на время в городе засчитан", race.Trial.Record != null && TrackRecords.Load(race.RecordName) != null, race.Trial.laps.LastLap);
             race.Stop();
             Check("ограждения убраны", !session.city.barriers.activeSelf, 0f);
             race.Place.Value = 0;

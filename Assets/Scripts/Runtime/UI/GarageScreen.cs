@@ -465,8 +465,7 @@ namespace ApexRacing
             dropped = edited ? before.Copy(before.name) : null;
             droppedCar = session.Info;
 
-            CarSetup next = setup.Copy(setup.name);
-            if (IsPreset(setup.name)) next.look = before.look.Copy();
+            CarSetup next = IsPreset(setup.name) ? session.Fresh(setup) : setup.Copy(setup.name);
             session.Use(next);
             SetNotice(edited ? $"Правки «{before.name}» не сохранены." : "");
             SetupChanged(true);
@@ -567,19 +566,90 @@ namespace ApexRacing
             if (group == LookGroup) BuildLook();
             else
             {
+                if (group == TuningCatalog.Groups[0]) AddSwap();
                 foreach (TuneItem item in ShownItems)
                     if (item.group == group) AddItem(item);
                 Button reset = MakeButton("Сбросить раздел к заводским", () =>
                 {
                     foreach (TuneItem item in ShownItems)
                         if (item.group == openGroup) item.Forget(session.Setup);
-                    SetupChanged(false);
+                    if (openGroup != TuningCatalog.Groups[0]) { SetupChanged(false); return; }
+                    EngineSwap.Put(session.Setup, session.Info, 0);
+                    EngineChanged();
                 });
                 reset.style.marginTop = 12;
                 reset.AddToClassList("btn--quiet");
                 rows.Add(reset);
             }
             RefreshRows();
+        }
+
+        private void EngineChanged()
+        {
+            SetupChanged(false);
+            Vector2 place = rows.scrollOffset;
+            ShowGroup(openGroup);                  // у нового мотора свои заводские цифры и пределы
+            rows.scrollOffset = place;
+        }
+
+        // Мотор другой машины: стрелки листают от слабого к сильному.
+        private void AddSwap()
+        {
+            var row = new VisualElement { name = "swap" };
+            row.AddToClassList("row");
+            row.AddToClassList("tune-row");
+            VisualElement head = PanelSheet.Line(row);
+            Label name = Text("Мотор", 19, Paper);
+            name.style.flexGrow = 1;
+            head.Add(name);
+            Button own = MakeButton("Вернуть свой", () => Put(0), "btn--quiet");
+            own.AddToClassList("factory-value");
+            head.Add(own);
+            VisualElement line = PanelSheet.Line(row);
+            line.style.marginTop = 4;
+            Button before = MakeButton("‹", () => Step(-1), "btn--arrow"), after = MakeButton("›", () => Step(1), "btn--arrow");
+            before.name = "swap-back";
+            after.name = "swap-next";
+            line.Add(before);
+            var middle = new VisualElement();
+            middle.style.flexGrow = 1;
+            middle.style.flexShrink = 1;
+            middle.style.marginLeft = middle.style.marginRight = 8;
+            line.Add(middle);
+            Label engine = Big("", 27, Paper), from = Text("", 16, Soft);
+            engine.style.unityTextAlign = from.style.unityTextAlign = TextAnchor.MiddleCenter;
+            Ellipsis(engine);
+            Ellipsis(from);
+            middle.Add(engine);
+            middle.Add(from);
+            line.Add(after);
+            Label hint = Text("", 16, Soft);
+            hint.style.whiteSpace = WhiteSpace.Normal;
+            hint.style.marginTop = 4;
+            row.Add(hint);
+            rows.Add(row);
+
+            EngineSwap.Donor Now() => EngineSwap.Find(session.Setup.engine) ?? EngineSwap.OwnOf(session.Info);
+            void Step(int step)
+            {
+                EngineSwap.Donor[] all = EngineSwap.ByPower;
+                Put(all[(Array.IndexOf(all, Now()) + step + all.Length) % all.Length].number);
+            }
+            void Put(int number)
+            {
+                EngineSwap.Put(session.Setup, session.Info, number);
+                EngineChanged();
+            }
+            rowRefresh.Add(() =>
+            {
+                EngineSwap.Donor now = Now();
+                bool swapped = session.Setup.engine != 0;
+                row.EnableInClassList("tune-row--changed", swapped);
+                own.style.display = swapped ? DisplayStyle.Flex : DisplayStyle.None;
+                engine.text = now.name;
+                from.text = swapped ? now.Info.title : "Свой мотор";
+                hint.text = EngineSwap.Facts(session.Info, session.Setup.engine) + ". У каждого мотора свой вес, характер и звук. Доработки прежнего на новый не переходят.";
+            });
         }
 
         private void AddItem(TuneItem item)
@@ -593,7 +663,8 @@ namespace ApexRacing
             name.style.flexBasis = 0;
             Ellipsis(name);
             head.Add(name);
-            float stock = item.get(session.Stock);
+            CarSpec factorySpec = session.Setup.Base(session.Stock);      // с другим мотором и заводские цифры другие
+            float stock = item.get(factorySpec);
             Button factory = MakeButton("Завод: " + item.Show(stock), () =>
             {
                 item.Forget(session.Setup);
@@ -616,7 +687,7 @@ namespace ApexRacing
             void Set(float raw)
             {
                 if (from == null || JsonUtility.ToJson(currentSpec) != result) from = currentSpec.Copy();
-                item.Apply(session.Setup, from, item.Snap(raw, session.Stock));
+                item.Apply(session.Setup, from, item.Snap(raw, factorySpec));
                 SetupChanged(false);
                 result = JsonUtility.ToJson(currentSpec);
             }
@@ -641,7 +712,7 @@ namespace ApexRacing
             else
             {
                 control.Add(MakeButton("–", () => Set(item.get(currentSpec) - item.step), "btn--arrow"));
-                slider = new Slider(item.Low(session.Stock), item.High(session.Stock)) { name = item.id, fill = true };
+                slider = new Slider(item.Low(factorySpec), item.High(factorySpec)) { name = item.id, fill = true };
                 slider.style.flexGrow = 1f;
                 slider.style.marginLeft = slider.style.marginRight = 12f;
                 slider.RegisterValueChangedCallback(e => Set(e.newValue));
@@ -686,7 +757,8 @@ namespace ApexRacing
             AddColorSlider("Насыщенность", 1, () => Look().paint, c => Look().paint = c);
             AddColorSlider("Яркость", 2, () => Look().paint, c => Look().paint = c);
             AddChoice("Покрытие", CarLook.Finishes, () => Look().finish, i => Look().finish = i);
-            AddChoice("Тонировка", CarLook.Tints, () => Look().tint, i => Look().tint = i);
+            // У модели без салона стёкла глухие, и выбирать нечего.
+            if (session.Info.HasCockpit) AddChoice("Тонировка", CarLook.Tints, () => Look().tint, i => Look().tint = i);
             if (session.HasWing) AddChoice("Антикрыло", new[] { "Снято", "Стоит" }, () => Look().wing ? 1 : 0, i => Look().wing = i == 1);
             AddSwatches("Диски", RimColors, () => Look().rims, c => Look().rims = c);
             AddSwatches("Суппорты", CaliperColors, () => Look().calipers, c => Look().calipers = c);

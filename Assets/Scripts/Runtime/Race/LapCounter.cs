@@ -26,11 +26,17 @@ namespace ApexRacing
         // Сдал назад за линию — это ещё начало круга, а не его конец.
         public float InLap => Lap > 0 ? Mathf.Max(0f, Progress - (Lap - 1) * length) : Mathf.Repeat(Progress, length);
 
+        // Ворота, которые обязан проехать игрок. У соперников их нет: они с дороги не сходят.
+        public Checkpoints gates;
+        // Пропустил ворота — дальше них путь не считается.
+        public float Counted => gates != null && gates.Missed ? Mathf.Min(Progress, Mathf.Max(0, Lap - 1) * length + gates.Target.distance) : Progress;
+
         public event Action<float, bool> LapDone;         // время и засчитан ли
         public event Action<int, float> SectorDone;
 
         private int index;
         private float place, sectorStart, backwards;
+        private Vector3 last;
 
         public LapCounter(TrackPath path, Vector3 line)
         {
@@ -53,6 +59,8 @@ namespace ApexRacing
             LapTime = LastLap = BestLap = sectorStart = backwards = 0f;
             Clean = true;
             WrongWay = false;
+            last = position;
+            gates?.NewLap();
             Array.Clear(sectorTimes, 0, Sectors);
             Array.Clear(bestSectors, 0, Sectors);
         }
@@ -64,8 +72,9 @@ namespace ApexRacing
             Follow(position);
             Clean = false;
             // Поставили сразу за линией: пересечение засчитываем здесь, иначе Step его уже не увидит.
-            if (Progress >= Lap * length && before < Lap * length) Cross(0f);
+            if (Progress >= Lap * length && before < Lap * length && gates == null) Cross(0f);
             Clean = false;
+            last = position;
         }
 
         private float Follow(Vector3 position)
@@ -81,14 +90,19 @@ namespace ApexRacing
         {
             float before = Progress, step = Follow(position);
             backwards = step < -0.02f ? backwards + dt : 0f;
-            WrongWay = backwards > 0.8f;
+            // За пропущенными воротами возвращаются: это не «не туда».
+            WrongWay = backwards > 0.8f && !(gates != null && gates.Missed);
             if (Lap > 0) LapTime += dt;
             if (offRoad || Mathf.Abs(step) > 40f) Clean = false;
 
+            if (Lap > 0) gates?.Step(last, position, Progress - (Lap - 1) * length);
+            last = position;
+
             float edge = Lap * length;                            // следующая линия
-            if (Progress >= edge && before < edge && step > 0f)
+            bool open = gates == null ? before < edge : Lap == 0 || gates.Complete;
+            if (Progress >= edge && open && step > 0f)
             {
-                Cross(dt * (Progress - edge) / step);             // линию пересекли чуть раньше конца шага
+                Cross(Mathf.Min(dt, dt * (Progress - edge) / step));             // линию пересекли чуть раньше конца шага
                 Clean = !offRoad;
                 return;
             }
@@ -106,6 +120,7 @@ namespace ApexRacing
                 LapDone?.Invoke(time, Clean);
             }
             Lap++;
+            gates?.NewLap();
             LapTime = over;
             sectorStart = 0f;
             Sector = 0;

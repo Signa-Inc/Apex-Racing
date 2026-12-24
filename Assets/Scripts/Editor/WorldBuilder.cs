@@ -573,13 +573,13 @@ namespace ApexRacing.EditorTools
                 int near = path.NearestIndex(p);
                 Vector3 to = path.Point(near) - p;
                 to.y = 0f;
-                return to.magnitude > HalfRoad + reach && !MountainRoads.AtGate(p, HalfRoad + reach + 5f);
+                return to.magnitude > HalfRoad + reach && !MountainRoads.AtGate(p, HalfRoad + reach + 5f) && !MountainRoads.NearLink(p, 6f);
             }
 
             // Вехи: стоят свободно, от удара отлетают.
             for (int i = 0; i < count; i += 9)
                 foreach (float side in new[] { -1f, 1f })
-                    if (!MountainRoads.AtGate(Spot(i, side, 1f), 12f)) PropMaker.Post(things, Spot(i, side, 1f) + Vector3.down * 0.12f, Quaternion.LookRotation(Vector3.ProjectOnPlane(path.Direction(i), Vector3.up)));
+                    if (!MountainRoads.AtGate(Spot(i, side, 1f), 12f) && !MountainRoads.NearLink(Spot(i, side, 1f), 6f)) PropMaker.Post(things, Spot(i, side, 1f) + Vector3.down * 0.12f, Quaternion.LookRotation(Vector3.ProjectOnPlane(path.Direction(i), Vector3.up)));
 
             // Щиты со стрелками снаружи крутых поворотов, перед ними тюки соломы.
             for (int i = 0; i < count; i += 5)

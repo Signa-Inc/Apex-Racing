@@ -1,11 +1,13 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 
 namespace ApexRacing
 {
     // Гараж как ролик про машину: медленный наезд, быстрые крупные планы фары, колеса и хвоста, длинный проход вдоль борта.
-    // Планы заданы в долях длины и ширины кузова, поэтому подходят любой машине. Повёл мышью — камера твоя, через несколько секунд ролик вернётся.
+    // Планы заданы в долях длины и ширины кузова, поэтому подходят любой машине.
+    // Сначала камера стоит. Двадцать секунд никто ничего не трогает — начинает кружить, через минуту включается ролик.
     public partial class ChaseCamera
     {
         private struct Shot
@@ -31,21 +33,40 @@ namespace ApexRacing
 
         private int shotIndex;
         private static int firstShot = -1;
-        private float shotTime, freeLeft;
+        private float shotTime;
+        private const float CircleAfter = 20f, ShowAfter = 60f;    // с без единого действия
+        private const float HomeYaw = 212f, HomePitch = 14f;
+        public float Idle { get; set; }                            // сколько секунд игрок ничего не делает
         private CarModel measured;
         private Vector3 half = new Vector3(0.95f, 0.65f, 2.2f);   // половины ширины, высоты и длины кузова
         private bool playing;
 
         // 0..1: вспышка на склейке. Рисует её меню.
         public float CutFlash => playing ? Mathf.Exp(-shotTime * 9f) * 0.5f : 0f;
-        private bool WantsShow => AutoTurn > 0f && GameOptions.GarageCamera == 2 && freeLeft <= 0f;
+        private bool WantsShow => AutoTurn > 0f && Idle >= ShowAfter;
+        private bool WantsCircle => AutoTurn > 0f && Idle >= CircleAfter;
+
+        private void WatchIdle()
+        {
+            Mouse mouse = Mouse.current;
+            bool busy = Keyboard.current != null && Keyboard.current.anyKey.isPressed
+                || mouse != null && (mouse.delta.ReadValue().sqrMagnitude > 1f || mouse.scroll.ReadValue().y != 0f || mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
+            Idle = busy ? 0f : Idle + Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+        }
+
+        private void GoHome()
+        {
+            orbitYaw = HomeYaw;
+            orbitPitch = HomePitch;
+            orbitZoom = 1f;
+        }
 
         public void RestartShow()
         {
             // Каждый раз с другого плана: подряд один и тот же не выпадет.
             shotIndex = (firstShot + Shots.Length + Random.Range(1, Shots.Length)) % Shots.Length;
             firstShot = shotIndex;
-            shotTime = freeLeft = 0f;
+            shotTime = 0f;
         }
 
         // Размер кузова берём с самой модели: у «пятёрки» и LaFerrari он разный.
@@ -69,7 +90,6 @@ namespace ApexRacing
         private bool PlayShow()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
-            freeLeft -= dt;
             bool wants = WantsShow;
             if (!wants)
             {
@@ -120,10 +140,7 @@ namespace ApexRacing
             visual.ParkedTurn = 0f;
             visual.LightsOn = false;
             Focus(-1f);
-            // Дальше машину крутит игрок: начинаем с того места, где камера была.
-            Vector3 from = room.transform.InverseTransformDirection(transform.forward);
-            orbitYaw = Mathf.Atan2(from.x, from.z) * Mathf.Rad2Deg;
-            orbitPitch = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(from.y, -1f, 1f)) * Mathf.Rad2Deg, 6f, 50f);
+            GoHome();
         }
 
         // Размытие фона на крупных планах.

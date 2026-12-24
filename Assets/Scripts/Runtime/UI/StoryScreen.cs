@@ -11,9 +11,9 @@ namespace ApexRacing
     // Сюжет поверх гаража: лестница соперников, мастерская и машины. Справа — портрет и условия выбранного.
     public class StoryScreen : VisualElement
     {
-        private enum Tab { Rivals, Parts, Cars }
-        private static readonly string[] TabNames = { "Соперники", "Мастерская", "Машины" };
-        private static readonly string[] LevelNames = { "Лёгкая", "Средняя", "Сложная", "Профи" };
+        private enum Tab { Rivals, Parts, Engines, Cars }
+        private static readonly string[] TabNames = { "Соперники", "Мастерская", "Моторы", "Машины" };
+        private static readonly Color[] OddsColors = { Good, Good, Paper, Best, Bad };
         private const float Wide = 1200f;
 
         // Строка списка: табличка под выбранной, слева портрет или номер, справа состояние.
@@ -25,19 +25,20 @@ namespace ApexRacing
             public int part = -1;
             public bool closed;
             public StoryCar car;
+            public EngineSwap.Donor engine;
         }
 
         private readonly GameSession session;
         private readonly Font numberFont;
-        private readonly VisualElement sheet, body, left, right, portrait, facts, levelLine, tabLine;
+        private readonly VisualElement sheet, body, left, right, portrait, facts, oddsLine, oddsBar, tabLine;
         private readonly ScrollView list;
-        private readonly Label title, place, money, caption, who, about, forecast, levelValue;
+        private readonly Label title, place, money, caption, who, about, forecast, oddsTitle, oddsValue;
         private readonly PlateButton go, back;
         private readonly BigRow[] tabs = new BigRow[TabNames.Length];
         private readonly StoryTalk talk;
         private readonly List<Row> rows = new List<Row>();
         private Tab tab;
-        private int chapter, chosen, openedFrame, level;
+        private int chapter, chosen, openedFrame;
 
         private StoryMode Story => session.story;
         private StorySave Save => session.story.Save;
@@ -132,18 +133,29 @@ namespace ApexRacing
             facts = new VisualElement();
             right.Add(facts);
 
-            levelLine = PanelSheet.Line(right);
-            levelLine.name = "story-level";
-            levelLine.style.marginTop = 12f;
-            Label levelTitle = Text("Сложность", 21f, Soft);
-            levelTitle.style.flexGrow = 1f;
-            levelLine.Add(levelTitle);
-            levelLine.Add(MakeButton("‹", () => TurnLevel(-1), "btn--arrow"));
-            levelValue = Big("", 34f, Paper);
-            levelValue.style.width = 150f;
-            levelValue.style.unityTextAlign = TextAnchor.MiddleCenter;
-            levelLine.Add(levelValue);
-            levelLine.Add(MakeButton("›", () => TurnLevel(1), "btn--arrow"));
+            // Насколько трудно выиграть на нынешней машине: слово и пять делений.
+            oddsTitle = Text("", 21f, Soft);
+            oddsTitle.style.marginTop = 16f;
+            oddsTitle.style.whiteSpace = WhiteSpace.Normal;
+            right.Add(oddsTitle);
+            oddsLine = PanelSheet.Line(right);
+            oddsLine.name = "story-odds";
+            oddsLine.style.marginTop = 4f;
+            oddsValue = Big("", 34f, Paper);
+            oddsValue.style.flexGrow = 1f;
+            oddsLine.Add(oddsValue);
+            oddsBar = new VisualElement { pickingMode = PickingMode.Ignore };
+            oddsBar.style.flexDirection = FlexDirection.Row;
+            oddsBar.style.flexShrink = 0f;
+            for (int i = 0; i < StoryOdds.Names.Length; i++)
+            {
+                var step = new VisualElement();
+                step.style.width = 30f;
+                step.style.height = 14f;
+                step.style.marginLeft = 5f;
+                oddsBar.Add(step);
+            }
+            oddsLine.Add(oddsBar);
             forecast = Text("", 20f, Soft);
             forecast.style.whiteSpace = WhiteSpace.Normal;
             forecast.style.marginTop = 8f;
@@ -185,7 +197,6 @@ namespace ApexRacing
         public void Open(int wanted)
         {
             openedFrame = Time.frameCount;
-            level = Save.level;
             chapter = Mathf.Clamp(wanted >= 0 && Save.ChapterOpen(wanted) ? wanted : Save.Chapter, 0, StoryBook.Chapters.Length - 1);
             BringToFront();
             style.display = DisplayStyle.Flex;
@@ -268,8 +279,6 @@ namespace ApexRacing
             if (talk.IsOpen) return;
             if (e.direction == NavigationMoveEvent.Direction.Down) Choose((chosen + 1) % rows.Count, true);
             else if (e.direction == NavigationMoveEvent.Direction.Up) Choose((chosen + rows.Count - 1) % rows.Count, true);
-            else if (tab == Tab.Rivals && e.direction == NavigationMoveEvent.Direction.Left) TurnLevel(-1);
-            else if (tab == Tab.Rivals && e.direction == NavigationMoveEvent.Direction.Right) TurnLevel(1);
         }
 
         private void Submit(NavigationSubmitEvent e)
@@ -278,13 +287,6 @@ namespace ApexRacing
             if (Time.frameCount == openedFrame) return;      // Enter, открывший экран, ничего не запускает
             if (talk.IsOpen) talk.Next();
             else Act();
-        }
-
-        private void TurnLevel(int step)
-        {
-            level = (level + step + LevelNames.Length) % LevelNames.Length;
-            Save.level = level;
-            Choose(chosen, false);
         }
 
         // --- Списки ---
@@ -303,6 +305,7 @@ namespace ApexRacing
                 // Все пройдены: остаётся заезд на деньги.
                 first = Mathf.Max(0, rows.FindIndex(r => r.story == (wanted ?? Chapter.side)));
             }
+            else if (tab == Tab.Engines) first = Mathf.Max(0, rows.FindIndex(r => r.engine.number == Mounted));
             else if (tab == Tab.Cars) first = Mathf.Max(0, rows.FindIndex(r => r.car.id == Save.car));
             Choose(first, true);
         }
@@ -323,13 +326,13 @@ namespace ApexRacing
                     bool open = Save.Open(one), won = Save.Won(one);
                     Row row = AddRow(Small(person.id), one.title, $"{person.name}{(one.others.Length > 0 ? " и ещё " + one.others.Length : "")} · {KindName(one)}");
                     row.story = one;
-                    row.state.text = won ? "Победа" : open ? StoryMode.Money(Save.RewardFor(one, true, level)) : "Закрыто";
+                    row.state.text = won ? "Победа" : open ? StoryMode.Money(Save.RewardFor(one, true)) : "Закрыто";
                     row.state.style.color = won ? Good : open ? Paper : Soft;
                     row.closed = !open;
                 }
                 Row side = AddRow(WorldMap.Icon("race", 44f), Chapter.side.title, "Случайный соперник, сколько угодно раз");
                 side.story = Chapter.side;
-                side.state.text = StoryMode.Money(Save.RewardFor(Chapter.side, true, level));
+                side.state.text = StoryMode.Money(Save.RewardFor(Chapter.side, true));
                 if (chapter + 1 < StoryBook.Chapters.Length && Save.ChapterOpen(chapter + 1)) AddChapter(chapter + 1);
             }
             else if (tab == Tab.Parts)
@@ -341,6 +344,22 @@ namespace ApexRacing
                     row.part = i;
                     row.state.text = price == 0 ? "Лучше нет" : StoryMode.Money(price);
                     row.state.style.color = price == 0 ? Good : price <= Save.money ? Paper : Soft;
+                }
+            }
+            else if (tab == Tab.Engines)
+            {
+                CarInfo info = CarLibrary.Find(Save.car);
+                foreach (EngineSwap.Donor donor in EngineSwap.ByPower)
+                {
+                    int number = EngineSwap.Clean(info, donor.number);
+                    bool open = number == 0 || Save.EngineOpen(number), owned = Save.HasEngine(number);
+                    var plate = new Plate(donor.Power.ToString(), 72f, 44f, 26f, numberFont);
+                    Row row = AddRow(plate, donor.name, number == 0 ? "Свой мотор" : donor.Info.title);
+                    row.engine = donor;
+                    row.closed = !open && !owned;
+                    row.state.text = donor.number == Mounted ? "Стоит" : owned ? "Куплен" : open ? StoryMode.Money(EngineSwap.Price(number))
+                        : EngineSwap.Chapter(number) < StoryBook.Chapters.Length ? $"Глава {EngineSwap.Chapter(number) + 1}" : "После финала";
+                    row.state.style.color = owned ? Good : open && EngineSwap.Price(number) <= Save.money ? Paper : Soft;
                 }
             }
             else
@@ -357,6 +376,9 @@ namespace ApexRacing
                 }
             }
         }
+
+        // Номер мотора, который сейчас под капотом: у своего он тоже есть.
+        private int Mounted => Save.Current.engine > 0 ? Save.Current.engine : EngineSwap.OwnOf(CarLibrary.Find(Save.car)).number;
 
         private void AddChapter(int index)
         {
@@ -476,8 +498,9 @@ namespace ApexRacing
         {
             facts.Clear();
             bool race = row.story != null;
-            levelLine.style.display = race ? DisplayStyle.Flex : DisplayStyle.None;
-            forecast.style.display = race ? DisplayStyle.Flex : DisplayStyle.None;
+            // В мастерской видно, как покупка меняет шансы против следующего соперника.
+            StoryEvent rival = race ? row.story : row.part >= 100 ? null : Save.NextIn(chapter);
+            ShowOdds(rival, !race);
             portrait.style.display = row.part >= 100 ? DisplayStyle.None : DisplayStyle.Flex;
             if (race) DescribeRace(row.story);
             else if (row.part >= 100)
@@ -489,6 +512,7 @@ namespace ApexRacing
                 Ready("Перейти", true);
             }
             else if (row.part >= 0) DescribePart(row.part);
+            else if (row.engine != null) DescribeEngine(row.engine);
             else DescribeCar(row.car);
         }
 
@@ -517,14 +541,48 @@ namespace ApexRacing
             }
             if (!one.Drift && !one.side)
             {
-                Fact("Рейтинг соперника", Story.RivalRating(one, level).ToString());
-                Fact("Рейтинг твоей машины", Story.OwnRating.ToString(), Story.OwnRating >= Story.RivalRating(one, level) ? Good : Bad);
+                StoryOdds odds = Story.OddsOf(one);
+                string what = one.kind == RaceKind.Drag ? "Четверть мили" : "Круг";
+                Fact($"{what}, расчёт соперника", Seconds(odds.rival));
+                Fact($"{what}, расчёт твоей машины", Seconds(odds.own), odds.own <= odds.rival ? Good : Bad);
             }
-            Fact(Save.Won(one) ? "Награда за повтор" : "Награда", StoryMode.Money(Save.RewardFor(one, true, level)));
+            if (one.Drift)
+            {
+                StoryOdds odds = Story.OddsOf(one);
+                Fact("Очков за заезд у соперника", DriftHud.Number(StoryOdds.Tidy(odds.rival)));
+                Fact("Твой обычный заезд", DriftHud.Number(StoryOdds.Tidy(odds.own)), odds.own >= odds.rival ? Good : Bad);
+            }
+            Fact(Save.Won(one) ? "Награда за повтор" : "Награда", StoryMode.Money(Save.RewardFor(one, true)));
             if (one.prize != null && !Save.Won(one)) Fact("Приз", CarLibrary.Find(one.prize).title, Best);
-            levelValue.text = LevelNames[level];
-            forecast.text = !open ? "Сначала победи предыдущего соперника" : one.side ? "Рита: соперник по силам, подобрала под твою машину" : Story.Forecast(one, level);
+            if (!open) forecast.text = "Сначала победи предыдущего соперника";
             Ready("На старт", open);
+        }
+
+        private static string Seconds(float time) => time.ToString("0.0", RussianNumbers) + " с";
+        private static readonly System.Globalization.CultureInfo RussianNumbers = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+
+        private static readonly string[] Advice =
+        {
+            "Рита: машина сильнее. Главное – не ошибись", "Рита: преимущество есть, но небольшое", "Рита: машины равны, всё решат руки",
+            "Рита: будет тяжело. Деталь-другая помогла бы", "Рита: рано. Сначала прокачай машину"
+        };
+        private static readonly string[] DriftAdvice =
+        {
+            "Рита: держи связку, и всё получится", "Рита: понадобится хороший заезд", "Рита: набираете поровну, береги связку",
+            "Рита: нужен заезд почти без ошибок", "Рита: сначала потренируйся и прокачай машину"
+        };
+
+        private void ShowOdds(StoryEvent one, bool ahead)
+        {
+            DisplayStyle shown = one != null ? DisplayStyle.Flex : DisplayStyle.None;
+            oddsTitle.style.display = oddsLine.style.display = forecast.style.display = shown;
+            if (one == null) return;
+            StoryOdds odds = Story.OddsOf(one);
+            oddsTitle.text = (ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. " : "") + (one.Drift ? "Победить в дрифте, здесь важнее руки" : "Победить на этой машине");
+            oddsValue.text = odds.Name;
+            oddsValue.style.color = OddsColors[odds.grade];
+            for (int i = 0; i < oddsBar.childCount; i++) oddsBar[i].style.backgroundColor = i <= odds.grade ? OddsColors[odds.grade] : new Color(0.5f, 0.5f, 0.5f, 0.4f);
+            forecast.text = one.side ? "Рита: подобрала соперника под твою машину" : (one.Drift ? DriftAdvice : Advice)[odds.grade];
         }
 
         private void DescribePart(int index)
@@ -547,12 +605,44 @@ namespace ApexRacing
             }
             float[] next = Array.ConvertAll(Save.Current.stages, s => (float)s);
             next[index] = stage + 1;
-            CarSpec better = StoryParts.Setup(info, next, false).Build(info.Stock);
+            CarSpec better = StoryParts.Setup(info, next, false, Save.Current.engine).Build(info.Stock);
             Fact($"Ступень {stage + 1}", part.shows(better), Good);
             int after = StoryParts.Rating(better);
             Fact("Рейтинг машины", after > rating ? $"{rating}, станет {after}" : rating.ToString());
             Fact("Цена", StoryMode.Money(price), price <= Save.money ? Paper : Bad);
             Ready(price <= Save.money ? "Поставить" : "Не хватает денег", price <= Save.money);
+        }
+
+        private void DescribeEngine(EngineSwap.Donor donor)
+        {
+            CarInfo info = CarLibrary.Find(Save.car);
+            int number = EngineSwap.Clean(info, donor.number);
+            Face("rita");
+            caption.text = donor.name;
+            who.text = number == 0 ? $"Родной мотор {info.title}" : $"С машины {donor.Info.title}";
+            about.text = number == 0 ? "Свой мотор всегда ждёт на полке: вернуть его можно бесплатно" : "Ступени доработки переходят на новый мотор. Звук, вес и характер будут его";
+            CarSpec now = Save.SpecOf(info.id, false);
+            CarSpec next = StoryParts.Setup(info, Array.ConvertAll(Save.Current.stages, s => (float)s), false, number).Build(info.Stock);
+            bool mounted = donor.number == Mounted;
+            float power = now.engine.PeakPower(out _), better = next.engine.PeakPower(out _);
+            Fact("Мощность", mounted ? $"{power:0} л.с." : $"{power:0}, станет {better:0} л.с.", mounted ? Paper : better >= power ? Good : Bad);
+            Fact("Масса машины", mounted ? $"{now.body.mass:0} кг" : $"{now.body.mass:0}, станет {next.body.mass:0} кг");
+            int rating = StoryParts.Rating(now), after = StoryParts.Rating(next);
+            Fact("Рейтинг машины", mounted || after == rating ? rating.ToString() : $"{rating}, станет {after}");
+            if (mounted)
+            {
+                Ready("Уже стоит", false);
+                return;
+            }
+            if (Save.HasEngine(number))
+            {
+                Ready("Поставить", true);
+                return;
+            }
+            int price = EngineSwap.Price(number);
+            Fact("Цена", StoryMode.Money(price), price <= Save.money ? Paper : Bad);
+            bool open = Save.EngineOpen(number);
+            Ready(!open ? "Пока не продаётся" : price <= Save.money ? "Купить и поставить" : "Не хватает денег", open && price <= Save.money);
         }
 
         private void DescribeCar(StoryCar one)
@@ -605,6 +695,10 @@ namespace ApexRacing
             {
                 if (!Save.BuyPart(row.part)) return;
             }
+            else if (row.engine != null)
+            {
+                if (!Save.PutEngine(row.engine.number)) return;
+            }
             else if (Save.Owned(row.car.id) != null) Save.car = row.car.id;
             else if (!Save.BuyCar(row.car)) return;
             Save.Write();
@@ -615,7 +709,7 @@ namespace ApexRacing
 
         private readonly HashSet<string> heard = new HashSet<string>();
 
-        private void Start(StoryEvent one) => Story.Begin(one, level);
+        private void Start(StoryEvent one) => Story.Begin(one);
     }
 
     // Разговор: портрет, имя и одна реплика за раз. Enter — дальше.

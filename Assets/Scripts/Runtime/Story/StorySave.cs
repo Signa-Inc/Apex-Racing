@@ -14,11 +14,13 @@ namespace ApexRacing
         {
             public string id;
             public int[] stages = new int[StoryParts.All.Length];
+            public int engine;                                 // какой мотор стоит, 0 — свой
+            public List<int> engines = new List<int>();        // купленные для этой машины
         }
 
         public int money = StoryBook.FirstMoney;
         public string car = StoryBook.FirstCar;
-        public int level = 1;                                  // сложность, выбранная в прошлый раз
+        public float drift = StoryOdds.FirstDrift;             // очков за заезд игрок набирает обычно
         public List<string> won = new List<string>();
         public List<int> met = new List<int>();                // главы, вступление к которым уже прочитано
         public List<OwnedCar> cars = new List<OwnedCar>();
@@ -51,10 +53,13 @@ namespace ApexRacing
             met ??= new List<int>();
             cars ??= new List<OwnedCar>();
             money = Mathf.Max(0, money);
-            level = Mathf.Clamp(level, 0, 3);
+            if (!(drift > 0f)) drift = StoryOdds.FirstDrift;
             cars.RemoveAll(c => c == null || StoryBook.Car(c.id) == null);
             foreach (OwnedCar one in cars)
             {
+                one.engines ??= new List<int>();
+                one.engines.RemoveAll(e => EngineSwap.Clean(CarLibrary.Find(one.id), e) == 0);
+                if (!one.engines.Contains(one.engine)) one.engine = 0;
                 Array.Resize(ref one.stages, StoryParts.All.Length);
                 for (int i = 0; i < one.stages.Length; i++) one.stages[i] = Mathf.Clamp(one.stages[i], 0, StoryParts.Stages);
             }
@@ -112,21 +117,19 @@ namespace ApexRacing
 
         // --- Деньги ---
 
-        private static readonly float[] LevelPay = { 0.8f, 1f, 1.25f, 1.5f };
-
         public static int Round(float money) => Mathf.RoundToInt(money / 50f) * 50;
 
-        public int RewardFor(StoryEvent one, bool victory, int atLevel)
+        public int RewardFor(StoryEvent one, bool victory)
         {
-            float pay = one.reward * LevelPay[atLevel];
+            float pay = one.reward;
             if (!victory) return Round(pay * 0.15f);
             return Round(one.side || !Won(one) ? pay : pay * 0.25f);
         }
 
         // Записывает итог заезда. Возвращает, сколько заплатили.
-        public int Settle(StoryEvent one, bool victory, int atLevel, out bool first)
+        public int Settle(StoryEvent one, bool victory, out bool first)
         {
-            int pay = RewardFor(one, victory, atLevel);
+            int pay = RewardFor(one, victory);
             first = victory && !one.side && !Won(one);
             money += pay;
             if (!first) return pay;
@@ -153,6 +156,25 @@ namespace ApexRacing
             return true;
         }
 
+        // Мотор другой машины. Уже купленный ставится бесплатно, свой возвращается всегда.
+        public bool EngineOpen(int number) => EngineSwap.Chapter(number) < StoryBook.Chapters.Length ? ChapterOpen(EngineSwap.Chapter(number)) : Finished(StoryBook.Chapters.Length - 1);
+        public bool HasEngine(int number) => number == 0 || Current.engines.Contains(number);
+
+        public bool PutEngine(int number)
+        {
+            number = EngineSwap.Clean(CarLibrary.Find(car), number);
+            if (number == Current.engine) return false;
+            if (!HasEngine(number))
+            {
+                int price = EngineSwap.Price(number);
+                if (!EngineOpen(number) || money < price) return false;
+                money -= price;
+                Current.engines.Add(number);
+            }
+            Current.engine = number;
+            return true;
+        }
+
         public bool ForSale(StoryCar one) => !one.prize && ChapterOpen(one.chapter);
 
         public bool BuyCar(StoryCar one)
@@ -164,7 +186,7 @@ namespace ApexRacing
             return true;
         }
 
-        public CarSetup SetupOf(string id, bool drift) => StoryParts.Setup(CarLibrary.Find(id), Array.ConvertAll(Owned(id).stages, s => (float)s), drift);
+        public CarSetup SetupOf(string id, bool drift) => StoryParts.Setup(CarLibrary.Find(id), Array.ConvertAll(Owned(id).stages, s => (float)s), drift, Owned(id).engine);
         public CarSpec SpecOf(string id, bool drift) => SetupOf(id, drift).Build(CarLibrary.Find(id).Stock);
     }
 }

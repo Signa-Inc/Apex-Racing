@@ -44,6 +44,21 @@ namespace ApexRacing
         public bool Held { get; set; }
         public bool Drifting { get; private set; }
 
+        // Заезд закончен: машина едет сама, клавиши её не трогают.
+        private bool handsOff;
+        public bool HandsOff
+        {
+            get => handsOff;
+            set
+            {
+                if (handsOff == value) return;
+                handsOff = value;
+                ResetInput();
+                if (value) vehicle.AutoGearbox.enabled = true;
+                if (value && horn != null) horn.Hold(false);
+            }
+        }
+
         // Проверкам нужен тот же водитель без клавиатуры и без кадров игры.
         public void Attach(Vehicle car) => vehicle = car;
 
@@ -130,7 +145,7 @@ namespace ApexRacing
         // Физика идёт 100 раз в секунду, водитель вместе с ней: управление не зависит от FPS.
         private void FixedUpdate()
         {
-            if (Keyboard.current == null) return;
+            if (Keyboard.current == null || handsOff) return;
             float turn = (Controls.Held(Act.Right) ? 1f : 0f) - (Controls.Held(Act.Left) ? 1f : 0f);
             Drive(Time.fixedDeltaTime, Controls.Held(Act.Gas), Controls.Held(Act.Stop), turn, Controls.Held(Act.Handbrake));
             vehicle.nitro = Controls.Held(Act.Nitro);
@@ -138,7 +153,7 @@ namespace ApexRacing
 
         private void Update()
         {
-            if (Keyboard.current == null || Time.timeScale == 0f) return;
+            if (Keyboard.current == null || handsOff || Time.timeScale == 0f) return;
             vehicle.AutoGearbox.enabled = !GameOptions.ManualGearbox;
             // Передачи с клавиш слушаем только на ручной коробке: её включают в настройках.
             if (GameOptions.ManualGearbox && Controls.Pressed(Act.ShiftUp)) ShiftManually(1);
@@ -147,12 +162,22 @@ namespace ApexRacing
             if (horn != null) horn.Hold(Controls.Held(Act.Horn));
         }
 
+        // Ручная коробка: врезались или остановились на высокой передаче — сама возвращается на первую, как в Forza.
+        private float recent;                        // м/с, быстрее всего за последние полсекунды
+        private void DropToFirst(float dt)
+        {
+            float speed = vehicle.Body.linearVelocity.magnitude;
+            recent = Mathf.Max(speed, recent - 12f * dt);
+            bool stopped = speed < 1.5f, hit = speed < 5f && recent - speed > 4f;
+            if (vehicle.Powertrain.Target > 1 && (stopped || hit)) vehicle.Powertrain.ShiftTo(1);
+        }
+
         public void ShiftManually(int step)
         {
             vehicle.AutoGearbox.enabled = false;
             int gear = vehicle.Powertrain.Target + step;
-            // Машина встала на высокой передаче: вниз — сразу нейтраль, ещё раз — задняя. Перебирать все по одной не нужно.
-            if (step < 0 && gear > 0 && Mathf.Abs(vehicle.ForwardSpeed) < 2.5f) gear = 0;
+            // Стоим: одно нажатие вниз — задняя, одно вверх — первая. Нейтраль и лишние передачи не перебираем.
+            if (Mathf.Abs(vehicle.ForwardSpeed) < 2f) gear = step < 0 ? -1 : Mathf.Max(gear, 1);
             // Слишком низкая передача перекрутила бы мотор: коробка её не пускает.
             if (step < 0 && gear > 0)
             {
@@ -170,7 +195,7 @@ namespace ApexRacing
             if (vehicle.AutoGearbox.enabled)
             {
                 float speed = vehicle.ForwardSpeed;
-                if (!reversing && stop && !gas && speed < 0.6f) reversing = true;
+                if (!reversing && stop && !gas && speed < 0.6f && !vehicle.Backward && Mathf.Abs(vehicle.SideSpeed) < 4f) reversing = true;
                 else if (reversing && gas && speed > -0.6f) reversing = false;
 
                 int gear = vehicle.Powertrain.Gear;
@@ -181,6 +206,7 @@ namespace ApexRacing
             else
             {
                 reversing = false;
+                DropToFirst(dt);
             }
 
             vehicle.throttle = Mathf.MoveTowards(vehicle.throttle, gas ? 1f : 0f, (gas ? 6f : 10f) * dt);

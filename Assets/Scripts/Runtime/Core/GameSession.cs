@@ -190,7 +190,6 @@ namespace ApexRacing
             if (other)
             {
                 visual.UseModel(info.id);
-                car.GetComponent<CarAudio>().UseVoice(info.id);
                 chaseCamera.Info = info;
             }
             replay.Clear();
@@ -207,7 +206,6 @@ namespace ApexRacing
         {
             visual.UseModel(info.id);
             replay.Clear();
-            car.GetComponent<CarAudio>().UseVoice(info.id);
             chaseCamera.Info = info;
             Use(SetupStore.LoadLast() ?? info.FreshSetup(), false);
         }
@@ -312,7 +310,7 @@ namespace ApexRacing
                 blocked = -4f;
                 driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    {Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
             }
-            if (Controls.Pressed(Act.Return) || car.transform.position.y < -4f) ReturnToTrack();
+            if (Controls.Pressed(Act.Return) && !driver.HandsOff || car.transform.position.y < -4f) ReturnToTrack();
             Swim();
         }
 
@@ -346,6 +344,7 @@ namespace ApexRacing
             else room.Hide();
             dayTime.SetGarage(on);
             chaseCamera.SetShowroom(on);
+            if (!on) dayTime.LightCars();
         }
 
         public void OpenTuning()
@@ -579,11 +578,19 @@ namespace ApexRacing
                 driftHud.Say("Правки не потеряны: вернуть можно в настройке", UiKit.Paper, null, 4f);
             }
             else driftHud.Say($"Конфиг «{preset.name}»", UiKit.Paper, null, 3f);
-            CarSetup setup = preset.Copy(preset.name);
-            setup.look = Setup.look.Copy();
+            CarSetup setup = Fresh(preset);
             Use(setup);
             race.RememberLaunch(setup.Build(Stock).assists.launchControl);
             race.Restart();
+        }
+
+        // Готовый конфиг на эту машину: цвет и мотор остаются те, что выбраны.
+        public CarSetup Fresh(CarSetup preset)
+        {
+            CarSetup setup = preset.Copy(preset.name);
+            setup.look = Setup.look.Copy();
+            EngineSwap.Put(setup, Info, Setup.engine);
+            return setup;
         }
 
         public void Use(CarSetup setup, bool remember = true)
@@ -607,6 +614,7 @@ namespace ApexRacing
             }
             else car.Assists.Use(next.assists);
             visual.Apply(Setup.look);
+            car.GetComponent<CarAudio>().UseVoice(EngineSwap.Voice(Info, Setup.engine));
         }
 
         public bool HasWing => visual.Model.wing != null;
@@ -716,9 +724,7 @@ namespace ApexRacing
 
             void Give(string name)
             {
-                CarSetup setup = System.Array.Find(Presets, p => p.name == name).Copy(name);
-                setup.look = Setup.look.Copy();
-                Use(setup);
+                Use(Fresh(System.Array.Find(Presets, p => p.name == name)));
             }
         }
 
@@ -741,7 +747,10 @@ namespace ApexRacing
             }
             TrackPath track = race.Kind == RaceKind.None ? NearestTrack() : race.Path;
             float nitro = car.Powertrain.NitroLeft;
-            int index = track.NearestIndex(car.transform.position), back = 0;
+            // Проскочил контрольные ворота — ставим перед ними, а не там, где стоишь.
+            Checkpoints gates = GateFlags.Current(race);
+            bool missed = gates != null && gates.Missed;
+            int index = missed ? track.NearestIndex(gates.Target.place) - Mathf.CeilToInt(25f / track.spacing) : track.NearestIndex(car.transform.position), back = 0;
             // Рядом стоит соперник — встаём чуть раньше, а не внутрь него.
             bool Taken() => System.Array.Exists(race.rivals, r => r.gameObject.activeSelf && Vector3.Distance(r.transform.position, track.Point(index - back)) < 5.5f);
             while (back < 12 && Taken()) back++;
