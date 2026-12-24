@@ -32,6 +32,7 @@ namespace ApexRacing
             else if (part == "replay") yield return ReplayTest(ui);
             else if (part.StartsWith("duel")) yield return Duels(part[4] - '0');
             else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
+            else if (part.StartsWith("story")) yield return StoryRun(ui, root, part[5] - '0');
             else if (part == "cones") yield return PushedCones();
             else if (part == "city") yield return CityViews(ui);
             else if (part == "citytraffic") yield return CityTraffic(ui);

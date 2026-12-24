@@ -161,6 +161,8 @@ namespace ApexRacing
             Mark(false);
         }
 
+        public string Text { set => button.text = value; }
+
         public void Mark(bool on)
         {
             back.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;

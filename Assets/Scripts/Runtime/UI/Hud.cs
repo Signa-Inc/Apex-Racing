@@ -91,7 +91,7 @@ namespace ApexRacing
             hiddenNow = Hidden;
             bool brief = Time.unscaledTime < briefUntil, visible = drivingVisible && !hiddenNow;
             foreach (VisualElement child in root.Children())
-                if (child != pause && child != telemetry && child.name != "garage" && child.name != "menu" && child.name != "options" && child.name != "race-panel" && child.name != "world-map" && child.name != "replay" && child.name != "photo" && child.name != "credits" && child != cornerFps)
+                if (child != pause && child != telemetry && child.name != "garage" && child.name != "menu" && child.name != "story" && child.name != "options" && child.name != "race-panel" && child.name != "world-map" && child.name != "replay" && child.name != "photo" && child.name != "credits" && child != cornerFps)
                     child.style.display = visible || drivingVisible && brief && child.name == "messages" ? DisplayStyle.Flex : DisplayStyle.None;
             telemetry.style.visibility = visible ? Visibility.Visible : Visibility.Hidden;
             cornerFps.style.visibility = hiddenNow ? Visibility.Hidden : Visibility.Visible;
@@ -259,6 +259,7 @@ namespace ApexRacing
             Time.timeScale = paused ? 0f : 1f;
             if (paused)
             {
+                pauseRows[4].Text = session.story.Seated ? "Мастерская" : "Тюнинг";
                 pause.BringToFront();              // поверх итогов заезда
                 ChoosePause(0);
                 session.driftHud.Hush();

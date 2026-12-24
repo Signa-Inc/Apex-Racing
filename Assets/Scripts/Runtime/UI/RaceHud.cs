@@ -141,10 +141,44 @@ namespace ApexRacing
             buttons.style.marginLeft = -12f;
             box.Add(buttons);
             void Add(string text, Action action, bool main = false) => buttons.Add(new PlateButton(text, action, main));
-            Add("Ещё раз", () => { if (session.hud.Paused) session.hud.SetPaused(false); race.Restart(); }, true);
+            void Again() { if (session.hud.Paused) session.hud.SetPaused(false); race.Restart(); }
+            Add("Ещё раз", Again, true);
             Add("Повтор", session.OpenReplay);
             Add("Тюнинг", session.OpenTuning);
             Add("Меню", session.OpenMenu);
+            freeButtons = buttons;
+
+            // После заезда сюжета — деньги и дорога к следующему сопернику.
+            storyPay = Text("", 26f, Best);
+            storyPay.style.whiteSpace = WhiteSpace.Normal;
+            storyPay.style.marginTop = 20f;
+            box.Insert(box.IndexOf(buttons), storyPay);
+            storyButtons = new VisualElement();
+            storyButtons.style.flexDirection = FlexDirection.Row;
+            storyButtons.style.marginTop = 28f;
+            storyButtons.style.marginLeft = -12f;
+            box.Add(storyButtons);
+            storyButtons.Add(storyOn = new PlateButton("Дальше", session.BackToStory, true));
+            storyButtons.Add(new PlateButton("Ещё раз", Again, false));
+            storyButtons.Add(new PlateButton("Повтор", session.OpenReplay, false));
+            storyButtons.Add(new PlateButton("Меню", session.OpenMenu, false));
+        }
+
+        private VisualElement freeButtons, storyButtons;
+        private PlateButton storyOn;
+        private Label storyPay;
+
+        private void FillStory()
+        {
+            StoryMode.Outcome last = race.Order == null ? null : session.story.Last;
+            freeButtons.style.display = last == null ? DisplayStyle.Flex : DisplayStyle.None;
+            storyButtons.style.display = last != null ? DisplayStyle.Flex : DisplayStyle.None;
+            storyPay.style.display = last != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (last == null) return;
+            string prize = last.first && last.story.prize != null ? $"    Приз: {CarLibrary.Find(last.story.prize).title}" : "";
+            storyPay.text = $"{(last.victory ? "Награда" : "За участие")} {StoryMode.Money(last.pay)}{prize}";
+            storyPay.style.color = last.victory ? Best : Soft;
+            storyOn.text = last.victory ? "Дальше" : "В мастерскую";
         }
 
         // Начался новый заезд: подписываемся на его события.
@@ -196,6 +230,8 @@ namespace ApexRacing
             if (sound != null) sounds.PlayOneShot(sound, 0.6f);
         }
 
+        private bool told;                  // итог уже выведен
+
         private void LateUpdate()
         {
             bigLeft -= UnityEngine.Time.deltaTime;
@@ -207,6 +243,8 @@ namespace ApexRacing
             info.style.visibility = active && !race.ShowResults ? Visibility.Visible : Visibility.Hidden;
             results.style.visibility = race.ShowResults && !session.hud.Paused ? Visibility.Visible : Visibility.Hidden;
             if (!active) return;
+            if (race.ShowResults && !told) FillStory();
+            told = race.ShowResults;
 
             int row = 0;
             if (race.Drag != null) row = ShowDrag(row);
@@ -400,12 +438,19 @@ namespace ApexRacing
             Row(false, "Скорость на финише", $"{player.finishSpeed:0} км/ч", $"{rival.finishSpeed:0} км/ч");
         }
 
+        // В сюжете засчитывают и второе место, если так договорились.
+        private void TitlePlace(int place)
+        {
+            bool good = place <= (race.Order?.story.top ?? 1);
+            resultTitle.text = place == 1 ? "Победа" : $"{place}-е место";
+            resultTitle.style.color = good ? Good : race.Order != null ? Bad : Paper;
+        }
+
         private void FillDrift()
         {
             DriftContest contest = race.Contest;
             int place = contest.Player.place;
-            resultTitle.text = place == 1 ? "Победа" : $"{place}-е место";
-            resultTitle.style.color = place == 1 ? Good : Paper;
+            TitlePlace(place);
             resultNote.text = $"Дрифт-трасса, заездов: {contest.Runs}. Сложность: {LevelName}";
             resultRows.Clear();
             Row(true, "Гонщик", "Очки", "Лучший заезд");
@@ -413,14 +458,13 @@ namespace ApexRacing
                 Row(false, $"{racer.place}. {racer.name}, {race.InfoOf(racer.car).title}", (racer.estimated ? "около " : "") + DriftHud.Number(racer.Points), racer.best > 0f ? DriftHud.Number(racer.best) : "нет", racer.IsPlayer);
         }
 
-        private string LevelName => race.Level.names[race.Level.Value].ToLower();
+        private string LevelName => race.Level.names[race.LevelNow].ToLower();
 
         private void FillCircuit()
         {
             CircuitRace circuit = race.Circuit;
             int place = circuit.Player.place;
-            resultTitle.text = place == 1 ? "Победа" : $"{place}-е место";
-            resultTitle.style.color = place == 1 ? Good : Paper;
+            TitlePlace(place);
             resultNote.text = $"{race.Course.title}. Сложность: {LevelName}";
             resultRows.Clear();
             Row(true, "Гонщик", "Время", "Лучший круг");

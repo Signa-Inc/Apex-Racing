@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace ApexRacing
+{
+    // Прогресс сюжета: деньги, победы и купленные машины с деталями. Отдельный файл рядом с конфигами.
+    [Serializable]
+    public class StorySave
+    {
+        [Serializable]
+        public class OwnedCar
+        {
+            public string id;
+            public int[] stages = new int[StoryParts.All.Length];
+        }
+
+        public int money = StoryBook.FirstMoney;
+        public string car = StoryBook.FirstCar;
+        public int level = 1;                                  // сложность, выбранная в прошлый раз
+        public List<string> won = new List<string>();
+        public List<int> met = new List<int>();                // главы, вступление к которым уже прочитано
+        public List<OwnedCar> cars = new List<OwnedCar>();
+
+        private static string FilePath => Path.Combine(SetupStore.Folder, "Story", "progress.json");
+
+        public static StorySave Load()
+        {
+            StorySave save = null;
+            try
+            {
+                if (File.Exists(FilePath)) save = JsonUtility.FromJson<StorySave>(File.ReadAllText(FilePath));
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning($"Не удалось прочитать сюжет: {error.Message}");
+                // Испорченный файл откладываем: новое сохранение его не затрёт.
+                try { File.Copy(FilePath, FilePath + ".broken", true); }
+                catch (Exception second) { Debug.LogWarning(second.Message); }
+            }
+            save ??= new StorySave();
+            save.Repair();
+            return save;
+        }
+
+        // Файл мог быть от другой версии: убираем незнакомое, недостающее добавляем.
+        public void Repair()
+        {
+            won ??= new List<string>();
+            met ??= new List<int>();
+            cars ??= new List<OwnedCar>();
+            money = Mathf.Max(0, money);
+            level = Mathf.Clamp(level, 0, 3);
+            cars.RemoveAll(c => c == null || StoryBook.Car(c.id) == null);
+            foreach (OwnedCar one in cars)
+            {
+                Array.Resize(ref one.stages, StoryParts.All.Length);
+                for (int i = 0; i < one.stages.Length; i++) one.stages[i] = Mathf.Clamp(one.stages[i], 0, StoryParts.Stages);
+            }
+            if (Owned(StoryBook.FirstCar) == null) cars.Insert(0, new OwnedCar { id = StoryBook.FirstCar });
+            if (Owned(car) == null) car = StoryBook.FirstCar;
+        }
+
+        public OwnedCar Owned(string id) => cars.Find(c => c.id == id);
+        public OwnedCar Current => Owned(car);
+
+        public bool Write()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
+                string draft = FilePath + ".tmp";
+                File.WriteAllText(draft, JsonUtility.ToJson(this, true));
+                if (File.Exists(FilePath)) File.Replace(draft, FilePath, null);
+                else File.Move(draft, FilePath);
+                return true;
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Не удалось сохранить сюжет: {error.Message}");
+                return false;
+            }
+        }
+
+        // --- Лестница ---
+
+        public bool Won(StoryEvent one) => won.Contains(one.id);
+        public bool Finished(int chapter) => Array.TrueForAll(StoryBook.Chapters[chapter].events, Won);
+        public bool ChapterOpen(int chapter) => chapter == 0 || Finished(chapter - 1);
+        // Последняя открытая глава.
+        public int Chapter
+        {
+            get
+            {
+                int chapter = 0;
+                while (chapter + 1 < StoryBook.Chapters.Length && ChapterOpen(chapter + 1)) chapter++;
+                return chapter;
+            }
+        }
+
+        public bool Open(StoryEvent one)
+        {
+            StoryChapter chapter = StoryBook.ChapterOf(one);
+            if (!ChapterOpen(Array.IndexOf(StoryBook.Chapters, chapter))) return false;
+            int index = Array.IndexOf(chapter.events, one);
+            return index <= 0 || Won(chapter.events[index - 1]);
+        }
+
+        // Заезд, до которого дошла история в этой главе. Глава пройдена — null.
+        public StoryEvent NextIn(int chapter) => ChapterOpen(chapter) ? Array.Find(StoryBook.Chapters[chapter].events, e => !Won(e)) : null;
+
+        // --- Деньги ---
+
+        private static readonly float[] LevelPay = { 0.8f, 1f, 1.25f, 1.5f };
+
+        public static int Round(float money) => Mathf.RoundToInt(money / 50f) * 50;
+
+        public int RewardFor(StoryEvent one, bool victory, int atLevel)
+        {
+            float pay = one.reward * LevelPay[atLevel];
+            if (!victory) return Round(pay * 0.15f);
+            return Round(one.side || !Won(one) ? pay : pay * 0.25f);
+        }
+
+        // Записывает итог заезда. Возвращает, сколько заплатили.
+        public int Settle(StoryEvent one, bool victory, int atLevel, out bool first)
+        {
+            int pay = RewardFor(one, victory, atLevel);
+            first = victory && !one.side && !Won(one);
+            money += pay;
+            if (!first) return pay;
+            won.Add(one.id);
+            if (one.prize == null) return pay;
+            OwnedCar gift = Owned(one.prize);
+            if (gift == null) cars.Add(gift = new OwnedCar { id = one.prize });
+            for (int i = 0; i < gift.stages.Length; i++) gift.stages[i] = Mathf.Max(gift.stages[i], Mathf.RoundToInt(one.prizeStage));
+            return pay;
+        }
+
+        public int NextPrice(int part)
+        {
+            int stage = Current.stages[part];
+            return stage >= StoryParts.Stages ? 0 : StoryParts.Price(part, stage + 1, StoryBook.Car(car).price);
+        }
+
+        public bool BuyPart(int part)
+        {
+            int price = NextPrice(part);
+            if (price <= 0 || money < price) return false;
+            money -= price;
+            Current.stages[part]++;
+            return true;
+        }
+
+        public bool ForSale(StoryCar one) => !one.prize && ChapterOpen(one.chapter);
+
+        public bool BuyCar(StoryCar one)
+        {
+            if (Owned(one.id) != null || !ForSale(one) || money < one.price) return false;
+            money -= one.price;
+            cars.Add(new OwnedCar { id = one.id });
+            car = one.id;
+            return true;
+        }
+
+        public CarSetup SetupOf(string id, bool drift) => StoryParts.Setup(CarLibrary.Find(id), Array.ConvertAll(Owned(id).stages, s => (float)s), drift);
+        public CarSpec SpecOf(string id, bool drift) => SetupOf(id, drift).Build(CarLibrary.Find(id).Stock);
+    }
+}

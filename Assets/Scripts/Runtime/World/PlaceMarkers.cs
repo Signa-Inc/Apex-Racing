@@ -57,7 +57,7 @@ namespace ApexRacing
         }
 
         // Гонка киноварная, как главное действие, остальное бумажное.
-        private static Color ColorOf(MapPlace place) => place.kind == RaceKind.None ? UiKit.Paper : UiKit.Accent;
+        private static Color ColorOf(MapPlace place) => place.kind == RaceKind.None && place.story < 0 ? UiKit.Paper : UiKit.Accent;
 
         private void LateUpdate()
         {

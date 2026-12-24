@@ -179,6 +179,7 @@ namespace ApexRacing
             screen.Add(card);
             modes = new[]
             {
+                new Mode { title = "Сюжет", go = session.OpenStory },
                 new Mode { title = "Гонка", about = "Против соперников. Трассу, число машин и круги выберешь перед стартом", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
                 new Mode { title = "На время", about = "Один на трассе. Рядом едет призрак твоего лучшего круга", track = () => session.race.Path, go = () => session.OpenRacePanel(RaceKind.Trial) },
                 new Mode { title = "Драг", about = "Четверть мили по прямой. Соперник каждый раз новый, сложность выберешь перед стартом. Держи газ и ручник, на зелёный отпусти ручник", go = () => session.OpenRacePanel(RaceKind.Drag) },
@@ -363,13 +364,22 @@ namespace ApexRacing
             for (int i = 0; i < modes.Length; i++) modes[i].row.Mark(i == chosen);
             Mode mode = modes[chosen];
             TrackPath track = mode.track?.Invoke();
-            bool tuning = chosen == modes.Length - 1;
+            // У сюжета и тюнинга нет одной трассы, показывать нечего.
+            bool tuning = chosen == modes.Length - 1 || chosen == 0;
             sketch.style.display = tuning ? DisplayStyle.None : DisplayStyle.Flex;
             sketch.Show(track);
             infoTitle.text = mode.title;
             infoSize.style.display = tuning ? DisplayStyle.None : DisplayStyle.Flex;
             infoSize.text = track == null ? "402 м" : $"{track.points.Length * track.spacing / 1000f:0.0} км".Replace('.', ',');
-            infoText.text = mode.about;
+            infoText.text = chosen == 0 ? StoryAbout() : mode.about;
+        }
+
+        private string StoryAbout()
+        {
+            StorySave save = session.story.Save;
+            StoryEvent next = save.NextIn(save.Chapter);
+            string who = next == null ? "Обе главы пройдены. Можно ехать на деньги и добирать детали" : $"Следующий соперник: {StoryBook.Person(next.rival).name}";
+            return $"Обгоняй соперников района, прокачивай машину и доберись до босса.\n\nГлава {save.Chapter + 1}. {StoryBook.Chapters[save.Chapter].title}\n{who}\nНа счету {StoryMode.Money(save.money)}";
         }
 
         // Меню слушается и клавиш: вверх-вниз — куда ехать, влево-вправо — на чём.

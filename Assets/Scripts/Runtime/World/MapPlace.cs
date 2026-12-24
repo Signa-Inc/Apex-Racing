@@ -9,12 +9,13 @@ namespace ApexRacing
         public const float Reach = 9f;               // м: ближе — уже на метке
 
         public string id, title, about, icon;        // icon — картинка в Resources/Map
-        public RaceKind kind;                        // None — гараж
+        public RaceKind kind;                        // None — гараж или сюжет
+        public int story = -1;                       // глава сюжета, которая здесь начинается
         public Course course;
         public Vector3 position;
         public Quaternion facing;
 
-        public string Call => kind == RaceKind.None ? "открыть тюнинг" : "начать заезд";
+        public string Call => story >= 0 ? "открыть сюжет" : kind == RaceKind.None ? "открыть тюнинг" : "начать заезд";
 
         public static MapPlace[] Collect(GameSession session)
         {
@@ -44,6 +45,17 @@ namespace ApexRacing
             {
                 id = "garage", title = "Гараж", about = "Тюнинг, цвет и смена машины", icon = "garage", kind = RaceKind.None,
                 position = city.Node(2, city.WestGate) + new Vector3(-55f, 0f, -City.LaneOffset(1)), facing = Quaternion.LookRotation(Vector3.right)
+            });
+            // Сюжет: главы начинаются там, где живут их герои.
+            places.Add(new MapPlace
+            {
+                id = "story-town", title = "Сюжет: Приезд", about = "Глава 1. Старый город и команда Арсена", icon = "story", story = 0,
+                position = city.Node(5, city.WestGate) + new Vector3(-30f, 0f, -City.LaneOffset(1)), facing = Quaternion.LookRotation(Vector3.right)
+            });
+            places.Add(new MapPlace
+            {
+                id = "story-drift", title = "Сюжет: Занос", about = "Глава 2. Дрифт-трасса и компания Лиса", icon = "story", story = 1,
+                position = drift.Point(drift.points.Length / 2), facing = Quaternion.LookRotation(drift.Direction(drift.points.Length / 2), Vector3.up)
             });
             return places.ToArray();
         }

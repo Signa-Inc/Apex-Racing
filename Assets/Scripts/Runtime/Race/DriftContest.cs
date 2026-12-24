@@ -21,9 +21,13 @@ namespace ApexRacing
             public bool estimated;                   // не доехал до конца, когда закончил игрок: счёт прикинут
             public float Points { get; internal set; }
             public bool IsPlayer => pilot == null;
-            internal float leaveAt, stuck;
+            internal float leaveAt, stuck, kept;     // kept — спасённое из потерянных связок этого заезда
+            public int lost;                         // сколько связок потерял
             internal Action<DriftEvent, int> listener;
         }
+
+        // Опытный гонщик сюжета, чуть вылетев, спасает эту долю связки. В обычном соревновании — ноль.
+        private readonly float steady;
 
         private const float Wait = 3.5f;             // с до первой машины
         private const float Between = 2.6f;          // с между машинами
@@ -42,9 +46,24 @@ namespace ApexRacing
         // Насколько уверенно едет соперник: угол, запас по скорости и как часто он теряет занос.
         private static readonly float[] Angles = { 25f, 31f, 36f, 40f }, Speeds = { 0.5f, 0.55f, 0.6f, 0.62f }, Slips = { 0.5f, 0.28f, 0.12f, 0.03f };
 
-        public DriftContest(DriftCourse course, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int runs, int level)
+        public static void Teach(DriftPilot pilot, float level)
+        {
+            pilot.cornerAngle = Blend(Angles, level);
+            pilot.gripShare = Blend(Speeds, level);
+            pilot.mistakes = Blend(Slips, level);
+        }
+
+        // Мастерство в сюжете бывает и между двумя уровнями сложности.
+        private static float Blend(float[] values, float level)
+        {
+            int low = Mathf.Clamp((int)level, 0, values.Length - 2);
+            return Mathf.Lerp(values[low], values[low + 1], level - low);
+        }
+
+        public DriftContest(DriftCourse course, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int runs, float level, float steady = 0f)
         {
             this.course = course;
+            this.steady = steady;
             Runs = runs;
             int count = rivals.Count + 1;
             Clock = -Wait - Between * rivals.Count;
@@ -73,9 +92,8 @@ namespace ApexRacing
                     racer.pilot = car.GetComponent<DriftPilot>();
                     if (racer.pilot == null) racer.pilot = car.gameObject.AddComponent<DriftPilot>();
                     racer.pilot.path = path;
-                    racer.pilot.cornerAngle = Angles[level] - i;
-                    racer.pilot.gripShare = Speeds[level];
-                    racer.pilot.mistakes = Slips[level];
+                    Teach(racer.pilot, level);
+                    racer.pilot.cornerAngle -= i;
                     racer.pilot.enabled = false;
                     car.throttle = 0f;
                     car.brake = 0f;
@@ -100,10 +118,19 @@ namespace ApexRacing
 
         private void Count(Racer racer, DriftEvent what, int points)
         {
+            if (what == DriftEvent.Lost)
+            {
+                racer.lost++;
+                if (racer.IsPlayer || racer.runs >= Runs || !racer.score.RunActive) return;
+                racer.kept += points * steady;
+                return;
+            }
             if (what != DriftEvent.RunFinished && what != DriftEvent.NewRecord || racer.runs >= Runs) return;
             racer.runs++;
-            racer.banked += points;
-            racer.best = Mathf.Max(racer.best, points);
+            float total = points + racer.kept;
+            racer.kept = 0f;
+            racer.banked += total;
+            racer.best = Mathf.Max(racer.best, total);
         }
 
         public void Update(float dt)
@@ -124,7 +151,7 @@ namespace ApexRacing
                     racer.car.handbrake = 0f;
                 }
                 if (racer.pilot != null && racer.pilot.enabled) Help(racer, dt);
-                if (State != Phase.Finished) racer.Points = racer.banked + (racer.runs < Runs && racer.score.RunActive ? racer.score.RunPoints : 0f);
+                if (State != Phase.Finished) racer.Points = racer.banked + (racer.runs < Runs && racer.score.RunActive ? racer.score.RunPoints + racer.kept : 0f);
             }
             if (State != Phase.Finished) Sort();
             if (State != Phase.Running || Player.runs < Runs) return;

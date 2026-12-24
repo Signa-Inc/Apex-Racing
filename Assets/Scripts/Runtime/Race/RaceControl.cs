@@ -62,10 +62,10 @@ namespace ApexRacing
 
         private static readonly int[] LapCounts = { 1, 2, 3, 5, 10 };
         private static readonly float[] Skills = { 0.76f, 0.86f, 0.94f, 0.985f };
-        private static readonly string[] Names = { "Кенджи", "Рин", "Марк", "Лена", "Тору" };
+        private static readonly string[] Names = { "Кенджи", "Рин", "Макс", "Лена", "Тору" };
         private static readonly int[] Numbers = { 7, 23, 44, 61, 88 };          // у каждого гонщика свой номер
         public int NumberOf(CircuitRace.Racer racer) => NumberOf(racer.name, racer.car);
-        public int NumberOf(string name, Vehicle car) => car == session.car ? InfoOf(car).number : Numbers[Array.IndexOf(Names, name)];
+        public int NumberOf(string name, Vehicle car) => car == session.car || Order != null ? InfoOf(car).number : Numbers[Array.IndexOf(Names, name)];
         private static readonly Color[] Paints =
         {
             new Color(0.78f, 0.78f, 0.78f), new Color(0.62f, 0.02f, 0.02f), new Color(0.85f, 0.58f, 0.02f), new Color(0.03f, 0.3f, 0.08f), new Color(0.09f, 0.09f, 0.1f)
@@ -90,7 +90,18 @@ namespace ApexRacing
 
         // --- Трасса ---
 
-        public Course Course => session.courses[Place.Value];
+        // Заезд сюжета: условия заданы им, а не строками меню.
+        public RaceOrder Order { get; private set; }
+        public int LevelNow => Order?.level ?? Level.Value;
+
+        public void StartOrder(RaceOrder order)
+        {
+            Order = order;
+            dragInfo = null;
+            Restart(order.kind);
+        }
+
+        public Course Course => Order?.course ?? session.courses[Place.Value];
         public bool InCity => Course.InCity;
         public bool InRally => Course.Dirt;
         public TrackPath Path => Kind == RaceKind.Drift ? session.driftCourse.Path : Course.path;
@@ -125,12 +136,17 @@ namespace ApexRacing
             Prepare(RaceKind.Drag);
             fouls = afterFoul ? fouls + 1 : 0;
             foulTime = 0f;
-            int level = Level.Value;
-            if (!afterFoul || dragInfo == null) PickDragRival(DragEstimate.Time(session.car.Spec, GameSession.GripBoost) * DragPace[level]);
+            int level = LevelNow;
+            if (Order != null)
+            {
+                dragInfo = Order.cars[0];
+                dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost) * StoryMode.PaceOf(level), GameSession.GripBoost);
+            }
+            else if (!afterFoul || dragInfo == null) PickDragRival(DragEstimate.Time(session.car.Spec, GameSession.GripBoost) * DragPace[level]);
             CarInfo info = dragInfo;
             CarSpec spec = dragSpec;
             Vehicle rival = Bring(0, info, spec);
-            string name = $"{Names[level]}, {info.title}";
+            string name = $"{(Order != null ? Order.names[0] : Names[level])}, {info.title}";
             RivalPower = Mathf.RoundToInt(spec.engine.PeakPower(out _));
             RivalTuned = RivalPower > info.Stock.engine.PeakPower(out _) * 1.08f;
             rival.Assists.launchControl = level > 0;
@@ -139,7 +155,7 @@ namespace ApexRacing
             Drag = new DragRace(tree, session.car, rival, name, startLine, Vector3.forward,
                 UnityEngine.Random.Range(2.6f, 4.4f), UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y), DragLaunch[level]);
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
-            Drag.Finished += () => ShowResults = true;
+            Drag.Finished += () => Finish(Drag.PlayerWon ? 1 : 2);
             Ready();
         }
 
@@ -184,21 +200,22 @@ namespace ApexRacing
             session.SuitCar(InRally);
             Prepare(RaceKind.Circuit);
             Line = LineOf(Path);
-            int count = RivalCount.Value + 1;
-            float own = Line.LapEstimate(session.car);
+            int count = Order?.cars.Length ?? RivalCount.Value + 1;
+            // Соперник сюжета сравнивается не с игроком, а с меркой: прокачка даёт настоящее преимущество.
+            float own = Order != null ? Line.LapEstimate(Bring(0, CarLibrary.Find("s15"), Order.mark)) : Line.LapEstimate(session.car);
             var cars = new List<Vehicle>();
             // Гиперкары гоняются с гиперкарами.
             CarInfo[] rank = System.Array.FindAll(CarLibrary.All, c => c.hyper == session.Info.hyper);
             for (int i = 0; i < count; i++)
             {
                 // Первый соперник на такой же машине, дальше по очереди остальные.
-                CarInfo info = rank[(System.Array.IndexOf(rank, session.Info) + i) % rank.Length];
+                CarInfo info = Order?.cars[i] ?? rank[(System.Array.IndexOf(rank, session.Info) + i) % rank.Length];
                 cars.Add(Bring(i, info, MatchPace(i, info, own)));
             }
-            Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Names, LapCounts[Laps.Value], Skills[Level.Value]);
+            Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Order?.names ?? Names, Order?.laps ?? LapCounts[Laps.Value], Skills[LevelNow] * (Order?.hand ?? 1f));
             session.driver.Held = true;
             Circuit.Tick += tick => { if (tick == 0) session.driver.Held = false; };
-            Circuit.Finished += () => ShowResults = true;
+            Circuit.Finished += () => Finish(Circuit.Player.place);
             Ready();
         }
 
@@ -209,14 +226,14 @@ namespace ApexRacing
         {
             session.SuitCar(false);
             Prepare(RaceKind.Drift);
-            int count = RivalCount.Value + 1;
+            int count = Order?.cars.Length ?? RivalCount.Value + 1;
             var cars = new List<Vehicle>();
-            CarInfo[] order = DriftCars.Select(id => CarLibrary.Find(id)).OrderBy(_ => UnityEngine.Random.value).ToArray();
+            CarInfo[] order = Order?.cars ?? DriftCars.Select(id => CarLibrary.Find(id)).OrderBy(_ => UnityEngine.Random.value).ToArray();
             for (int i = 0; i < count; i++) cars.Add(Bring(i, order[i % order.Length], order[i % order.Length].Presets[2].Build(order[i % order.Length].Stock)));
-            Contest = new DriftContest(session.driftCourse, session.car, cars, Names, Runs.Value + 1, Level.Value);
+            Contest = new DriftContest(session.driftCourse, session.car, cars, Order?.names ?? Names, Order?.runs ?? Runs.Value + 1, Order?.skill ?? Level.Value, Order != null ? Mathf.Clamp01(Order.skill / 3f) : 0f);
             session.driver.Held = true;
             Contest.Tick += tick => { if (tick == 0) session.driver.Held = false; };
-            Contest.Finished += () => ShowResults = true;
+            Contest.Finished += () => Finish(Contest.Player.place);
             Ready();
         }
 
@@ -258,20 +275,31 @@ namespace ApexRacing
             if (Kind == RaceKind.Drag) session.car.Assists.launchControl = true;
         }
 
-        public void Restart()
+        public void Restart() => Restart(Kind);
+
+        private void Restart(RaceKind kind)
         {
-            if (Kind == RaceKind.Drag) StartDrag();
-            else if (Kind == RaceKind.Trial) StartTrial();
-            else if (Kind == RaceKind.Circuit) StartCircuit();
-            else if (Kind == RaceKind.Drift) StartDrift();
+            if (kind == RaceKind.Drag) StartDrag();
+            else if (kind == RaceKind.Trial) StartTrial();
+            else if (kind == RaceKind.Circuit) StartCircuit();
+            else if (kind == RaceKind.Drift) StartDrift();
+        }
+
+        // Сначала сюжет записывает итог, потом его показывают.
+        private void Finish(int place)
+        {
+            if (Order != null) session.story.Finished(place);
+            ShowResults = true;
         }
 
         public void Stop()
         {
             if (Kind == RaceKind.None) return;
             Clear();
+            Order = null;
             session.drift.enabled = true;
             Changed?.Invoke();
+            session.story.Leave();
         }
 
         // Игрок вернул машину на трассу клавишей.
@@ -328,7 +356,7 @@ namespace ApexRacing
             if (car == session.car) return "Ты";
             if (Circuit != null) foreach (CircuitRace.Racer racer in Circuit.racers) if (racer.car == car) return racer.name;
             if (Contest != null) foreach (DriftContest.Racer racer in Contest.racers) if (racer.car == car) return racer.name;
-            return Drag != null ? Drag.Rival.name.Split(',')[0] : Names[Array.IndexOf(rivals, car)];
+            return Drag != null ? Drag.Rival.name.Split(',')[0] : (Order?.names ?? Names)[Array.IndexOf(rivals, car)];
         }
 
         private Vehicle Bring(int index, CarInfo info, CarSpec spec)
@@ -343,7 +371,8 @@ namespace ApexRacing
             rival.GetComponent<RivalDriver>().enabled = false;
             if (rival.TryGetComponent(out DriftPilot pilot)) pilot.enabled = false;
             var look = new CarLook { paint = Paints[index], livery = index % 2, second = new Color(0.02f, 0.02f, 0.025f), finish = index % 3 == 2 ? 0 : 1, wing = index % 2 == 1, tint = 1 };
-            rival.GetComponent<CarVisual>().Apply(look);
+            // У героев сюжета свои машины, какими их и показали в разговоре.
+            rival.GetComponent<CarVisual>().Apply(Order != null ? info.look() : look);
             return rival;
         }
 

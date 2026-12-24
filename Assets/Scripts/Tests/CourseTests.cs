@@ -42,7 +42,7 @@ namespace ApexRacing.Tests
             var session = Object.FindFirstObjectByType<GameSession>();
             MapPlace[] places = MapPlace.Collect(session);
             CollectionAssert.AllItemsAreUnique(places.Select(p => p.id));
-            CollectionAssert.IsSubsetOf(new[] { "country", "rally", "drag", "drift", "garage" }, places.Select(p => p.id));
+            CollectionAssert.IsSubsetOf(new[] { "country", "rally", "drag", "drift", "garage", "story-town", "story-drift" }, places.Select(p => p.id));
             foreach (MapPlace place in places)
                 Assert.IsTrue(Physics.Raycast(place.position + Vector3.up * 3f, Vector3.down, out RaycastHit hit, 8f, 1, QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<Surface>(), place.id);
         }

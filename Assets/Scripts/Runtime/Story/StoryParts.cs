@@ -1,0 +1,137 @@
+using UnityEngine;
+
+namespace ApexRacing
+{
+    // Детали, которые покупают в мастерской сюжета. У каждой четыре ступени, нулевая — заводская.
+    public class StoryPart
+    {
+        public string id, title, about;
+        public float price;                          // во сколько раз дороже обычной детали
+        public System.Func<CarSpec, string> shows;   // что именно изменится, цифрой
+    }
+
+    public static class StoryParts
+    {
+        public const int Stages = 4;
+        private static readonly int[] Prices = { 1200, 3000, 7000, 15000 };
+
+        public static readonly StoryPart[] All =
+        {
+            new StoryPart { id = "engine", title = "Мотор", about = "Больше мощности. Главное на прямой и в драге", price = 1.3f, shows = s => $"{s.engine.PeakPower(out _):0} л.с." },
+            new StoryPart { id = "tires", title = "Шины", about = "Крепче держат на старте, в поворотах и на торможении", price = 1.1f, shows = Rubber },
+            new StoryPart { id = "weight", title = "Кузов", about = "Снимаем лишнее. Лёгкая машина лучше разгоняется, тормозит и поворачивает", price = 1f, shows = s => $"{s.body.mass:0} кг" },
+            new StoryPart { id = "gearbox", title = "Коробка", about = "Передачи включаются быстрее, сцепление держит сильный мотор", price = 0.8f, shows = s => $"{s.gearbox.shiftTime:0.00} с".Replace('.', ',') },
+            new StoryPart { id = "chassis", title = "Подвеска и тормоза", about = "Меньше кренов, крепче тормоза. Нужны на кольце, а не на прямой", price = 0.8f, shows = s => $"{(s.front.springRate + s.rear.springRate) / 2000f:0} Н/мм" },
+            new StoryPart { id = "nitro", title = "Закись азота", about = "Добавка мощности на несколько секунд. Держи клавишу на полном газу", price = 0.9f, shows = s => s.nitro.power < 1f ? "нет" : $"+{s.nitro.power:0} л.с." }
+        };
+
+        private static string Rubber(CarSpec s)
+        {
+            string front = TuningCatalog.Compounds[s.front.tire.compound].name, rear = TuningCatalog.Compounds[s.rear.tire.compound].name;
+            return (front == rear ? front : $"{front}, сзади {rear.ToLower()}") + $", {s.rear.tire.width * 1000f:0} мм";
+        }
+
+        public static int IndexOf(string id) => System.Array.FindIndex(All, part => part.id == id);
+
+        // Дорогой машине и детали нужны дороже.
+        public static int Price(int part, int stage, int carPrice)
+        {
+            float price = Prices[stage - 1] * All[part].price * Mathf.Lerp(1f, 1.6f, Mathf.InverseLerp(10000f, 60000f, carPrice));
+            return Mathf.RoundToInt(price / 100f) * 100;
+        }
+
+        // Значение между ступенями: у соперников ступень бывает дробной.
+        private static float At(float stage, params float[] values)
+        {
+            stage = Mathf.Clamp(stage, 0f, Stages);
+            int low = Mathf.Min((int)stage, Stages - 1);
+            return Mathf.Lerp(values[low], values[low + 1], stage - low);
+        }
+
+        // Рита ставит детали и настраивает машину под вид заезда.
+        public static CarSetup Setup(CarInfo info, float[] stages, bool drift)
+        {
+            CarSpec stock = info.Stock;
+            // Для заноса за основу взят готовый дрифтовый конфиг, но сила, шины и вес в нём зависят от купленных деталей.
+            CarSetup setup = drift ? info.Presets[2].Copy("Сюжет") : new CarSetup { name = "Сюжет" };
+            CarSpec from = setup.Build(stock);
+            float engine = stages[0], tires = stages[1], weight = stages[2], gearbox = stages[3], chassis = stages[4], nitro = stages[5];
+
+            float power = drift ? from.engine.powerScale * 100f * 0.85f : 100f;
+            setup.Set("power", power * At(engine, 1f, 1.15f, 1.3f, 1.5f, 1.75f));
+            if (engine > 0f) setup.Set("limiter", Mathf.Max(from.engine.limiterRpm, stock.engine.limiterRpm + 100f * engine));
+
+            // Состав меняется ступенями: сначала цепче зад, потом перед, и так два раза. Ширина растёт плавно.
+            const int best = 3;                       // полуслики: драг-слики держат только на прямой
+            int step = Mathf.FloorToInt(tires);
+            float wider = At(tires, 0f, 5f, 15f, 25f, 40f);
+            if (drift)
+            {
+                // Сзади остаётся жёсткая резина: на цепкой машина не поедет боком.
+                setup.Set("frontCompound", Mathf.Min(best, 1 + (step + 1) / 2));
+                setup.Set("frontWidth", from.front.tire.width * 1000f + wider * 0.6f);
+            }
+            else
+            {
+                foreach (string axle in new[] { "front", "rear" })
+                {
+                    bool rear = axle == "rear";
+                    int own = (rear ? stock.rear : stock.front).tire.compound, compound = Mathf.Max(own, Mathf.Min(best, own + (rear ? step + 1 : step) / 2));
+                    setup.Set(axle + "Compound", compound);
+                    setup.Set(axle + "Pressure", TuningCatalog.Compounds[compound].optimalPressure);
+                }
+                setup.Set("frontWidth", stock.front.tire.width * 1000f + wider);
+                setup.Set("rearWidth", stock.rear.tire.width * 1000f + wider);
+            }
+
+            setup.Set("mass", stock.body.mass * At(weight, 1f, 0.97f, 0.94f, 0.91f, 0.88f));
+            setup.Set("shift", stock.gearbox.shiftTime * At(gearbox, 1f, 0.8f, 0.62f, 0.45f, 0.32f));
+            setup.Set("clutch", Mathf.Max(from.gearbox.clutchCapacity, At(gearbox, 2f, 2.3f, 2.6f, 3f, 3.4f)));
+
+            float stiff = At(chassis, 1f, 1.15f, 1.35f, 1.6f, 1.9f);
+            if (!drift)
+            {
+                foreach ((string id, float value) in new[]
+                {
+                    ("frontSpring", stock.front.springRate / 1000f), ("rearSpring", stock.rear.springRate / 1000f),
+                    ("frontBar", stock.front.antiRollBar / 1000f), ("rearBar", stock.rear.antiRollBar / 1000f)
+                }) setup.Set(id, value * stiff);
+                foreach ((string id, float value) in new[]
+                {
+                    ("frontBump", stock.front.bumpDamping), ("rearBump", stock.rear.bumpDamping),
+                    ("frontRebound", stock.front.reboundDamping), ("rearRebound", stock.rear.reboundDamping)
+                }) setup.Set(id, value * Mathf.Sqrt(stiff));
+                float lower = At(chassis, 0f, -10f, -20f, -30f, -40f);
+                setup.Set("frontHeight", stock.front.rideHeightOffset * 1000f + lower);
+                setup.Set("rearHeight", stock.rear.rideHeightOffset * 1000f + lower);
+            }
+            setup.Set("brakes", Mathf.Max(from.brakes.maxTorque, stock.brakes.maxTorque) * At(chassis, 1f, 1.08f, 1.16f, 1.25f, 1.35f));
+
+            setup.Set("nitro", At(nitro, 0f, 25f, 45f, 65f, 90f));
+            setup.Set("nitroTime", At(nitro, 5f, 5f, 6f, 7f, 8f));
+            return setup;
+        }
+
+        public static float[] Even(float stage)
+        {
+            var stages = new float[All.Length];
+            for (int i = 0; i < stages.Length; i++) stages[i] = stage;
+            return stages;
+        }
+
+        // Мерка силы соперников: Silvia S15 со всеми деталями такой ступени.
+        public static CarSpec Yardstick(float stage)
+        {
+            CarInfo silvia = CarLibrary.Find("s15");
+            return Setup(silvia, Even(stage), false).Build(silvia.Stock);
+        }
+
+        // Одно число, чтобы сравнить машины до старта: разгон и сцепление в поворотах.
+        public static int Rating(CarSpec car)
+        {
+            float quarter = DragEstimate.Time(car, 1f);
+            float grip = (car.front.tire.gripLat + car.rear.tire.gripLat) * 0.5f;
+            return Mathf.RoundToInt(500f * (0.65f * Mathf.Pow(14.7f / quarter, 2f) + 0.35f * grip));
+        }
+    }
+}

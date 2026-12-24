@@ -1,0 +1,192 @@
+using System;
+using System.Collections;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace ApexRacing
+{
+    // Автопрохождение сюжета: компьютер едет за игрока, получает деньги и покупает детали.
+    // Показывает, хватает ли денег и не застревает ли игрок на ком-нибудь.
+    public partial class DemoRun
+    {
+        private const float PlayerSkill = 0.86f;       // руки как у соперника на средней сложности: решает машина
+
+        private IEnumerator StoryRun(RenderTexture ui, VisualElement root, int part)
+        {
+            if (part >= 5)
+            {
+                yield return DriftBench(part == 5 ? 0.6f : part == 6 ? 1.4f : 2.2f);
+                yield break;
+            }
+            // Куски независимы: главу и первый заезд задаёт номер, до него всё считается пройденным.
+            int chapter = part < 3 ? 0 : 1, from = new[] { 0, 3, 5, 0, 3 }[part], count = new[] { 3, 2, 2, 3, 3 }[part];
+            StoryMode story = session.story;
+            CarInfo freeCar = session.Info;
+            string freeName = session.Setup.name;
+            for (int c = 0; c <= chapter; c++)
+                foreach (StoryEvent one in c < chapter ? StoryBook.Chapters[c].events : StoryBook.Chapters[c].events.Take(from))
+                {
+                    while (Shop(story)) { }
+                    story.Save.Settle(one, true, 1, out _);
+                }
+
+            foreach (StoryEvent one in StoryBook.Chapters[chapter].events.Skip(from).Take(count))
+            {
+                int tries = 0;
+                while (!story.Save.Won(one) && tries < 3)
+                {
+                    session.OpenMenu();
+                    yield return null;
+                    session.OpenStory(chapter);
+                    while (Shop(story)) { }
+                    int own = story.OwnRating, rival = one.Drift ? 0 : story.RivalRating(one, 1);
+                    tries++;
+                    int money = story.Save.money;
+                    session.OpenMenu();
+                    story.Begin(one, 1);
+                    yield return DriveStory();
+                    StoryMode.Outcome last = story.Last;
+                    if (last == null)
+                    {
+                        Check($"{one.id}: заезд закончился", false, tries);
+                        yield break;
+                    }
+                    Debug.Log($"[RACE] {one.id} «{one.title}», попытка {tries}: {(last.victory ? "победа" : "поражение")}, рейтинг {own} против {rival}, {Margin()}, заплатили {last.pay}, стало {money + last.pay}, детали {string.Join("", story.Save.Current.stages)}");
+                    if (tries == 1) yield return Shot(ui, one.id);
+                    if (last.victory)
+                    {
+                        yield return Hold(0.1f, Key.Enter);
+                        yield return new WaitForSecondsRealtime(0.4f);
+                        Check("Enter после победы ведёт к следующему сопернику", session.menu.IsOpen && session.InMenuPanel, 0f);
+                        yield return Shot(ui, one.id + "_next");
+                        yield return Hold(0.1f, Key.Escape);      // дочитать разговор
+                        continue;
+                    }
+                    // Проиграл: зарабатываем на стороне, как сделал бы игрок.
+                    story.SideKind = RaceKind.Drag;
+                    session.OpenMenu();
+                    story.Begin(StoryBook.Chapters[chapter].side, 1);
+                    yield return DriveStory();
+                    Debug.Log($"[RACE] подработка: {(story.Last.victory ? "победа" : "поражение")}, {Margin()}, заплатили {story.Last.pay}");
+                    story.SideKind = null;
+                }
+                Check($"{one.id} пройден", story.Save.Won(one), tries);
+            }
+            session.OpenMenu();
+            yield return null;
+            yield return Shot(ui, "menu");
+            Check("после сюжета вернулась своя машина", session.Info == freeCar && session.Setup.name == freeName && !story.Seated, 0f);
+            Check("прогресс записан", StorySave.Load().won.Count == story.Save.won.Count, story.Save.won.Count);
+        }
+
+        // Деталь, которая за свои деньги больше всего поднимает рейтинг. Если рейтинг ничто не поднимает — самая дешёвая.
+        private static bool Shop(StoryMode story)
+        {
+            int best = -1;
+            float most = 0f;
+            CarInfo info = CarLibrary.Find(story.Save.car);
+            float[] stages = Array.ConvertAll(story.Save.Current.stages, s => (float)s);
+            for (int i = 0; i < StoryParts.All.Length; i++)
+            {
+                int price = story.Save.NextPrice(i);
+                if (price == 0 || price > story.Save.money) continue;
+                stages[i]++;
+                float value = (0.3f + StoryParts.Rating(StoryParts.Setup(info, stages, false).Build(info.Stock)) - story.OwnRating) / price;
+                stages[i]--;
+                if (value <= most) continue;
+                most = value;
+                best = i;
+            }
+            return best >= 0 && story.Save.BuyPart(best);
+        }
+
+        private string Margin()
+        {
+            RaceControl race = session.race;
+            if (race.Drag != null) return $"{race.Drag.Player.Total:0.00} с против {race.Drag.Rival.Total:0.00}";
+            if (race.Circuit != null) return $"место {race.Circuit.Player.place}, первый {race.Circuit.racers[0].finishTime:0.0} с, игрок {race.Circuit.Player.finishTime:0.0}";
+            if (race.Contest != null) return string.Join(", ", race.Contest.racers.Select(r => $"{r.name} {r.Points:0}"));
+            return "";
+        }
+
+        // Все дрифтеры сюжета на одном мастерстве: сколько набирает каждая машина.
+        private IEnumerator DriftBench(float skill)
+        {
+            StoryMode story = session.story;
+            var people = new[] { "yura", "sonya", "mila", "fox" }.Select(StoryBook.Person).ToArray();
+            story.Sit(true);
+            session.race.StartOrder(new RaceOrder
+            {
+                story = StoryBook.Chapters[1].side, kind = RaceKind.Drift, runs = 3, level = 1, skill = skill,
+                names = people.Select(p => p.name).ToArray(), cars = people.Select(p => CarLibrary.Find(p.car)).ToArray(), mark = StoryParts.Yardstick(0f)
+            });
+            yield return DriveStory();
+            foreach (DriftContest.Racer r in session.race.Contest.racers)
+                Debug.Log($"[RACE] мастерство {skill}: {r.name}, всего {r.Points:0}, заездов {r.runs}, лучший {r.best:0}, потерял связок {r.lost}");
+        }
+
+        private IEnumerator DriveStory()
+        {
+            RaceControl race = session.race;
+            float limit = Time.realtimeSinceStartup + 170f;
+            if (race.Drag != null)
+            {
+                Press(Key.W, Key.Space);
+                while (race.Drag.Clock < 0.32f) yield return null;
+                Press(Key.W);
+                Time.timeScale = 3f;
+                // Азот — на прямой, когда машина уже держится за дорогу.
+                while (race.Drag != null && !race.ShowResults && Time.realtimeSinceStartup < limit)
+                {
+                    if (race.Drag.Clock > 3f) Press(Key.W, Controls.Find(Act.Nitro).Key);
+                    yield return null;
+                }
+                Press();
+            }
+            else
+            {
+                MonoBehaviour hands;
+                if (race.Contest != null)
+                {
+                    session.driver.enabled = false;
+                    var pilot = session.car.gameObject.AddComponent<DriftPilot>();
+                    pilot.path = session.driftCourse.Path;
+                    pilot.mistakes = 0.15f;              // уверенный игрок, который иногда ошибается
+                    hands = pilot;
+                }
+                else
+                {
+                    Substitute(PlayerSkill, race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
+                    hands = stand;
+                }
+                hands.enabled = false;
+                while (race.Contest != null ? race.Contest.State == DriftContest.Phase.Countdown : race.Circuit.State == CircuitRace.Phase.Countdown) yield return null;
+                hands.enabled = true;
+                if (hands == stand) stand.Go = true;
+                Time.timeScale = 4f;
+                float stuck = 0f;
+                TrackPath path = race.Path;
+                while (!race.ShowResults && Time.realtimeSinceStartup < limit)
+                {
+                    // Застрял или развернуло: игрок в таком случае жмёт «Вернуться на трассу».
+                    stuck = session.car.Body.linearVelocity.magnitude < 2f ? stuck + Time.deltaTime : 0f;
+                    if (stuck > 3f)
+                    {
+                        stuck = 0f;
+                        int nearest = path.NearestIndex(session.car.transform.position);
+                        session.car.PlaceRolling(path.Point(nearest) + Vector3.up * 0.1f, Quaternion.LookRotation(path.Direction(nearest), Vector3.up), 9f);
+                        race.PlayerMoved();
+                    }
+                    yield return null;
+                }
+                hands.enabled = false;
+                if (hands != stand) Destroy(hands);
+                session.driver.enabled = true;
+            }
+            Time.timeScale = 1f;
+            yield return new WaitForSecondsRealtime(0.3f);
+        }
+    }
+}

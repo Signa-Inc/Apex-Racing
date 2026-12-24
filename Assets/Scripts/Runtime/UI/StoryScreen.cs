@@ -1,0 +1,716 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using static ApexRacing.UiKit;
+
+namespace ApexRacing
+{
+    // Сюжет поверх гаража: лестница соперников, мастерская и машины. Справа — портрет и условия выбранного.
+    public class StoryScreen : VisualElement
+    {
+        private enum Tab { Rivals, Parts, Cars }
+        private static readonly string[] TabNames = { "Соперники", "Мастерская", "Машины" };
+        private static readonly string[] LevelNames = { "Лёгкая", "Средняя", "Сложная", "Профи" };
+        private const float Wide = 1200f;
+
+        // Строка списка: табличка под выбранной, слева портрет или номер, справа состояние.
+        private class Row
+        {
+            public VisualElement box;
+            public Label title, note, state;
+            public StoryEvent story;
+            public int part = -1;
+            public bool closed;
+            public StoryCar car;
+        }
+
+        private readonly GameSession session;
+        private readonly Font numberFont;
+        private readonly VisualElement sheet, body, left, right, portrait, facts, levelLine, tabLine;
+        private readonly ScrollView list;
+        private readonly Label title, place, money, caption, who, about, forecast, levelValue;
+        private readonly PlateButton go, back;
+        private readonly BigRow[] tabs = new BigRow[TabNames.Length];
+        private readonly StoryTalk talk;
+        private readonly List<Row> rows = new List<Row>();
+        private Tab tab;
+        private int chapter, chosen, openedFrame, level;
+
+        private StoryMode Story => session.story;
+        private StorySave Save => session.story.Save;
+        private StoryChapter Chapter => StoryBook.Chapters[chapter];
+        public bool IsOpen => style.display == DisplayStyle.Flex;
+
+        public StoryScreen(GameSession session, Font numberFont)
+        {
+            this.session = session;
+            this.numberFont = numberFont;
+            name = "story";
+            focusable = true;
+            sheet = PanelSheet.Create(this);
+            sheet.style.flexDirection = FlexDirection.Column;
+
+            // Шапка: глава и деньги.
+            VisualElement head = PanelSheet.Line(sheet);
+            head.style.marginBottom = 12f;
+            var names = new VisualElement();
+            names.style.flexGrow = 1f;
+            names.style.flexShrink = 1f;
+            names.style.marginLeft = PanelSheet.Inset;
+            head.Add(names);
+            title = Big("", 76f, Paper);
+            Ellipsis(title);
+            names.Add(title);
+            place = Text("", 21f, Soft);
+            Ellipsis(place);
+            names.Add(place);
+            var purse = new VisualElement();
+            purse.style.alignItems = Align.FlexEnd;
+            purse.style.flexShrink = 0f;
+            purse.style.marginLeft = 24f;
+            head.Add(purse);
+            money = Big("", 52f, Paper);
+            purse.Add(money);
+            purse.Add(Text("на счету", 18f, Soft));
+
+            tabLine = PanelSheet.Line(sheet);
+            tabLine.style.marginBottom = 16f;
+            tabLine.style.marginLeft = -12f;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                int index = i;
+                tabs[i] = new BigRow(TabNames[i], () => Show((Tab)index), () => { }, 38f);
+                tabLine.Add(tabs[i]);
+            }
+
+            body = PanelSheet.Line(sheet);
+            body.style.alignItems = Align.Stretch;
+            body.style.flexGrow = 1f;
+            body.style.flexShrink = 1f;
+            body.style.minHeight = 0f;
+            left = new VisualElement();
+            left.style.minHeight = 0f;
+            body.Add(left);
+            list = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            list.style.flexGrow = 1f;
+            list.style.minHeight = 0f;
+            left.Add(list);
+
+            right = new VisualElement();
+            right.style.flexShrink = 0f;
+            body.Add(right);
+            var top = new VisualElement();
+            top.style.flexDirection = FlexDirection.Row;
+            top.style.marginBottom = 16f;
+            right.Add(top);
+            portrait = new VisualElement();
+            portrait.style.width = portrait.style.height = 200f;
+            portrait.style.flexShrink = 0f;
+            portrait.style.marginRight = 24f;
+            portrait.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            Round(portrait, 4f);
+            top.Add(portrait);
+            var words = new VisualElement();
+            words.style.flexShrink = 1f;
+            words.style.flexGrow = 1f;
+            words.style.justifyContent = Justify.Center;
+            top.Add(words);
+            caption = Big("", 52f, Paper);
+            caption.style.whiteSpace = WhiteSpace.Normal;
+            words.Add(caption);
+            who = Text("", 20f, Soft);
+            who.style.whiteSpace = WhiteSpace.Normal;
+            who.style.marginTop = 4f;
+            words.Add(who);
+            about = Text("", 21f, Paper);
+            about.style.whiteSpace = WhiteSpace.Normal;
+            about.style.marginBottom = 12f;
+            right.Add(about);
+            facts = new VisualElement();
+            right.Add(facts);
+
+            levelLine = PanelSheet.Line(right);
+            levelLine.name = "story-level";
+            levelLine.style.marginTop = 12f;
+            Label levelTitle = Text("Сложность", 21f, Soft);
+            levelTitle.style.flexGrow = 1f;
+            levelLine.Add(levelTitle);
+            levelLine.Add(MakeButton("‹", () => TurnLevel(-1), "btn--arrow"));
+            levelValue = Big("", 34f, Paper);
+            levelValue.style.width = 150f;
+            levelValue.style.unityTextAlign = TextAnchor.MiddleCenter;
+            levelLine.Add(levelValue);
+            levelLine.Add(MakeButton("›", () => TurnLevel(1), "btn--arrow"));
+            forecast = Text("", 20f, Soft);
+            forecast.style.whiteSpace = WhiteSpace.Normal;
+            forecast.style.marginTop = 8f;
+            right.Add(forecast);
+
+            VisualElement buttons = PanelSheet.Line(right);
+            buttons.style.marginTop = 24f;
+            buttons.style.marginLeft = -12f;
+            go = new PlateButton("На старт", Act, true, 72f);
+            go.name = "story-go";
+            buttons.Add(go);
+            back = new PlateButton("В меню", Close, false, 72f);
+            back.style.marginLeft = 4f;
+            buttons.Add(back);
+
+            talk = new StoryTalk();
+            Add(talk);
+            RegisterCallback<GeometryChangedEvent>(e => Arrange(e.newRect.size));
+        }
+
+        // Широкий экран: условия справа от списка. Вертикальный: под ним.
+        private void Arrange(Vector2 size)
+        {
+            if (!(size.x > 1f && size.y > 1f)) return;
+            bool wide = size.x > size.y && size.x >= Wide;
+            body.style.flexDirection = wide ? FlexDirection.Row : FlexDirection.Column;
+            left.style.width = wide ? Length.Percent(56f) : Length.Percent(100f);
+            left.style.flexGrow = wide ? 0f : 1f;
+            left.style.flexShrink = 1f;
+            right.style.width = wide ? Length.Percent(40f) : StyleKeyword.Auto;
+            right.style.marginLeft = wide ? Length.Percent(4f) : PanelSheet.Inset;
+            right.style.marginTop = wide ? 0f : 24f;
+            float face = wide ? 200f : 150f;
+            portrait.style.width = portrait.style.height = face;
+        }
+
+        // --- Открыть и закрыть ---
+
+        public void Open(int wanted)
+        {
+            openedFrame = Time.frameCount;
+            level = Save.level;
+            chapter = Mathf.Clamp(wanted >= 0 && Save.ChapterOpen(wanted) ? wanted : Save.Chapter, 0, StoryBook.Chapters.Length - 1);
+            BringToFront();
+            style.display = DisplayStyle.Flex;
+            Story.Sit();
+            Show(Tab.Rivals);
+            panel?.visualTree.RegisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
+            panel?.visualTree.RegisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
+            Focus();
+            Talks(wanted);
+        }
+
+        public void ShowParts() => Show(Tab.Parts);
+
+        // Что сказать при входе: сначала разговор после заезда, потом вступление к главе.
+        private void Talks(int wanted)
+        {
+            StoryMode.Outcome last = Story.Last;
+            Story.Last = null;
+            if (last != null && last.victory && last.first)
+            {
+                talk.Play(last.story.won, () =>
+                {
+                    // Глава пройдена: открывается следующая.
+                    if (last.story == StoryBook.ChapterOf(last.story).events.Last() && Save.Chapter > chapter)
+                    {
+                        chapter = Save.Chapter;
+                        Show(Tab.Rivals);
+                    }
+                    Intro();
+                });
+                return;
+            }
+            if (last != null && !last.victory && !last.story.side)
+            {
+                Show(Tab.Parts);              // проиграл — самое время в мастерскую
+                talk.Play(last.story.lost, null);
+                return;
+            }
+            if (wanted > 0 && !Save.ChapterOpen(wanted)) talk.Play(new[] { new StoryLine("rita", "Туда пока рано. Сначала разберись с Арсеном и его людьми") }, Intro);
+            else Intro();
+        }
+
+        private void Intro()
+        {
+            if (Save.met.Contains(chapter)) return;
+            Save.met.Add(chapter);
+            Save.Write();
+            talk.Play(Chapter.intro, null);
+        }
+
+        // Esc: сначала закрывает разговор, потом экран.
+        public void Back()
+        {
+            if (talk.IsOpen) talk.Skip();
+            else Close();
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            Hide();
+            Story.Leave();
+            session.menu.ShowCard(true);
+            session.menu.Refresh();
+        }
+
+        public void Hide()
+        {
+            panel?.visualTree.UnregisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
+            panel?.visualTree.UnregisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
+            style.display = DisplayStyle.None;
+        }
+
+        // --- Клавиши ---
+
+        private void Navigate(NavigationMoveEvent e)
+        {
+            e.StopPropagation();
+            focusController.IgnoreEvent(e);
+            if (talk.IsOpen) return;
+            if (e.direction == NavigationMoveEvent.Direction.Down) Choose((chosen + 1) % rows.Count, true);
+            else if (e.direction == NavigationMoveEvent.Direction.Up) Choose((chosen + rows.Count - 1) % rows.Count, true);
+            else if (tab == Tab.Rivals && e.direction == NavigationMoveEvent.Direction.Left) TurnLevel(-1);
+            else if (tab == Tab.Rivals && e.direction == NavigationMoveEvent.Direction.Right) TurnLevel(1);
+        }
+
+        private void Submit(NavigationSubmitEvent e)
+        {
+            e.StopPropagation();
+            if (Time.frameCount == openedFrame) return;      // Enter, открывший экран, ничего не запускает
+            if (talk.IsOpen) talk.Next();
+            else Act();
+        }
+
+        private void TurnLevel(int step)
+        {
+            level = (level + step + LevelNames.Length) % LevelNames.Length;
+            Save.level = level;
+            Choose(chosen, false);
+        }
+
+        // --- Списки ---
+
+        private void Show(Tab next)
+        {
+            tab = next;
+            for (int i = 0; i < tabs.Length; i++) tabs[i].Mark(i == (int)tab);
+            title.text = $"Глава {chapter + 1}. {Chapter.title}";
+            place.text = Save.Finished(chapter) ? $"{Chapter.place}. {Chapter.next}" : $"{Chapter.place}. {Chapter.crew}: побед {Chapter.events.Count(Save.Won)} из {Chapter.events.Length}";
+            Fill();
+            int first = 0;
+            if (tab == Tab.Rivals)
+            {
+                StoryEvent wanted = Save.NextIn(chapter);
+                // Все пройдены: остаётся заезд на деньги.
+                first = Mathf.Max(0, rows.FindIndex(r => r.story == (wanted ?? Chapter.side)));
+            }
+            else if (tab == Tab.Cars) first = Mathf.Max(0, rows.FindIndex(r => r.car.id == Save.car));
+            Choose(first, true);
+        }
+
+        private void Fill()
+        {
+            money.text = StoryMode.Money(Save.money);
+            list.Clear();
+            rows.Clear();
+            calm.Clear();
+            if (tab == Tab.Rivals)
+            {
+                // Пройденные и открытые главы листаются прямо в списке.
+                if (chapter > 0) AddChapter(chapter - 1);
+                foreach (StoryEvent one in Chapter.events)
+                {
+                    StoryPerson person = StoryBook.Person(one.rival);
+                    bool open = Save.Open(one), won = Save.Won(one);
+                    Row row = AddRow(Small(person.id), one.title, $"{person.name}{(one.others.Length > 0 ? " и ещё " + one.others.Length : "")} · {KindName(one)}");
+                    row.story = one;
+                    row.state.text = won ? "Победа" : open ? StoryMode.Money(Save.RewardFor(one, true, level)) : "Закрыто";
+                    row.state.style.color = won ? Good : open ? Paper : Soft;
+                    row.closed = !open;
+                }
+                Row side = AddRow(WorldMap.Icon("race", 44f), Chapter.side.title, "Случайный соперник, сколько угодно раз");
+                side.story = Chapter.side;
+                side.state.text = StoryMode.Money(Save.RewardFor(Chapter.side, true, level));
+                if (chapter + 1 < StoryBook.Chapters.Length && Save.ChapterOpen(chapter + 1)) AddChapter(chapter + 1);
+            }
+            else if (tab == Tab.Parts)
+            {
+                for (int i = 0; i < StoryParts.All.Length; i++)
+                {
+                    int stage = Save.Current.stages[i], price = Save.NextPrice(i);
+                    Row row = AddRow(Steps(stage), StoryParts.All[i].title, stage == 0 ? "Заводская" : $"Ступень {stage} из {StoryParts.Stages}");
+                    row.part = i;
+                    row.state.text = price == 0 ? "Лучше нет" : StoryMode.Money(price);
+                    row.state.style.color = price == 0 ? Good : price <= Save.money ? Paper : Soft;
+                }
+            }
+            else
+            {
+                foreach (StoryCar one in StoryBook.Cars)
+                {
+                    CarInfo info = CarLibrary.Find(one.id);
+                    var plate = new Plate(info.number.ToString(), 62f, 44f, 30f, numberFont);
+                    bool owned = Save.Owned(one.id) != null, sale = Save.ForSale(one);
+                    Row row = AddRow(plate, info.title, info.facts);
+                    row.car = one;
+                    row.state.text = one.id == Save.car ? "Ты едешь на ней" : owned ? "В гараже" : one.prize ? "Приз босса" : sale ? StoryMode.Money(one.price) : $"Глава {one.chapter + 1}";
+                    row.state.style.color = owned ? Good : sale && one.price <= Save.money ? Paper : Soft;
+                }
+            }
+        }
+
+        private void AddChapter(int index)
+        {
+            Row row = AddRow(WorldMap.Icon("story", 44f), $"Глава {index + 1}. {StoryBook.Chapters[index].title}", StoryBook.Chapters[index].place);
+            row.part = 100 + index;                       // строка-переход
+            row.state.text = Save.Finished(index) ? "Пройдена" : "Перейти";
+            row.state.style.color = Soft;
+        }
+
+        private static string KindName(StoryEvent one) => one.kind switch
+        {
+            RaceKind.Drag => "драг",
+            RaceKind.Drift => "дрифт",
+            _ => "гонка"
+        };
+
+        private static VisualElement Small(string person)
+        {
+            var face = new VisualElement { pickingMode = PickingMode.Ignore };
+            face.style.width = face.style.height = 60f;
+            face.style.flexShrink = 0f;
+            face.style.backgroundImage = Resources.Load<Texture2D>("Story/" + person);
+            face.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            Round(face, 3f);
+            return face;
+        }
+
+        // Ступени детали: четыре чёрточки, купленные закрашены.
+        private static VisualElement Steps(int stage)
+        {
+            var line = new VisualElement { pickingMode = PickingMode.Ignore };
+            line.style.flexDirection = FlexDirection.Row;
+            line.style.width = 72f;
+            for (int i = 0; i < StoryParts.Stages; i++)
+            {
+                var step = new VisualElement();
+                step.style.width = 13f;
+                step.style.height = 32f;
+                step.style.marginRight = 5f;
+                step.style.backgroundColor = i < stage ? Accent : new Color(0.5f, 0.5f, 0.5f, 0.4f);
+                line.Add(step);
+            }
+            return line;
+        }
+
+        private Row AddRow(VisualElement picture, string heading, string note)
+        {
+            int index = rows.Count;
+            var row = new Row { box = new VisualElement() };
+            row.box.style.flexDirection = FlexDirection.Row;
+            row.box.style.alignItems = Align.Center;
+            row.box.style.height = 76f;
+            row.box.style.marginBottom = 4f;
+            row.box.style.flexShrink = 0f;
+            Padding(row.box, 28f, 0f);
+            row.box.generateVisualContent += context => { if (chosen == index) Plate.Draw(context.painter2D, row.box.layout.size, Paper); };
+            var frame = new VisualElement { pickingMode = PickingMode.Ignore };
+            frame.style.width = 76f;
+            frame.style.flexShrink = 0f;
+            frame.Add(picture);
+            row.box.Add(frame);
+            var words = new VisualElement { pickingMode = PickingMode.Ignore };
+            words.style.flexGrow = 1f;
+            words.style.flexShrink = 1f;
+            words.style.flexBasis = 0f;
+            row.box.Add(words);
+            row.title = Big(heading, 34f, Paper);
+            Ellipsis(row.title);
+            words.Add(row.title);
+            row.note = Text(note, 18f, Soft);
+            Ellipsis(row.note);
+            words.Add(row.note);
+            row.state = Big("", 30f, Paper);
+            row.state.style.flexShrink = 0f;
+            row.state.style.marginLeft = 16f;
+            row.state.style.marginRight = 8f;
+            row.box.Add(row.state);
+            row.box.RegisterCallback<PointerDownEvent>(e => Choose(index, false));
+            list.Add(row.box);
+            rows.Add(row);
+            return row;
+        }
+
+        private readonly Dictionary<Label, Color> calm = new Dictionary<Label, Color>();
+
+        private void Choose(int index, bool scroll)
+        {
+            chosen = index;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                bool on = i == chosen;
+                foreach (Label label in new[] { rows[i].title, rows[i].note, rows[i].state })
+                {
+                    // Первый раз запоминаем обычный цвет: на бумажной табличке текст чёрный.
+                    if (!calm.ContainsKey(label)) calm[label] = label.style.color.value;
+                    label.style.color = on ? Ink : calm[label];
+                }
+                foreach (VisualElement icon in rows[i].box[0].Children())
+                    if (icon.childCount == 0 && rows[i].story != null && rows[i].story.side || rows[i].part >= 100) icon.style.unityBackgroundImageTintColor = on ? Ink : Paper;
+                rows[i].box.style.opacity = !rows[i].closed ? 1f : on ? 0.8f : 0.5f;
+                rows[i].box.MarkDirtyRepaint();
+            }
+            if (scroll) list.schedule.Execute(() => { if (chosen < rows.Count) list.ScrollTo(rows[chosen].box); });
+            Describe(rows[chosen]);
+        }
+
+        // --- Правая половина ---
+
+        private void Fact(string label, string value, Color? color = null)
+        {
+            Label figure = AddLine(facts, label, 21f);
+            figure.text = value;
+            figure.style.color = color ?? Paper;
+        }
+
+        private void Describe(Row row)
+        {
+            facts.Clear();
+            bool race = row.story != null;
+            levelLine.style.display = race ? DisplayStyle.Flex : DisplayStyle.None;
+            forecast.style.display = race ? DisplayStyle.Flex : DisplayStyle.None;
+            portrait.style.display = row.part >= 100 ? DisplayStyle.None : DisplayStyle.Flex;
+            if (race) DescribeRace(row.story);
+            else if (row.part >= 100)
+            {
+                StoryChapter other = StoryBook.Chapters[row.part - 100];
+                caption.text = other.title;
+                who.text = other.place;
+                about.text = other.crew;
+                Ready("Перейти", true);
+            }
+            else if (row.part >= 0) DescribePart(row.part);
+            else DescribeCar(row.car);
+        }
+
+        private void Ready(string text, bool can)
+        {
+            go.text = text;
+            go.SetEnabled(can);
+            go.style.opacity = can ? 1f : 0.6f;
+            go.style.color = can ? Ink : Paper;
+        }
+
+        private void Face(string person) => portrait.style.backgroundImage = Resources.Load<Texture2D>("Story/" + person);
+
+        private void DescribeRace(StoryEvent one)
+        {
+            StoryPerson person = StoryBook.Person(one.side ? "rita" : one.rival);
+            Face(person.id);
+            caption.text = one.side ? one.title : person.name;
+            who.text = one.side ? "Рита находит, кто готов поспорить на деньги" : person.about;
+            about.text = one.about;
+            bool open = one.side || Save.Open(one);
+            if (!one.side)
+            {
+                Fact("Машина соперника", CarLibrary.Find(person.car).title);
+                if (one.kind == RaceKind.Circuit) Fact("Трасса", session.courses.First(c => c.id == one.course).title);
+            }
+            if (!one.Drift && !one.side)
+            {
+                Fact("Рейтинг соперника", Story.RivalRating(one, level).ToString());
+                Fact("Рейтинг твоей машины", Story.OwnRating.ToString(), Story.OwnRating >= Story.RivalRating(one, level) ? Good : Bad);
+            }
+            Fact(Save.Won(one) ? "Награда за повтор" : "Награда", StoryMode.Money(Save.RewardFor(one, true, level)));
+            if (one.prize != null && !Save.Won(one)) Fact("Приз", CarLibrary.Find(one.prize).title, Best);
+            levelValue.text = LevelNames[level];
+            forecast.text = !open ? "Сначала победи предыдущего соперника" : one.side ? "Рита: соперник по силам, подобрала под твою машину" : Story.Forecast(one, level);
+            Ready("На старт", open);
+        }
+
+        private void DescribePart(int index)
+        {
+            StoryPart part = StoryParts.All[index];
+            CarInfo info = CarLibrary.Find(Save.car);
+            Face("rita");
+            caption.text = part.title;
+            who.text = $"Для {info.title}";
+            about.text = part.about;
+            int stage = Save.Current.stages[index], price = Save.NextPrice(index);
+            CarSpec now = Save.SpecOf(info.id, false);
+            Fact("Сейчас", part.shows(now));
+            int rating = StoryParts.Rating(now);
+            if (price == 0)
+            {
+                Fact("Рейтинг машины", rating.ToString());
+                Ready("Уже лучшая", false);
+                return;
+            }
+            float[] next = Array.ConvertAll(Save.Current.stages, s => (float)s);
+            next[index] = stage + 1;
+            CarSpec better = StoryParts.Setup(info, next, false).Build(info.Stock);
+            Fact($"Ступень {stage + 1}", part.shows(better), Good);
+            int after = StoryParts.Rating(better);
+            Fact("Рейтинг машины", after > rating ? $"{rating}, станет {after}" : rating.ToString());
+            Fact("Цена", StoryMode.Money(price), price <= Save.money ? Paper : Bad);
+            Ready(price <= Save.money ? "Поставить" : "Не хватает денег", price <= Save.money);
+        }
+
+        private void DescribeCar(StoryCar one)
+        {
+            CarInfo info = CarLibrary.Find(one.id);
+            StorySave.OwnedCar owned = Save.Owned(one.id);
+            Face("rita");
+            caption.text = info.title;
+            who.text = info.facts;
+            CarSpec spec = owned != null ? Save.SpecOf(one.id, false) : info.Stock;
+            about.text = owned != null ? "Детали остаются на той машине, на которую их поставили" : one.prize ? "Не продаётся. Её отдаёт босс, когда проиграет" : "Приедет заводской, детали покупаются отдельно";
+            Fact("Мотор", $"{spec.engine.PeakPower(out _):0} л.с.");
+            Fact("Масса", $"{spec.body.mass:0} кг");
+            Fact("Рейтинг", StoryParts.Rating(spec).ToString());
+            if (owned != null)
+            {
+                Ready(one.id == Save.car ? "Уже за рулём" : "Сесть за руль", one.id != Save.car);
+                return;
+            }
+            bool sale = Save.ForSale(one);
+            if (sale) Fact("Цена", StoryMode.Money(one.price), one.price <= Save.money ? Paper : Bad);
+            Ready(!sale ? "Не продаётся" : one.price <= Save.money ? "Купить" : "Не хватает денег", sale && one.price <= Save.money);
+        }
+
+        // --- Главное действие ---
+
+        private void Act()
+        {
+            if (talk.IsOpen || !go.enabledSelf) return;
+            Row row = rows[chosen];
+            if (row.story != null)
+            {
+                StoryEvent one = row.story;
+                // Проигравшему во второй раз то же самое не рассказывают.
+                bool told = heard.Contains(one.id) || Save.Won(one);
+                heard.Add(one.id);
+                if (told || one.before.Length == 0) Start(one);
+                else talk.Play(one.before, () => Start(one));
+                return;
+            }
+            if (row.part >= 100)
+            {
+                chapter = row.part - 100;
+                Show(Tab.Rivals);
+                Intro();
+                return;
+            }
+            int keep = chosen;
+            if (row.part >= 0)
+            {
+                if (!Save.BuyPart(row.part)) return;
+            }
+            else if (Save.Owned(row.car.id) != null) Save.car = row.car.id;
+            else if (!Save.BuyCar(row.car)) return;
+            Save.Write();
+            Story.Sit();
+            Fill();
+            Choose(keep, false);
+        }
+
+        private readonly HashSet<string> heard = new HashSet<string>();
+
+        private void Start(StoryEvent one) => Story.Begin(one, level);
+    }
+
+    // Разговор: портрет, имя и одна реплика за раз. Enter — дальше.
+    public class StoryTalk : VisualElement
+    {
+        private readonly VisualElement face;
+        private readonly Label who, text, count;
+        private StoryLine[] lines;
+        private Action after;
+        private int at;
+
+        public bool IsOpen => style.display == DisplayStyle.Flex;
+
+        public StoryTalk()
+        {
+            Place(this, 0f, 0f, 0f, 0f);
+            style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 0.8f);
+            style.justifyContent = Justify.FlexEnd;
+            style.display = DisplayStyle.None;
+            RegisterCallback<PointerDownEvent>(e => { Next(); e.StopPropagation(); });
+            var box = new VisualElement { pickingMode = PickingMode.Ignore };
+            box.style.flexDirection = FlexDirection.Row;
+            box.style.alignItems = Align.Center;
+            box.style.backgroundColor = SolidPanel;
+            box.style.marginLeft = box.style.marginRight = 72f;
+            box.style.marginBottom = 72f;
+            Padding(box, 32f, 28f);
+            Round(box, 4f);
+            Add(box);
+            face = new VisualElement { pickingMode = PickingMode.Ignore };
+            face.style.width = face.style.height = 240f;
+            face.style.flexShrink = 0f;
+            face.style.marginRight = 36f;
+            face.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            Round(face, 4f);
+            box.Add(face);
+            var words = new VisualElement { pickingMode = PickingMode.Ignore };
+            words.style.flexGrow = 1f;
+            words.style.flexShrink = 1f;
+            box.Add(words);
+            who = Big("", 44f, Accent);
+            words.Add(who);
+            text = Text("", 30f, Paper);
+            text.style.whiteSpace = WhiteSpace.Normal;
+            text.style.marginTop = 8f;
+            text.style.minHeight = 116f;
+            words.Add(text);
+            count = Text("", 18f, Soft);
+            count.style.marginTop = 12f;
+            words.Add(count);
+            RegisterCallback<GeometryChangedEvent>(e =>
+            {
+                bool wide = e.newRect.width >= e.newRect.height;
+                face.style.width = face.style.height = wide ? 240f : 170f;
+                text.style.fontSize = wide ? 30f : 27f;
+            });
+        }
+
+        public void Play(StoryLine[] talk, Action then)
+        {
+            lines = talk;
+            after = then;
+            at = 0;
+            if (lines == null || lines.Length == 0)
+            {
+                Skip();
+                return;
+            }
+            style.display = DisplayStyle.Flex;
+            BringToFront();
+            Tell();
+        }
+
+        private void Tell()
+        {
+            StoryPerson person = StoryBook.Person(lines[at].who);
+            face.style.backgroundImage = Resources.Load<Texture2D>("Story/" + person.id);
+            who.text = person.name;
+            text.text = lines[at].text;
+            count.text = $"{at + 1} из {lines.Length}    Enter дальше    Esc пропустить";
+        }
+
+        public void Next()
+        {
+            if (!IsOpen) return;
+            if (++at < lines.Length) Tell();
+            else Skip();
+        }
+
+        public void Skip()
+        {
+            style.display = DisplayStyle.None;
+            Action then = after;
+            after = null;
+            then?.Invoke();
+        }
+    }
+}
