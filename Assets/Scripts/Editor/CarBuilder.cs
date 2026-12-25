@@ -57,6 +57,8 @@ namespace ApexRacing.EditorTools
             new Shape { id = "gt3", folder = "GT3", lamp = new Vector3(0.72f, 0.7f, 1.75f), exhaust = new Vector3(-0.08f, 0.28f, -2.25f), twin = true },
             new Shape { id = "turbos", folder = "TurboS", lamp = new Vector3(0.7f, 0.72f, 1.72f), exhaust = new Vector3(-0.5f, 0.31f, -2.27f), twin = true, leather = new Color(0.34f, 0.12f, 0.045f) },
             new Shape { id = "f40", folder = "F40", lamp = new Vector3(0.68f, 0.62f, 1.95f), exhaust = new Vector3(0f, 0.28f, -2.12f), leather = new Color(0.4f, 0.02f, 0.012f) },
+            new Shape { id = "f40new", folder = "F40New", lamp = new Vector3(0.68f, 0.62f, 1.95f), exhaust = new Vector3(0f, 0.28f, -2.12f), leather = new Color(0.4f, 0.02f, 0.012f) },
+            new Shape { id = "gt3new", folder = "GT3New", lamp = new Vector3(0.72f, 0.7f, 1.75f), exhaust = new Vector3(-0.08f, 0.28f, -2.25f), twin = true },
             new Shape { id = "chiron", folder = "Chiron", lamp = new Vector3(0.72f, 0.62f, 1.95f), exhaust = new Vector3(-0.12f, 0.345f, -2.17f), twin = true, leather = new Color(0.03f, 0.06f, 0.14f) },
             new Shape { id = "laferrari", folder = "LaFerrari", lamp = new Vector3(0.75f, 0.62f, 1.75f), exhaust = new Vector3(-0.75f, 0.34f, -2.08f), twin = true, leather = new Color(0.05f, 0.05f, 0.052f) },
             new Shape { id = "revuelto", folder = "Revuelto", lamp = new Vector3(0.8f, 0.55f, 1.9f), exhaust = new Vector3(-0.19f, 0.82f, -2.23f), twin = true },
@@ -89,7 +91,8 @@ namespace ApexRacing.EditorTools
             car.AddComponent<CarEffects>().Set(ProvingGroundBuilder.Additive("GlowAdd", "Assets/Art/Effects/Glow.png"), ProvingGroundBuilder.GetMaterial("Chips", "Universal Render Pipeline/Particles/Simple Lit"));
 
             var models = new List<CarModel> { BuildSilvia(car.transform, rival) };
-            foreach (Shape shape in Shapes) models.Add(BuildModel(shape, car.transform, rival));
+            foreach (Shape shape in Shapes)
+                if (!rival || CarLibrary.Find(shape.id).twin == null) models.Add(BuildModel(shape, car.transform, rival));
             visual.models = models.ToArray();
             for (int i = 1; i < models.Count; i++) models[i].gameObject.SetActive(false);
             foreach (Transform part in car.GetComponentsInChildren<Transform>(true))
@@ -476,7 +479,7 @@ namespace ApexRacing.EditorTools
                 importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
                 importer.SaveAndReimport();
             }
-            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "S15" }.Concat(Shapes.Concat(TrafficShapes).Select(s => s.folder)).Select(f => $"{Folder}/{f}/Textures").ToArray()))
+            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "S15" }.Concat(Shapes.Concat(TrafficShapes).Select(s => s.folder)).Select(f => $"{Folder}/{f}/Textures").Where(AssetDatabase.IsValidFolder).ToArray()))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var texture = (TextureImporter)AssetImporter.GetAtPath(path);

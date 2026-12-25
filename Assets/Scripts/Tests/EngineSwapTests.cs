@@ -18,6 +18,20 @@ namespace ApexRacing.Tests
             Assert.That(CarLibrary.Find("vanta"), Is.SameAs(CarLibrary.All[0]));
         }
 
+        // Новые модели прежних машин: стоят в ряду сразу после них, едут и звучат так же.
+        [TestCase("f40", "f40new"), TestCase("gt3", "gt3new")]
+        public void NewModelIsTheSameCar(string old, string id)
+        {
+            CarInfo before = CarLibrary.Find(old), now = CarLibrary.Find(id);
+            Assert.That(now.id, Is.EqualTo(id));
+            Assert.That(System.Array.IndexOf(CarLibrary.Shown, now), Is.EqualTo(System.Array.IndexOf(CarLibrary.Shown, before) + 1));
+            Assert.That(CarLibrary.All, Has.No.Member(now));
+            Assert.That(JsonUtility.ToJson(now.Stock.body), Is.EqualTo(JsonUtility.ToJson(before.Stock.body)));
+            Assert.That(EngineSwap.Voice(now, 0), Is.EqualTo(old));
+            Assert.That(EngineSwap.OwnOf(now), Is.Not.Null.And.SameAs(EngineSwap.OwnOf(before)));
+            Assert.That(CarLibrary.Shown.Select(c => c.number), Is.Unique);
+        }
+
         [Test]
         public void SwapBringsPowerAndWeight()
         {

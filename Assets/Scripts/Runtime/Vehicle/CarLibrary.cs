@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 
 namespace ApexRacing
@@ -138,7 +139,27 @@ namespace ApexRacing
             }
         };
 
-        public static CarInfo Find(string id) => Array.Find(All, car => car.id == id) ?? All[0];
+        // Модели, сделанные заново: стоят в ряду сразу после прежних, чтобы их можно было сравнить. Соперники на них не ездят.
+        private static readonly CarInfo[] Twins =
+        {
+            Twin("f40", "f40new", 41, "Ferrari F40, новая"),
+            Twin("gt3", "gt3new", 98, "Porsche 911 GT3, новая")
+        };
+
+        // Все машины, которые выбирает игрок.
+        public static readonly CarInfo[] Shown = All.SelectMany(car => new[] { car }.Concat(Twins.Where(t => t.twin == car.id))).ToArray();
+
+        private static CarInfo Twin(string from, string id, int number, string title)
+        {
+            CarInfo car = Array.Find(All, c => c.id == from);
+            return new CarInfo
+            {
+                id = id, twin = from, number = number, title = title, facts = "Сделана заново в Blender, едет так же, как прежняя",
+                hyper = car.hyper, liveries = car.liveries, eye = car.eye, hood = car.hood, build = car.build, look = car.look, presets = car.presets
+            };
+        }
+
+        public static CarInfo Find(string id) => Array.Find(Shown, car => car.id == id) ?? All[0];
 
         // Nissan Silvia S15 Spec-R, заводская.
         // Из каталогов: 250 л.с. / 6400, 275 Н·м / 4800, база 2525 мм, колея 1470/1460 мм,

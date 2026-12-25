@@ -189,7 +189,7 @@ namespace ApexRacing
         }
 
         public void StepCar(int step) =>
-            ChooseCar(CarLibrary.All[(System.Array.IndexOf(CarLibrary.All, Info) + step + CarLibrary.All.Length) % CarLibrary.All.Length]);
+            ChooseCar(CarLibrary.Shown[(System.Array.IndexOf(CarLibrary.Shown, Info) + step + CarLibrary.Shown.Length) % CarLibrary.Shown.Length]);
 
         private void TakeCar(CarInfo info)
         {

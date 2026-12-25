@@ -30,6 +30,8 @@
 | Mercedes G63 (поток) | [2025 Mercedes-Benz G-Class AMG G 63](https://sketchfab.com/3d-models/2025-mercedes-benz-g-class-amg-g-63-f583b5bfc17346c08573dc4f1edebefe) | Ddiaz Design | CC BY-**NC**-SA 4.0 |
 | BMW M2 (поток) | [2023 BMW M2 Coupe](https://sketchfab.com/3d-models/2023-bmw-m2-coupe-4bb3ebbb88b04ab6bbb1b95f2aa1c176) | Outlaw Games | CC BY-**NC** 4.0 |
 
+«Ferrari F40, новая» и «Porsche 911 GT3, новая» построены в Blender заново по обмерам моделей Ddiaz Design из этой таблицы (CC BY 4.0): сетка и материалы другие, форма повторяет образец.
+
 Файлы взяты из открытых репозиториев GitHub, где эти модели уже лежали: gugeldev/silvia-drift (S15, R34), notsunny951-star/Toyota-Supra-MK4-3D, Xerox1010555/amier-cars-3d-showroom (M5, 911), jiaxiantao/3d-car-viewing (G63, M2), beratlutfiyeyigityagiz-dot/Yigit-Sehir-Surusu-3D (Chiron), Meettomb/LaFerrari-3D-Animated-Website, robelleulseged0-bit/lamborghini-assets2 (Revuelto), laminemoto/koenigsegg-gemera, lunix-213/lunix-mclaren-3d (P1), TernaAli/hypercar-archive (Zonda), elmirbek-ai/car-configurator-3d (M5 F90), Fracarlucci/car-showroom (F40), warcit0/veloce-3d-showroom (GT3), vuldebulde/drift-game (AE86), deepakgudi-pixel/3D-car-showcase (GT500), zahar141106/cargame (ВАЗ-2107), taotao135791-bit/sakura-gta (RX-7). Audi S1 взята из открытого набора [Objaverse](https://huggingface.co/datasets/allenai/objaverse). Porsche 911 Turbo S скачан прямо со страницы автора. Модели изменены: отделены колёса и суппорты, упрощены дальние версии, заменены материалы.
 
 ## Окружение
