@@ -31,7 +31,7 @@ namespace ApexRacing
             }
             places.Add(new MapPlace
             {
-                id = "drag", title = "Драг", about = "Четверть мили по прямой, один на один", icon = "drag", kind = RaceKind.Drag,
+                id = "drag", title = "Драг-полоса", about = "Один на один по прямой: четверть, половина или целая миля", icon = "drag", kind = RaceKind.Drag,
                 position = session.race.startLine + Vector3.back * 26f, facing = Quaternion.identity
             });
             TrackPath drift = session.driftCourse.Path;

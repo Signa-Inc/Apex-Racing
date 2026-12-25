@@ -26,6 +26,9 @@ namespace ApexRacing
             private const float Mark = 10f, Before = 200f;
             private readonly List<float> passed = new List<float>();
 
+            internal float ahead;                   // м, на сколько стоял впереди игрока
+            internal int order;
+
             internal void Note(float clock)
             {
                 while ((passed.Count * Mark) - Before <= laps.Counted) passed.Add(clock);
@@ -50,6 +53,15 @@ namespace ApexRacing
         public event Action Finished;
 
         private int lastTick = 4;
+        private PaceKeeper pace;
+
+        // Соперники держат темп от идеального проезда на машине игрока.
+        public void Keep(RacingLine line, string car, int level, bool sharp, bool jumps = false)
+        {
+            float back = -Player.laps.Progress;
+            foreach (Racer racer in racers) racer.ahead = racer.laps.Progress + back;
+            pace = new PaceKeeper(line, Player.car, car, Laps, back, level, sharp, jumps);
+        }
 
         public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill, float temper = 0f, bool sharp = false, bool ghosts = false)
         {
@@ -68,7 +80,7 @@ namespace ApexRacing
                 Vector3 spot = path.Point(index) - along * (back % path.spacing) + path.Side(index) * side + Vector3.up * 0.05f;
                 car.Place(spot, Quaternion.LookRotation(along, Vector3.up));
 
-                var racer = new Racer { car = car, name = isPlayer ? "Ты" : names[i], laps = new LapCounter(path, start), place = i + 1 };
+                var racer = new Racer { car = car, name = isPlayer ? "Ты" : names[i], laps = new LapCounter(path, start), place = i + 1, order = i };
                 if (isPlayer) racer.laps.gates = new Checkpoints(path, start);
                 racer.laps.Reset(spot);
                 if (isPlayer) Player = racer;
@@ -106,6 +118,7 @@ namespace ApexRacing
                 racer.laps.Step(dt, racer.car.transform.position);
                 racer.Note(Clock);
                 if (racer.finishTime <= 0f) racer.bestLap = racer.laps.BestLap;
+                if (pace != null && racer.brain != null) racer.brain.Cap = pace.Cap(racer.order, racer.laps.Progress, racer.ahead, Clock);
                 if (racer.laps.Lap <= Laps) continue;
                 if (racer.brain != null) racer.brain.Calm = true;
                 if (racer.finishTime <= 0f) racer.finishTime = Clock - racer.laps.LapTime;

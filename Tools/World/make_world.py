@@ -1,6 +1,7 @@
 # Холмы вокруг полигона, раллийная дорога, перевал, лесное и сельское кольца, поля, соединительные дороги, деревья, трава и камни.
 # Результат читает WorldBuilder.cs, поля и дороги между местами — Countryside.cs.
 # Запуск из корня проекта: python -P Tools/World/make_world.py [картинка для просмотра]
+# После него обязательно make_dragway.py: он ровняет террасу под драг-полосу.
 import os, re, sys
 import numpy as np
 from scipy import ndimage as nd

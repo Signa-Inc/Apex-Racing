@@ -70,7 +70,7 @@ namespace ApexRacing
         public static int Tidy(float points) => Mathf.RoundToInt(points / 100f) * 100;
 
         // Средний заезд дрифтера с таким мастерством: замерено на трассе.
-        private static readonly float[] Means = { 1650f, 6300f, 15700f, 24500f };
+        private static readonly float[] Means = { 1600f, 8100f, 13000f, 23300f };
         public static float DriftPoints(float skill)
         {
             int low = Mathf.Clamp((int)skill, 0, Means.Length - 2);

@@ -21,6 +21,13 @@ namespace ApexRacing
         public bool StabilityActive { get; private set; }
         public bool LaunchActive { get; private set; }
 
+        // То, что выбирает игрок. Остальное меняется на ходу само.
+        public (bool, bool, bool, bool) Choice
+        {
+            get => (abs, tractionControl, stability, startHelp);
+            set => (abs, tractionControl, stability, startHelp) = value;
+        }
+
         private const float AbsForesight = 0.02f; // с, насколько вперёд смотрит ABS
         private const float AbsRate = 18f;
         private float tractionLevel = 1f, tractionFactor = 1f;

@@ -148,7 +148,7 @@ namespace ApexRacing.EditorTools
         private static Texture2D Picture(string name) =>
             AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + name + ".jpg") ?? AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + name + ".png");
 
-        private static Material Surface(string name, string texture, Color tint, float tiling, float smoothness)
+        internal static Material Surface(string name, string texture, Color tint, float tiling, float smoothness)
         {
             Material material = ProvingGroundBuilder.Paint(name, tint, smoothness);
             material.SetTexture("_BaseMap", Picture(texture + "_diff"));

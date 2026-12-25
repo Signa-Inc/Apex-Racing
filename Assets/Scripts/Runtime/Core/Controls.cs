@@ -29,20 +29,32 @@ namespace ApexRacing
             New(Act.ShiftUp, "Передача выше", Key.E), New(Act.ShiftDown, "Передача ниже", Key.Q),
             New(Act.Gearbox, "Коробка: автомат или ручная", Key.T),
             New(Act.Headlights, "Фары", Key.H), New(Act.Horn, "Сигнал", Key.G),
-            New(Act.Camera, "Сменить камеру", Key.B), New(Act.LookBack, "Смотреть назад", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
+            New(Act.Camera, "Сменить камеру", Key.V), New(Act.LookBack, "Смотреть назад", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
             New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Реплей", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M)
         };
 
         private const string Prefix = "key-";
 
-        // До девятой версии камера была на C. Кто хоть раз менял клавиши, у того записана она: переводим на B, а C отдаём виду назад.
+        // До девятой версии камера была на C. Кто хоть раз менял клавиши, у того записана она: переводим на V, а C отдаём виду назад.
         static Controls()
         {
             if (DemoRun.Active) return;
             if (!PlayerPrefs.HasKey(Prefix + Act.Gearbox)) FindRoom(All, Act.Gearbox);
-            if (PlayerPrefs.HasKey(Prefix + Act.LookBack)) return;
-            Renew(All);
-            if (PlayerPrefs.HasKey(Prefix + Act.Camera)) Save();
+            bool saved = PlayerPrefs.HasKey(Prefix + Act.Camera), old = !PlayerPrefs.HasKey(Prefix + Act.LookBack);
+            if (old) Renew(All);
+            // С девятой версии по 12.1 камера была на B. Переводим один раз: кто потом сам вернёт B, у того она и останется.
+            if (!PlayerPrefs.HasKey(CameraMoved)) MoveCamera(All, Key.B);
+            PlayerPrefs.SetInt(CameraMoved, 1);
+            if (saved) Save();
+        }
+
+        private const string CameraMoved = "camera-on-v";
+
+        // Камера стоит на прежней клавише, а V никем не занята — ставим V.
+        public static void MoveCamera(Bind[] binds, Key from)
+        {
+            Bind camera = Array.Find(binds, b => b.act == Act.Camera);
+            if (camera.Key == from && !Array.Exists(binds, b => b.Key == Key.V)) camera.Key = Key.V;
         }
 
         // Новое действие появилось, а его клавишу игрок уже отдал другому: берём ближайшую свободную.
@@ -59,9 +71,9 @@ namespace ApexRacing
 
         public static void Renew(Bind[] binds)
         {
-            Bind camera = Array.Find(binds, b => b.act == Act.Camera), back = Array.Find(binds, b => b.act == Act.LookBack);
+            MoveCamera(binds, Key.C);
+            Bind back = Array.Find(binds, b => b.act == Act.LookBack);
             bool Taken(Key key, Bind me) => Array.Exists(binds, b => b != me && b.Key == key);
-            if (camera.Key == Key.C && !Taken(Key.B, camera)) camera.Key = Key.B;
             foreach (Key key in new[] { Key.C, Key.V, Key.X, Key.Z, Key.N, Key.B, Key.L, Key.K, Key.J })
             {
                 back.Key = key;

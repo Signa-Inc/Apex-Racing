@@ -361,7 +361,7 @@ namespace ApexRacing.Tests
             Assert.AreEqual(StoryParts.Stages, save.Current.stages[0]);
             Assert.AreEqual(0, save.NextPrice(0));
 
-            Assert.IsFalse(save.BuyCar(StoryBook.Car("supra")), "Supra продаётся со второй главы");
+            Assert.IsFalse(save.BuyCar(StoryBook.Car("supra")), "Zenith продаётся со второй главы");
             Assert.IsFalse(save.BuyCar(StoryBook.Car("m5e34")), "приз не продаётся");
             Assert.IsTrue(save.BuyCar(StoryBook.Car("ae86")));
             Assert.IsFalse(save.BuyCar(StoryBook.Car("ae86")), "вторая такая же не нужна");

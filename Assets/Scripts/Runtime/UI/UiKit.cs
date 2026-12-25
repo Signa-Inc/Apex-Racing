@@ -106,6 +106,9 @@ namespace ApexRacing
             title.style.marginRight = 12f;
             row.Add(title);
             Label value = Text("", size, Paper);
+            // На всю свободную ширину: ячейка впритык к тексту из-за округления обрезала имя.
+            value.style.flexGrow = 1f;
+            value.style.unityTextAlign = TextAnchor.UpperRight;
             value.style.flexShrink = 1f;
             Ellipsis(value);
             row.Add(value);

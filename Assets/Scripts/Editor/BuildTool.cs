@@ -23,6 +23,7 @@ namespace ApexRacing.EditorTools
 
             // Без заставки "Made with Unity".
             PlayerSettings.SplashScreen.show = false;
+            Physics.simulationMode = SimulationMode.FixedUpdate;      // проверки шагают физикой сами и могли оставить свой режим
             PlayerSettings.SplashScreen.showUnityLogo = false;
 
             PlayerSettings.colorSpace = ColorSpace.Linear;

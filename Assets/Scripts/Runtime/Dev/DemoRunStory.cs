@@ -140,8 +140,9 @@ namespace ApexRacing
         }
 
         // Все прямые сюжета на машинах с разными деталями: сходится ли расчёт с настоящим заездом. Часть 0 — заводская, дальше ступени.
-        private IEnumerator DragBench(int stage)
+        private IEnumerator StoryDrags(int stage)
         {
+            DragStunt.Forced[0] = DragStunt.Forced[1] = DragStunt.Kind.None;
             StoryMode story = session.story;
             foreach (StoryEvent one in StoryBook.Events.Where(e => e.kind == RaceKind.Drag && !e.side))
             {

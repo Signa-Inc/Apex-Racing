@@ -42,6 +42,7 @@ namespace ApexRacing
 
         // Стоим на старте: машина на ручнике, газ можно держать заранее.
         public bool Held { get; set; }
+        public bool NoSteer { get; set; }            // драг: машина едет только прямо
         public bool Drifting { get; private set; }
 
         // Заезд закончен: машина едет сама, клавиши её не трогают.
@@ -147,6 +148,7 @@ namespace ApexRacing
         {
             if (Keyboard.current == null || handsOff) return;
             float turn = (Controls.Held(Act.Right) ? 1f : 0f) - (Controls.Held(Act.Left) ? 1f : 0f);
+            if (NoSteer) turn = 0f;
             Drive(Time.fixedDeltaTime, Controls.Held(Act.Gas), Controls.Held(Act.Stop), turn, Controls.Held(Act.Handbrake));
             vehicle.nitro = Controls.Held(Act.Nitro);
         }

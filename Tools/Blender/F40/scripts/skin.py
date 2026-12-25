@@ -31,12 +31,35 @@ class Skin:
                         if q[1]>=0: return ((a[0]*(1-w)+b[0]*w)*(1-o)+q[0]*o,q[1])
                 return (a[0]*(1-w)+b[0]*w,a[1] if w<.5 else b[1]) if a[1]>=0 and b[1]>=0 else a if a[1]>=0 else b
         return self.raw(s,t)
-    def raw(self,s,t):
+    patches=()
+    # Ровная заплатка вместо рваной щели: многочлен по точкам вокруг и внутри, у края сходит на обмер.
+    def patch(self,box,avoid,deg=4,far=.045,keep=.020):
+        a,b,c,d=box; X=[];Y=[]; C=np.array([(a+c)/2,(b+d)/2]); K=max(c-a,d-b)/2; A=dense(np.array(avoid,float),.004)
+        for s in np.arange(a-far,c+far,.008):
+            for t in np.arange(b-far,d+far,.008):
+                if np.hypot(*(A-(s,t)).T).min()<keep: continue
+                z,f=self.raw0(s,t)
+                if f>=0 and self.R.c[f]==0: X.append((s,t)); Y.append(z)
+        X=(np.array(X)-C)/K; Y=np.array(Y); T=[(i,j) for i in range(deg+1) for j in range(deg+1-i)]; M=np.stack([X[:,0]**i*X[:,1]**j for i,j in T],1); k=np.linalg.lstsq(M,Y,rcond=None)[0]; e=Y-M@k
+        for _ in range(3): g=abs(e)<max(.0008,2.*np.median(abs(e))); k=np.linalg.lstsq(M[g],Y[g],rcond=None)[0]; e=Y-M@k
+        print('PATCH',len(Y),'err',float(np.median(abs(e))),float(np.percentile(abs(e),90))); self.patches=list(self.patches)+[(box,C,K,T,k)]
+    def raw0(self,s,t):
         o,d=self.ch.ray(s,t); h=self.R.t.ray_cast(o,d,self.far)
         return (h[3],h[2]) if h[0] else (float('nan'),-1)
+    def mix(self,s,t):
+        for box,C,K,T,k in self.patches:
+            e=min(s-box[0],box[2]-s,t-box[1],box[3]-t)
+            if e>0: x,y=(s-C[0])/K,(t-C[1])/K; w=min(1,e/.02); return w*w*(3-2*w),sum(c*x**i*y**j for (i,j),c in zip(T,k))
+        return 0,0
+    def raw(self,s,t):
+        z,f=self.raw0(s,t); w,p=self.mix(s,t)
+        return (z*(1-w)+p*w,f) if w and f>=0 else (z,f)
+    def flat(self,s,t):                 # нормаль заплатки по соседям
+        e=.004; q=[np.array(self.pos(s+a,t+b,self.raw(s+a,t+b)[0])) for a,b in((e,0),(-e,0),(0,e),(0,-e))]; n=np.cross(q[0]-q[1],q[2]-q[3]); n/=np.linalg.norm(n)+1e-12; return -n if n@np.array(self.ch.ray(s,t)[1])>0 else n
     def look(self,s,t):
         d,f=self.hit(s,t)
         if f<0: return d,f,np.zeros(3)
+        if self.mix(s,t)[0]>.02: return d,f,self.flat(s,t)
         o,r=self.ch.ray(s,t); n=self.R.normal((o[0]+r[0]*d,o[1]+r[1]*d,o[2]+r[2]*d),f)
         return d,f,(-n if n@np.array(r)>0 else n)
     def scan(self):
@@ -54,6 +77,11 @@ class Skin:
         T=self.R.V[self.R.F[P]]; e0=T[...,1,:]-T[...,0,:]; e1=T[...,2,:]-T[...,0,:]; e2=X-T[...,0,:]; dt=lambda a,b:(a*b).sum(-1)
         a,b,c,d,e=dt(e0,e0),dt(e0,e1),dt(e1,e1),dt(e2,e0),dt(e2,e1); q=a*c-b*b; q[abs(q)<1e-16]=1.; v=((c*d-b*e)/q)[...,None]; w=((a*e-b*d)/q)[...,None]
         n=self.R.nn[P]; n=n[...,0,:]*(1-v-w)+n[...,1,:]*v+n[...,2,:]*w; n/=np.linalg.norm(n,axis=-1,keepdims=True)+1e-12; n*=-np.sign(dt(n,Y))[...,None]; n[P<0]=0; self.Nn=n
+        for box,*_ in self.patches:
+            for j in range(max(0,int((box[1]-self.b0)/st)),min(self.nb,int((box[3]-self.b0)/st)+1)):
+                for i in range(max(0,int((box[0]-self.a0)/st)),min(self.na,int((box[2]-self.a0)/st)+1)):
+                    s,y=self.a0+(i+.5)*st,self.b0+(j+.5)*st
+                    if P[j,i]>=0 and self.mix(s,y)[0]>.02: D[j,i]=self.raw(s,y)[0]; n[j,i]=self.flat(s,y)
         self.D=D; self.P=P; self.C=self.R.c[P]; self.I=self.R.i[P]; return self
     def pos(self,s,t,d,up=0.):
         o,r=self.ch.ray(s,t); d-=up; return (o[0]+r[0]*d,o[1]+r[1]*d,o[2]+r[2]*d)

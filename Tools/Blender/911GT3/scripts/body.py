@@ -22,9 +22,8 @@ def deck(x,y):
         return ip(y,[(-800,851),(-500,854),(-100,869),(350,883),(630,879),(850,872),(1050,878)])
     if y<-700 and x<530:
         z=bonnet(x,y)
-        if -2060<y<-1000:
-            s=smooth((-y-1010)/920)
-            z-=s*11*smooth((x-102)/24)*(1-smooth((x-333)/55))
+        f=smooth((y-seam(-1,x)-8)/65)*(1-smooth((y+1950)/870))
+        z-=f*12*smooth((x-99)/23)*(1-smooth((x-335)/46))
         return z
     z=zref(x,y)
     if -1970<y<-1400 and x>=740:
@@ -64,37 +63,70 @@ cols=[0,55,98,108,119,164,218,276,330,358,382,409,443,478,510,540,568,596,625,65
 us=[0,.12,.24,.36,.48,.6,.71,.81,.9,1]
 def crown(s,x,t):
     y=mix(seam(s,x),front if s<0 else rear,t)
-    if s<0:z=deck(x,y)
-    else:
-        z=tz(x,y,ip(y,[(1700,995),(1800,955),(1900,920),(2000,896),(2180,888)])-.00022*x*x)
-        if x>470:z=zref(x,y)
-        if x<555 and y>1840:
-            z=ip(y+.00033*x*x,[(1840,939),(1940,907),(1980,895),(2040,882),(2100,886),(2160,897),(2220,908)])-.00006*x*x
-        if x>500:z=mix(z,deck(x,y),smooth((x-500)/80))
-    if s>0:
-        if x>400 and y>1700 and z>975:z=935-.00022*x*x
-        q=smooth((x-475)/180)
-        z=mix(z,edgez(s,x)+(deck(x,1700)-edgez(s,x))*t,q*.75)
-    if t<.05:z=mix(edgez(s,x),z,t/.05)
-    if s>0 and x<625:
-        f=1-smooth((x-395)/230)
-        # Reverse sweep of the integral ducktail above the light guide.
-        ztail=ip(t,[(0,795),(.025,811),(.05,835),(.11,890),(.18,908),(.31,888),(.47,882)])-.000064*x*x
-        dy=ip(t,[(0,0),(.025,-3),(.05,-1),(.11,72),(.18,118),(.31,86),(.47,30),(.61,0)])
-        z=mix(z,ztail,f*(1-smooth((t-.31)/.20)))
-        y+=f*dy
-    if t==1:z=deck(x,y)
-    return (x,y,z)
+    if s<0:
+        z=deck(x,y)
+        if t<.05:z=mix(edgez(s,x),z,t/.05)
+        if t==1:z=deck(x,y)
+        return x,y,z
+    # Folded section with a narrow underside reveal and a rounded trailing edge.
+    prof=[(0,0,795),(.025,4,802),(.05,3,814),(.11,-13,816),(.18,-13,851),
+          (.31,21,866),(.39,31,884),(.43,30,896),(.47,22,902),(.55,0,901),
+          (.61,-64,887),(.7,-135,884),(.76,-219,903),(.9,-365,938),(1,-490,995)]
+    dz=ip(t,[(a,h) for a,d,h in prof])
+    dy=ip(t,[(a,d) for a,d,h in prof])
+    k=1-smooth((x-420)/195)
+    z0=edgez(s,x)
+    zend=deck(x,1700)
+    if x<479:zend=983-.000155*x*x
+    v=ip(t,[(0,0),(.11,.085),(.31,.24),(.47,.37),(.61,.49),(.76,.64),(.9,.84),(1,1)])
+    blend=mix(z0,zend,v)+sin(pi*v)*max(0,24-(x-540)*.09)
+    y=mix(mix(seam(s,x),1700,v),seam(s,x)+dy*(seam(s,x)-1700)/490,k)
+    z=mix(blend,z0+(dz-795)*(1-.14*(x/545)**2),k)
+    if .025<=t<=.39:
+        # Fade out the undercut before the outer wing.
+        f=smooth((x-351)/55)
+        y=mix(y,seam(s,x)+k*ip(t,[(.025,4),(.05,5),(.11,7),(.18,10),(.31,17),(.39,23)])-(1-k)*v*(seam(s,x)-1700),f)
+    z=mix(z,zend,smooth((t-.86)/.14))
+    if t>=.76 and x<460:z=min(z,1000-.34*(y-1640)-.000153*x*x)
+    return x,y,z
 def endcap(s):
     y=front if s<0 else rear
     tr=[0,.025,.05,.11,.18,.31,.47,.61,.76,.9,1]
+    if s>0:tr=[0,.025,.05,.11,.18,.31,.39,.43,.47,.55,.61,.7,.76,.9,1]
     rows=[[crown(s,x,t) for x in cols] for t in tr]
-    grid(P,rows,s>0)
+    if s>0:
+        for j,x in [(2,382),(3,377),(4,358),(5,346)]:
+            rows[j][10]=crown(1,x,tr[j])
+            if j in (4,5):rows[j][9]=crown(1,338,tr[j])
+            xx,yy,zz=rows[j][10]
+            rows[j][10]=(xx,seam(1,xx)+[0,0,3,4,10,19][j],zz)
+        grid(lambda i,j:K if 2<=j<=4 and i<10 else P,rows,True)
+    else:
+        # The opening shares its perimeter vertices with the surrounding bonnet.
+        panel=[row[:13] for row in rows]
+        for j,row in enumerate(panel):
+            for i,(x,y,z) in enumerate(row):
+                if not 1<=j<=7 or i>=12:continue
+                q=1-smooth((x-362)/81)
+                y=mix(y,seam(-1,x)+[0,12,25,38,47,105,117,185][j],q)
+                if i in (3,9) and j in (4,5):y+=6 if j==4 else -6
+                if i==3:x+=5
+                if i==9:x+=3
+                row[i]=(x,y,deck(x,y))
+        grid(P,panel,skip=lambda i,j:j==4 and 3<=i<9)
+        loop=panel[4][3:10]+panel[5][3:10][::-1]
+        def inset(d,dz):
+            return [(mix(x,236,d/126),mix(y,seam(-1,x)+76,d/29),z+dz) for x,y,z in loop]
+        grid(K,[loop,inset(2,-2),inset(4,-11)],loop=True)
+        floor=[(x,y,512+.32*(y+2024)) for x,y,z in inset(5,-29)]
+        grid(K,[inset(4,-11),floor,[(236,-2024,512)]*len(loop)],loop=True,flat=True)
+
     # Shoulder wraps down toward the outer bumper corner.
     def outer(u):
         z=edgez(s,740)
         x=XZ(s,u,z)
         yy=mix(seam(s,740),y,u*(.55+.45*u))
+        if s<0:yy=ip(x,[(740,-1870),(780,-1835),(815,-1786),(845,-1731),(edgeX(front,z),front)])
         if yy==None or (yy-y)*s<0:yy=mix(seam(s,740),y,u)
         return (x,yy if u and u<1 else (y if u else seam(s,740)),z)
     def flank(t,u):
@@ -105,7 +137,7 @@ def endcap(s):
         if s<0:
             z+=40*sin(pi*u)*sin(pi*t)
         return (x,yy,z)
-    grid(P,[[flank(t,u) for u in us] for t in tr],s>0)
+    if s>0:grid(P,[[flank(t,u) for u in us] for t in tr],s>0)
     return rows,outer
 frows,fouter=endcap(-1)
 rrows,router=endcap(1)
@@ -171,12 +203,17 @@ for patch in intervals:
                 rows[i]=row[:16]+[tuple(mix(a,b,t) for a,b in zip(row[15],row[16])) for t in [.25,.5,.75]]+row[16:]
     # Preserve the cut edges while spacing the intermediate shoulder loops.
     rows=[[p for i,p in enumerate(row) if i not in (2,6,12,16)] for row in rows]
-    grid(P,rows)
+    if patch is intervals[2]:
+        idx=patch.index((-550,180))
+        joinrow=rows[idx]
+        grid(P,rows[idx:])
+    elif patch is intervals[-1] or patch is ra:grid(P,rows)
     # A short return closes each end of the fender onto the bumper.
-    if patch is intervals[0] or patch is intervals[-1]:
+    if patch is intervals[-1]:
         edge=rows[0 if patch is intervals[0] else -1]
         s=-1 if patch is intervals[0] else 1
-        grid(P,[edge,[(x-5,y+13*s,z-4) for x,y,z in edge]],s>0)
+        grid(P,[edge,[(x-12,y+10*s,z-3) for x,y,z in edge]],True)
+        grid(K,[[(x-39,1649,z) for x,y,z in edge],[(x-31,1724,z) for x,y,z in edge]])
 for c,r,h in [(-1199,395,341),(1258,399,376)]:
     path1=[shoulder(y,z)[-1] for y,z in arch(c,r,h)]
     for j in [0,-1]:
@@ -185,12 +222,21 @@ for c,r,h in [(-1199,395,341),(1258,399,376)]:
         extra=[p for p in lower if p[2]<h]
         if not j:path1=extra[::-1]+path1
         else:path1+=extra
-    grid(P,[path1,[(x-9,y,z) for x,y,z in path1]],True)
-    grid(K,[[(x-9,y,z) for x,y,z in path1],[(570,y,z) for x,y,z in path1]],True)
-    grid(K,[[(570,y,z) for x,y,z in path1],[(570,c+(y-c)*.95,119) for x,y,z in path1]],True)
+    def liner(p,d):
+        x,y,z=p
+        return (x-d,c+(y-c)*.973,z-.027*max(0,z-h))
+    grid(K,[path1,[liner(p,8) for p in path1]],True)
+    # Downturned lip and the two lower flaps bridge the liner to the floor.
+    for index in (0,-1):
+        x,y,z=liner(path1[index],8)
+        grid(K,[[(b,y,a) for b in [564,x-13]] for a in [118,z+10]],index==0)
+        grid(K,[[(570,y,a),(570,c,a)] for a in [117,z+5]],index!=0)
+    grid(K,[[liner(p,8) for p in path1],[(570,y,z) for _,y,z in map(lambda p:liner(p,8),path1)]],True)
+    grid(K,[[(570,y,z) for _,y,z in map(lambda p:liner(p,8),path1)],[(570,c,119)]*len(path1)],True)
 # Upper centre band with curved boundaries for the front and back glass.
 def surface(x,y):
     z=deck(x,y)
+    if y>=rearbase(x) and x<480:z=min(z,1000-.34*(y-1640)-.000153*x*x)
     if -990<y<-565 and x<720:
         q=y+864-.00051*x*x
         if q<0:z=ip(y+.00051*x*x,[(-1030,871),(-995,876),(-900,875),(-864,882)])-.000052*x*x
@@ -207,14 +253,15 @@ def band(a,b,n,mat=P):
             y=mix(a(x),b(x),t)
             row.append(surface(x,y))
         rows.append(row)
-    grid(mat,rows)
+    grid(mat,[row[:13] for row in rows])
     return rows
 # Glass patches are bounded by parametric rails, independent of reference tessellation.
 def rail(x):return -866+.00051*x*x
 def roof(x):return -174+.00019*x*x
 def rearwin(x):return 933+.000025*x*x
 def rearbase(x):return 1660-.00031*x*x
-band(lambda x:front,rail,11)
+hoodrows=band(lambda x:front,rail,11)
+run('fender.py')
 def greenhouse():
     # Outer A pillar, cant rail and quarter light share a lateral surface.
     central=[];flank=[];beltline=[]

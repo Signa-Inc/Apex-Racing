@@ -153,6 +153,53 @@ namespace ApexRacing
             return time;
         }
 
+        // Идеальный проезд: с какой скоростью и за какое время машина пройдёт каждую точку трассы, если водитель нигде не ошибётся.
+        // Поворотам верим плану, на прямых считаем мотор, передачи, закись, воздух и уклон. from — откуда едем, standing — с места.
+        public void Perfect(CarSpec car, float boost, float side, float skill, int from, bool standing, float[] times, float[] speeds)
+        {
+            const float dt = 0.02f, air = 0.6f;
+            float[] plan = PlanSpeed(car, side, skill);
+            float mass = car.body.mass, radius = car.rear.tire.radius, nitro = car.nitro.seconds, shift = 0f, time = 0f;
+            float peak = car.engine.PeakPower(out _) * 735.5f * car.gearbox.efficiency, speed = standing ? 0f : plan[Wrap(from)];
+            float wheels = 2f * (car.front.tire.inertia / (car.front.tire.radius * car.front.tire.radius) + car.rear.tire.inertia / (radius * radius));
+            float[] gears = car.gearbox.forwardRatios;
+            float Turn(int index) => gears[index] * car.gearbox.finalDrive / radius;
+            float Top(int index) => car.engine.limiterRpm * Mathf.PI / 30f / Turn(index);
+            int gear = 0;
+            while (gear < gears.Length - 1 && speed > Top(gear) * 0.97f) gear++;
+            for (int k = 0; k < Count; k++)
+            {
+                int a = Wrap(from + k), b = Wrap(from + k + 1);
+                times[k] = time;
+                speeds[k] = speed;
+                float length = Vector3.Distance(points[a], points[b]), hill = (path.points[b].y - path.points[a].y) / Mathf.Max(0.5f, length), way = 0f;
+                while (way < length)
+                {
+                    float grip = Grip(car, boost, 1f, speed), bend = speed * speed * Mathf.Abs(curvature[a]);
+                    float hold = Mathf.Sqrt(Mathf.Max(0.05f, 1f - bend * bend / Mathf.Max(1f, Mathf.Pow(Grip(car, side, 1f, speed), 2f)))) * grip * 0.75f;
+                    float rpm = Mathf.Max(car.gearbox.launchRpm, speed * Turn(gear) * 30f / Mathf.PI);
+                    float force = car.engine.TorqueAt(rpm) * car.gearbox.efficiency * Turn(gear);
+                    if (speed > 25f && nitro > 0f && car.nitro.power > 0f && plan[a] > speed + 6f)
+                    {
+                        force += Mathf.Min(peak, car.nitro.power * 735.5f) / speed;
+                        nitro -= dt;
+                    }
+                    if (shift > 0f) { shift -= dt; force = 0f; }
+                    if (gear == gears.Length - 1 && speed >= Top(gear)) force = 0f;
+                    force = Mathf.Min(force, hold * mass) - air * speed * speed * car.aero.dragArea - mass * 9.81f * (0.013f + hill);
+                    speed += force / (mass + wheels + car.engine.inertia * Turn(gear) * Turn(gear)) * dt;
+                    speed = Mathf.Clamp(speed, 1f, Mathf.Lerp(plan[a], plan[b], way / length));
+                    way += speed * dt;
+                    time += dt;
+                    while (gear < gears.Length - 1 && speed > Top(gear) * 0.97f) { gear++; shift = car.gearbox.shiftTime; }
+                    while (gear > 0 && speed < Top(gear - 1) * 0.8f) gear--;
+                }
+                time -= (way - length) / Mathf.Max(1f, speed);
+            }
+            times[Count] = time;
+            speeds[Count] = speed;
+        }
+
         // На грунте машина скользит дольше, поэтому берём запас.
         private float Grip(CarSpec car, float boost, float skill, float speed) => Vehicle.Firmness(path.grip, boost) * (path.grip < 0.9f ? 0.8f : 1f) * skill * 0.88f * 9.81f * Vehicle.CorneringGrip(car, speed);
     }

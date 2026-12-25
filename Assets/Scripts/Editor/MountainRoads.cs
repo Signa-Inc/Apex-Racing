@@ -31,6 +31,7 @@ namespace ApexRacing.EditorTools
             height = 0f;
             foreach (TrackPath main in Mains)
             {
+                if (main.open && !DragwayBuilder.AtWay(p)) continue;        // съезд идёт рядом с драг-полосой, но ниже: её высота важна только у проёма
                 int i = main.NearestIndex(p);
                 Vector3 off = p - main.Point(i);
                 float along = Vector3.Dot(off, main.Direction(i)), across = Mathf.Abs(Vector3.Dot(off, main.Side(i)));

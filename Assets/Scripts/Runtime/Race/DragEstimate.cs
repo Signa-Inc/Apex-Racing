@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Прикидка времени на четверти мили без настоящего заезда. Нужна, чтобы подобрать сопернику мощность под машину игрока.
+    // Прикидка времени в драге без настоящего заезда. Нужна, чтобы подобрать сопернику мощность под машину игрока.
     public static class DragEstimate
     {
         private const float Honest = 0.985f;             // настолько настоящий заезд быстрее прикидки: проверено на всех машинах
@@ -16,7 +16,7 @@ namespace ApexRacing
             float radius = car.rear.tire.radius, share = car.driveline.frontShare, pull = 0f;
             float wheels = 2f * (car.front.tire.inertia / (car.front.tire.radius * car.front.tire.radius) + car.rear.tire.inertia / (radius * radius));
             float Top(int index) => car.engine.limiterRpm * Mathf.PI / 30f / (car.gearbox.forwardRatios[index] * car.gearbox.finalDrive) * radius;
-            while (way < distance && time < 40f)
+            while (way < distance && time < 70f)
             {
                 // Под разгоном вес уходит назад: заднему приводу это помогает.
                 float moved = mass * pull * car.body.centerOfMassHeight / car.body.wheelbase;
@@ -41,6 +41,8 @@ namespace ApexRacing
                     shift -= dt;
                     force = 0f;
                 }
+                bool last = gear == car.gearbox.forwardRatios.Length - 1;
+                if (last && speed >= Top(gear)) force = 0f;          // выше оборотов не прыгнешь
                 force = Mathf.Min(force, grip) - air * car.aero.dragArea - weight * 0.013f;
                 // Колёса и маховик тоже надо раскрутить: на первой передаче это как лишняя сотня килограммов.
                 float turn = car.gearbox.forwardRatios[gear] * car.gearbox.finalDrive / radius;
@@ -62,13 +64,13 @@ namespace ApexRacing
             load * tire.gripLong * Mathf.Clamp(1f - tire.loadSensitivity * (load * 0.5f / (tire.nominalLoad * tire.width / 0.205f) - 1f), 0.55f, 1.12f);
 
         // Настройка соперника, с которой он проезжает четверть за нужное время.
-        public static CarSpec Match(CarInfo info, float target, float gripBoost)
+        public static CarSpec Match(CarInfo info, float target, float gripBoost, float distance = 402.34f)
         {
             CarSetup best = null;
             float closest = float.MaxValue;
             foreach (int preset in new[] { 0, 1 })
             {
-                float off = Mathf.Abs(Time(info.Presets[preset].Build(info.Stock), gripBoost) - target);
+                float off = Mathf.Abs(Time(info.Presets[preset].Build(info.Stock), gripBoost, distance) - target);
                 if (off >= closest) continue;
                 closest = off;
                 best = info.Presets[preset];
@@ -77,7 +79,7 @@ namespace ApexRacing
             for (int i = 0; i < 11; i++)
             {
                 float middle = (low + high) * 0.5f;
-                if (Time(Prepare(best.Build(info.Stock), middle), gripBoost) > target) low = middle;
+                if (Time(Prepare(best.Build(info.Stock), middle), gripBoost, distance) > target) low = middle;
                 else high = middle;
             }
             return Prepare(best.Build(info.Stock), (low + high) * 0.5f);

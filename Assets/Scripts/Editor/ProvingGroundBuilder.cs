@@ -41,7 +41,7 @@ namespace ApexRacing.EditorTools
             new Vector2(-324, -170)
         };
 
-        private static readonly string[] LinkNames = { "south", "north", "valley", "field", "grove", "hills" };
+        private static readonly string[] LinkNames = { "south", "north", "valley", "field", "grove", "hills", "stripway" };
 
         private static District Name(string title, float x, float z) => new District { title = title, place = new Vector3(x, 0f, z) };
 
@@ -114,7 +114,10 @@ namespace ApexRacing.EditorTools
             var notes = session.gameObject.AddComponent<RallyHud>();
             notes.session = session;
             session.city = CityBuilder.Build(dayTime, lamps, session);
-            MountainRoads.Mains.AddRange(new[] { path, course.Path, rally.path });
+            TrackPath dragway = session.dragway = DragwayBuilder.Path();
+            MountainRoads.Mains.AddRange(new[] { path, course.Path, rally.path, dragway });
+            DragwayBuilder.Build(dragway, lamps, session.race);
+            session.race.tree = BuildDragTree(DragwayBuilder.StartLine + Vector3.forward * 9f);
             TrackPath pass = MountainRoads.Build("pass", 9.2f, false, rally.terrain, WorldBuilder.Read<float>("pass"));
             TrackPath forest = MountainRoads.Build("forest", 11.2f, true, rally.terrain, WorldBuilder.Read<float>("forest"));
             TrackPath country = MountainRoads.Build("country", 8.8f, false, rally.terrain, WorldBuilder.Read<float>("country"));
@@ -136,7 +139,7 @@ namespace ApexRacing.EditorTools
             {
                 Name("Полигон", 170f, 420f), Name("Дрифт-трасса", -520f, 230f), Name("Деловой центр", 1290f, 170f), Name("Старый город", 850f, -10f),
                 Name("Пригород", 950f, -340f), Name("Промзона", 1510f, -340f), Name("Поля", 1540f, -960f), Name("Деревня", 1590f, -1400f),
-                Name("Перевал", 160f, -960f), Name("Лес", -1230f, -60f), Name("Холмы", 620f, 1330f), Name("Озеро", -940f, 1520f)
+                Name("Перевал", 160f, -960f), Name("Лес", -1230f, -60f), Name("Холмы", 620f, 1330f), Name("Озеро", -940f, 1520f), Name("Драг-полоса", 2030f, -300f)
             };
             dayTime.trackLamps = lamps.ToArray();
             dayTime.wetRoads = wetRoads.ToArray();
@@ -152,9 +155,8 @@ namespace ApexRacing.EditorTools
         private static TrackPath BuildRoad()
         {
             var paint = new MeshTools();
-            // Отметки каждые 100 м и финиш четверти мили.
+            // Отметки каждые 100 м.
             for (int i = 1; i <= 7; i++) paint.Flat(new Vector3(0f, 0.013f, -15f + i * 100f), 2.2f, 0.25f);
-            paint.Flat(new Vector3(0f, 0.014f, -15f + 402.3f), RoadWidth - 1.2f, 0.6f);
             StartLine(paint, new Vector3(0f, 0.014f, -15f));
             return BuildTrack("Track", "", Loop, paint);
         }
@@ -469,8 +471,6 @@ namespace ApexRacing.EditorTools
             mesh.Quad(d, c, b, a, Vector2.right, Vector2.one, Vector2.up, Vector2.zero);
         }
 
-        private static GameObject dragFinish;
-
         private static void BuildScenery()
         {
             var parent = new GameObject("Scenery").transform;
@@ -486,23 +486,6 @@ namespace ApexRacing.EditorTools
             Block(parent, "Gantry Top", dark, new Vector3(0f, 6.7f, -14f), new Vector3(17.7f, 1.3f, 0.7f));
             Block(parent, "Gantry Stripe", orange, new Vector3(0f, 5.95f, -14f), new Vector3(17.7f, 0.16f, 0.74f));
             PropMaker.FinishSign(parent, new Vector3(0f, 6.7f, -14f), 1.2f, true);
-
-            // Финиш четверти мили: арка стоит только на время драга, на круге она сбивала бы с толку.
-            var end = new GameObject("Drag Finish").transform;
-            const float line = -15f + 402.34f;
-            foreach (float x in new[] { -8.6f, 8.6f }) Block(end, "Post", steel, new Vector3(x, 3.6f, line), new Vector3(0.5f, 7.2f, 0.5f));
-            Block(end, "Top", dark, new Vector3(0f, 6.7f, line), new Vector3(17.7f, 1.7f, 0.7f));
-            Block(end, "Stripe", orange, new Vector3(0f, 5.75f, line), new Vector3(17.7f, 0.2f, 0.74f));
-            PropMaker.FinishSign(end, new Vector3(0f, 6.7f, line), 1.6f, false);
-            // Клетка во всю ширину дороги видна издалека.
-            var cells = new MeshTools();
-            for (int x = 0; x < 12; x++)
-                for (int z = 0; z < 4; z++)
-                    if ((x + z) % 2 == 0) cells.Flat(new Vector3(-5.5f + x, 0.016f, line - 1.5f + z), 1f, 1f);
-            PropMaker.Shape(end, "Checkers", cells.Save("DragFinishLine"), Vector3.zero, Quaternion.identity, PropMaker.White);
-            end.gameObject.AddComponent<Solid>().matter = Matter.Metal;
-            end.gameObject.SetActive(false);
-            dragFinish = end.gameObject;
 
             // Боксы справа от старта.
             for (int i = 0; i < 6; i++)
@@ -596,7 +579,7 @@ namespace ApexRacing.EditorTools
         }
 
         // Трибуна со зрителями. Лицом смотрит по +Z своего поворота.
-        private static void Grandstand(Transform parent, Vector3 place, float turn, int seed)
+        public static void Grandstand(Transform parent, Vector3 place, float turn, int seed)
         {
             const int rows = 9, seats = 44;
             var random = new System.Random(seed);
@@ -633,7 +616,7 @@ namespace ApexRacing.EditorTools
             foreach (float x in new[] { -wide * 0.5f, -wide * 0.17f, wide * 0.17f, wide * 0.5f }) PropMaker.Box(stand, new Vector3(x, 3.9f, back), new Vector3(0.24f, 7.8f, 0.24f), Quaternion.identity, 3);
             for (int k = 0; k < 6; k++) PropMaker.Box(stand, new Vector3((k - 2.5f) * wide / 6f, 0.62f, 0.5f), new Vector3(wide / 6f - 0.06f, 1.2f, 0.08f), Quaternion.identity, 3, PropMaker.Banner(k + seed), 4);
 
-            Material concrete = Textured("StandConcrete", "painted_concrete", new Color(0.62f, 0.62f, 0.62f), 0.4f, 1f);
+            Material concrete = Textured("StandConcrete", "painted_concrete", new Color(0.92f, 0.63f, 0.84f), 0.4f, 1f)      /* картинка сама зелёная */;
             GameObject item = CreateMesh("Grandstand", stand.Save("Grandstand" + seed), null, null, concrete, Paint("SeatRed", new Color(0.55f, 0.05f, 0.04f), 0.4f), Paint("SeatWhite", new Color(0.7f, 0.7f, 0.68f), 0.4f), PropMaker.Dark, PropMaker.Ads());
             item.transform.SetPositionAndRotation(place, Quaternion.Euler(0f, turn, 0f));
             item.transform.SetParent(parent);
@@ -653,7 +636,7 @@ namespace ApexRacing.EditorTools
         }
 
         // Мачты освещения за ограждением вдоль всей трассы. Ночью светят, а включает их DayTime.
-        private static void BuildMasts(TrackPath path, int every, List<Light> lamps)
+        public static void BuildMasts(TrackPath path, int every, List<Light> lamps)
         {
             var parent = new GameObject("Masts").transform;
             Material steel = Metal("MastSteel", new Color(0.4f, 0.42f, 0.45f), 0.45f);
@@ -966,8 +949,6 @@ namespace ApexRacing.EditorTools
                 race.rivals[i].name = "Rival " + (i + 1);
             }
             dayTime.otherCars = race.rivals.Select(rival => rival.GetComponent<CarVisual>()).ToArray();
-            race.dragFinish = dragFinish;
-            race.tree = BuildDragTree(new Vector3(0f, 0f, race.startLine.z + 9f));
 
             var flags = new GameObject("Checkpoint Flags").AddComponent<GateFlags>();
             flags.session = session;
@@ -1122,7 +1103,7 @@ namespace ApexRacing.EditorTools
             return material;
         }
 
-        private static GameObject CreateMesh(string name, Mesh mesh, float? grip, float? drag, params Material[] materials)
+        public static GameObject CreateMesh(string name, Mesh mesh, float? grip, float? drag, params Material[] materials)
         {
             var item = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer)) { isStatic = true };
             item.GetComponent<MeshFilter>().sharedMesh = mesh;

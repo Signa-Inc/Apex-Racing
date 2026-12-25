@@ -52,7 +52,9 @@ namespace ApexRacing
             {
                 if (Array.IndexOf(Modes, arg) < 0) continue;
                 quiet = arg != "-demo" && arg != "-benchmark";
-                SetupStore.Folder = Path.Combine(Application.temporaryCachePath, "TestSetups", Guid.NewGuid().ToString("N"));
+                // -saves <папка> — общая папка для двух запусков подряд: так проверяем, что игра помнит после выхода.
+                int saves = Array.IndexOf(all, "-saves");
+                SetupStore.Folder = saves >= 0 ? all[saves + 1] : Path.Combine(Application.temporaryCachePath, "TestSetups", Guid.NewGuid().ToString("N"));
                 return;
             }
         }

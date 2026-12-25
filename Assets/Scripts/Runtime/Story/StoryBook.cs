@@ -75,12 +75,12 @@ namespace ApexRacing
             new StoryPerson { id = "rita", name = "Рита", car = "vaz2107", about = "Механик. Знает каждую машину в долине" },
             new StoryPerson { id = "kostya", name = "Костя", car = "vaz2107", about = "Ездит на дедушкиной «семёрке» и всем доволен" },
             new StoryPerson { id = "dina", name = "Дина", car = "ae86", about = "Старты отрабатывает по секундомеру" },
-            new StoryPerson { id = "timur", name = "Тимур", car = "s15", about = "Уверен, что его Silvia в городе главная" },
+            new StoryPerson { id = "timur", name = "Тимур", car = "s15", about = "Уверен, что его Sylph в городе главная" },
             new StoryPerson { id = "zhanna", name = "Жанна", car = "supra", about = "Говорит мало, тормозит поздно" },
             new StoryPerson { id = "arsen", name = "Арсен", car = "m5e34", about = "Хозяин старого города. Двадцать лет на одной машине" },
             new StoryPerson { id = "yura", name = "Юра", car = "vaz2107", about = "Учит дрифту всех, кто спросит" },
             new StoryPerson { id = "sonya", name = "Соня", car = "ae86", about = "В наушниках даже за рулём" },
-            new StoryPerson { id = "gleb", name = "Глеб", car = "supra", about = "Молчит. Зато Supra у него громкая" },
+            new StoryPerson { id = "gleb", name = "Глеб", car = "supra", about = "Молчит. Зато Zenith у него громкая" },
             new StoryPerson { id = "mila", name = "Мила", car = "s15", about = "Проходит ближе всех к отбойнику" },
             new StoryPerson { id = "fox", name = "Лис", car = "rx7", about = "Шутит, никуда не торопится, в заносе не ошибается" },
             new StoryPerson { id = "mitya", name = "Митя", car = "vaz2107", about = "Первый парень на деревне и последний, кто моет машину" },
@@ -132,7 +132,7 @@ namespace ApexRacing
                 next = "Старый город твой. Лис ждёт на дрифт-трассе",
                 intro = new[]
                 {
-                    Say("rita", "Привет. Я Рита, это мой гараж. Место для твоей Silvia есть, а денег у тебя, вижу, немного"),
+                    Say("rita", "Привет. Я Рита, это мой гараж. Место для твоей Sylph есть, а денег у тебя, вижу, немного"),
                     Say("rita", "В долине каждый район живёт своими гонками. Здесь, в старом городе, главный Арсен. Просто так он с новичком не поедет"),
                     Say("rita", "Сначала обгони его людей, они едут по очереди. За победы платят. Деньги неси в мастерскую: на заводской машине до Арсена не доехать")
                 },
@@ -156,9 +156,9 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "town-3", title = "Чья Silvia быстрее", rival = "timur", kind = RaceKind.Circuit, course = "city", day = 1, power = 0.8f, realLag = -0.008f, real = 0.851f, hand = 0.869f, lag = 0.003f, temper = 0.4f, reward = 4000,
+                        id = "town-3", title = "Чья Sylph быстрее", rival = "timur", kind = RaceKind.Circuit, course = "city", day = 1, power = 0.8f, realLag = -0.008f, real = 0.851f, hand = 0.869f, lag = 0.003f, temper = 0.4f, reward = 4000,
                         about = "Круг по городу на закате, один на один",
-                        before = new[] { Say("timur", "Тоже Silvia? Смешно. В этом городе одна настоящая, и она моя"), Say("rita", "Машины у вас одинаковые. Выиграет тот, у кого лучше детали и холоднее голова") },
+                        before = new[] { Say("timur", "Тоже Sylph? Смешно. В этом городе одна настоящая, и она моя"), Say("rita", "Машины у вас одинаковые. Выиграет тот, у кого лучше детали и холоднее голова") },
                         won = new[] { Say("timur", "Мне просто светофор помешал. Ладно, ладно. Ты в порядке") },
                         lost = new[] { Say("timur", "Говорю же, одна настоящая. Приходи, когда поменяешь мотор") }
                     },
@@ -166,7 +166,7 @@ namespace ApexRacing
                     {
                         id = "town-4", title = "Без слов", rival = "zhanna", kind = RaceKind.Drag, day = 2, power = 1.11f, start = 0.3f, reward = 5000,
                         about = "Ночной драг на четверть мили",
-                        before = new[] { Say("zhanna", "Одна попытка. Не опаздывай на зелёный"), Say("rita", "У её Supra длинное дыхание, к концу прямой она догоняет. Уходи вперёд сразу") },
+                        before = new[] { Say("zhanna", "Одна попытка. Не опаздывай на зелёный"), Say("rita", "У её Zenith длинное дыхание, к концу прямой она догоняет. Уходи вперёд сразу") },
                         won = new[] { Say("zhanna", "Хорошо"), Say("rita", "Это она тебя похвалила. От неё и такого не дождёшься") },
                         lost = new[] { Say("zhanna", "Рано") }
                     },
@@ -189,7 +189,7 @@ namespace ApexRacing
                     new StoryEvent
                     {
                         id = "town-7", title = "Арсен. Ночной город", rival = "arsen", kind = RaceKind.Circuit, course = "city", laps = 2, day = 2, power = 2f, realLag = -0.012f, real = 0.893f, hand = 1.033f, lag = 0.038f, temper = 0.8f, reward = 15000, boss = true,
-                        prize = "m5e34", prizeStage = 1f, about = "Босс района, второй заезд: два круга по ночному городу. Приз – его BMW M5",
+                        prize = "m5e34", prizeStage = 1f, about = "Босс района, второй заезд: два круга по ночному городу. Приз – его Bergwerk B5",
                         before = new[] { Say("arsen", "Эту машину я собирал сам. Обгонишь – она твоя. Слово"), Say("rita", "Он никогда её не ставил. Удачи тебе") },
                         won = new[]
                         {
@@ -260,7 +260,7 @@ namespace ApexRacing
                     new StoryEvent
                     {
                         id = "drift-6", title = "Лис", rival = "fox", kind = RaceKind.Drift, runs = 2, day = 1, skill = 2.4f, reward = 25000, boss = true, prize = "rx7", prizeStage = 2f,
-                        about = "Босс района: два заезда на очки. Приз – его RX-7",
+                        about = "Босс района: два заезда на очки. Приз – его Rotari Kaze",
                         before = new[] { Say("fox", "Давай так. Проиграешь – моешь мне машину. Выиграешь – моешь её сам, потому что она будет твоя"), Say("rita", "Он не ошибается. Значит, нужны и угол, и скорость, и ни одной паузы") },
                         won = new[]
                         {
@@ -284,7 +284,7 @@ namespace ApexRacing
                 {
                     Say("semyonych", "Лис, говоришь, прислал? Не помню такого. Рыжий? А, рыжих тут много ездило"),
                     Say("semyonych", "У нас просто. Кончился асфальт – началась дорога. Кто на ней не хнычет, с тем я и разговариваю"),
-                    Say("rita", "Для грунта я подниму машину и смягчу подвеску. Полный привод здесь в цене: присмотрись к Skyline")
+                    Say("rita", "Для грунта я подниму машину и смягчу подвеску. Полный привод здесь в цене: присмотрись к Horizon")
                 },
                 events = new[]
                 {
@@ -331,7 +331,7 @@ namespace ApexRacing
                     new StoryEvent
                     {
                         id = "village-6", title = "Семёныч", rival = "semyonych", kind = RaceKind.Circuit, course = "rally", laps = 2, mark = "s1", power = 0.5f, realLag = -0.029f, real = 0.804f, hand = 0.912f, lag = -0.005f, sharp = true, temper = 0.6f, reward = 24000, boss = true,
-                        prize = "s1", prizeStage = 2f, about = "Босс района: два круга по грунту. Приз – его Audi S1",
+                        prize = "s1", prizeStage = 2f, about = "Босс района: два круга по грунту. Приз – его Quadra S1",
                         before = new[] { Say("semyonych", "Сорок лет на ней езжу. Она старше тебя, так что поздоровайся"), Say("rita", "Он помнит каждый камень на этом кольце. Не гонись за ним в первом круге, жди ошибки") },
                         won = new[]
                         {
@@ -355,7 +355,7 @@ namespace ApexRacing
                 {
                     Say("gosha", "О, это про тебя Семёныч звонил? Он ещё трубку вверх ногами держал. Заходи"),
                     Say("gosha", "У нас лестница. Четыре ступеньки, наверху Ноль. Его так зовут, потому что ноль поражений"),
-                    Say("rita", "Здесь решает прямая: мотор, шины, коробка и азот. Silvia дошла далеко, но дальше может понадобиться машина посильнее")
+                    Say("rita", "Здесь решает прямая: мотор, шины, коробка и азот. Sylph дошла далеко, но дальше может понадобиться машина посильнее")
                 },
                 events = new[]
                 {
@@ -379,7 +379,7 @@ namespace ApexRacing
                     {
                         id = "strip-3", title = "Тысяча сил Рашида", rival = "rashid", kind = RaceKind.Drag, day = 2, mark = "r35", power = 2f, real = 1.62f, start = 0.3f, reward = 18000,
                         about = "Ночной драг, один на один",
-                        before = new[] { Say("rashid", "Мотор собирали три года. Проигрывать ему нельзя, он обидится"), Say("rita", "Supra раскручивается к середине прямой. Всё решит твой старт") },
+                        before = new[] { Say("rashid", "Мотор собирали три года. Проигрывать ему нельзя, он обидится"), Say("rita", "Zenith раскручивается к середине прямой. Всё решит твой старт") },
                         won = new[] { Say("rashid", "Мотор я успокою. А тебе скажу спасибо: давно так не ехал") },
                         lost = new[] { Say("rashid", "Не расстраивайся. Три года – и у тебя будет такой же") }
                     },
@@ -410,8 +410,8 @@ namespace ApexRacing
                     new StoryEvent
                     {
                         id = "strip-7", title = "Ноль. Два круга ночи", rival = "zero", kind = RaceKind.Circuit, course = "cityring", laps = 2, day = 2, mark = "s1", power = 2.5f, realLag = 0.036f, real = 1.08f, hand = 1.188f, lag = 0.044f, sharp = true, temper = 0.7f, reward = 34000, boss = true,
-                        prize = "gt500", prizeStage = 3f, about = "Босс района, второй заезд: два круга по ночному кольцу. Приз – его Shelby GT500",
-                        before = new[] { Say("zero", "Если проиграю и здесь, забирай Shelby. Мне нужна машина, у которой есть поворотники") },
+                        prize = "gt500", prizeStage = 3f, about = "Босс района, второй заезд: два круга по ночному кольцу. Приз – его Rattler 500",
+                        before = new[] { Say("zero", "Если проиграю и здесь, забирай Rattler. Мне нужна машина, у которой есть поворотники") },
                         won = new[]
                         {
                             Say("zero", "Всё честно. Знаешь, проигрывать не страшно. Надо было попробовать раньше"),
@@ -474,22 +474,22 @@ namespace ApexRacing
                     {
                         id = "pass-5", title = "Вера. Лес", rival = "vera", kind = RaceKind.Circuit, course = "forest", laps = 2, mark = "s1", power = 3f, realLag = 0f, real = 0.99f, hand = 1.35f, lag = 0.084f, sharp = true, temper = 0.6f, reward = 36000, boss = true,
                         about = "Последний босс, первый заезд из двух: два круга по лесу",
-                        before = new[] { Say("vera", "Я не буду ждать твоей ошибки. Я просто поеду чисто. Попробуй так же"), Say("rita", "Её GT3 крутится до девяти тысяч и держит дорогу, как никто. Терпение, и всё получится") },
+                        before = new[] { Say("vera", "Я не буду ждать твоей ошибки. Я просто поеду чисто. Попробуй так же"), Say("rita", "Её Neun RS крутится до девяти тысяч и держит дорогу, как никто. Терпение, и всё получится") },
                         won = new[] { Say("vera", "Чисто. Тогда ночью на перевале. Там и решим") },
                         lost = new[] { Say("vera", "Одна лишняя коррекция в каждом повороте. Убери их, и ты быстрее меня") }
                     },
                     new StoryEvent
                     {
                         id = "pass-6", title = "Вера. Последний спуск", rival = "vera", kind = RaceKind.Circuit, course = "pass", day = 2, mark = "s1", power = 3f, realLag = 0.088f, real = 1.1f, hand = 1.6f, lag = 0.144f, sharp = true, temper = 0.7f, reward = 60000, boss = true,
-                        prize = "gt3", prizeStage = 3f, about = "Последний заезд: ночной перевал. Приз – Porsche 911 GT3 Веры",
+                        prize = "gt3", prizeStage = 3f, about = "Последний заезд: ночной перевал. Приз – Falkner Neun RS Веры",
                         before = new[]
                         {
                             Say("vera", "Все, кто тебе проиграл, сейчас стоят внизу и смотрят на огни. Арсен пришёл пешком"),
-                            Say("rita", "Помнишь первый день? Заводская Silvia и две тысячи в кармане. Поезжай. Я подожду внизу")
+                            Say("rita", "Помнишь первый день? Заводская Sylph и две тысячи в кармане. Поезжай. Я подожду внизу")
                         },
                         won = new[]
                         {
-                            Say("vera", "Вот и всё. GT3 твоя, и гора тоже. Береги тормоза"),
+                            Say("vera", "Вот и всё. Neun RS твоя, и гора тоже. Береги тормоза"),
                             Say("arsen", "Двадцать лет ждал, кто нас всех объедет. Хорошо, что дождался"),
                             Say("fox", "А машину мне так никто и не помыл. Ладно, сегодня прощаю"),
                             Say("rita", "Долина твоя. Гараж открыт, моторы посильнее уже едут. Куда теперь?")

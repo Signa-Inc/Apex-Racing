@@ -39,22 +39,25 @@ def compare(group,names):
     for name in names:
         pair=[];outlines=[]
         for pref in ['ref_',prefix]:
+            if name=='fender':
+                pair.append(readpic('stripe_'+pref+name))
+                continue
             opaque=readpic(pref+name)
-            outlines.append((envelope(opaque),envelope(opaque,True)))
+            if name in mainviews[:6]:outlines.append((envelope(opaque),envelope(opaque,True)))
             clear=readpic('clear_'+pref+name)
-            # Workbench does not depth-sort alpha. Preview the actual internals
-            # by mixing a pass without the windows into the studio pass.
-            weight=.77 if name=='head' else .28 if name=='tail' else .39
+            weight=.81 if name in lamps else .67 if name in ['front','face','cabin','top'] else .5
             pair.append(opaque*(1-weight)+clear*weight)
-        if name in ['front','rear','side','face','back','top']:
+        if outlines:
             delta=dist(*outlines)*views[name][2]*1000/1280
             metrics[name]=np.percentile(delta,[50,90,95,100])
             print('Contour mm',name,metrics[name],flush=True)
         rows.append(np.concatenate(pair,axis=1))
     png('compare_'+group+'.png',np.concatenate(rows,axis=0))
+for name in details:compare(name,[name])
 compare('front',['front','face'])
 compare('rear',['rear','back'])
 compare('side',['side','top'])
-compare('detail',['head','tail','wheel'])
-png('work/compare_stripes.png',np.vstack([np.hstack([readpic('stripe_'+p+n) for p in ['ref_',prefix]]) for n in ['front','rear']]))
+compare('detail',lamps[:3]+['fender','wheel','cabin'])
+pairs=[('low','aft'),('face','side'),('lensL','lensR'),('flankL','flankR'),('highL','highR'),('skimL','skimR'),('hub','rearhub'),('back','arch'),('quarter','nose')]
+png('culling.png',np.vstack([tile(['green_'+prefix+k for k in row],1) for row in pairs]))
 

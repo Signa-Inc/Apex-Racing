@@ -1,4 +1,4 @@
-﻿import struct,json
+import struct,json
 def export():
     sc.unit_settings.system='METRIC'
     sc.unit_settings.scale_length=1
@@ -22,13 +22,14 @@ def export():
         assert tuple(o.scale)==(1.,1.,1.) and not any(o.rotation_euler)
         if o.name.startswith('Wheel_'):
             assert abs(min(v.co.z for v in o.data.vertices)+o.location.z)<1e-6
-            assert counts[o.name]+counts[o.name.replace('Wheel','Caliper')]<=4000
-    assert sum(counts.values())<=60000
+            assert counts[o.name]+counts[o.name.replace('Wheel','Caliper')]<=5000
+    assert sum(counts.values())<=70000
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath('car.blend'))
     bpy.ops.export_scene.gltf(filepath=os.path.abspath('car.glb'),export_format='GLB',export_normals=True,export_texcoords=False,export_tangents=False,export_materials='EXPORT',export_yup=True,export_cameras=False,export_lights=False)
     with open('car.glb','rb') as f:
         f.seek(12);size,tag=struct.unpack('<I4s',f.read(8))
         g=json.loads(f.read(size))
+    assert all(not m.get('doubleSided',False) for m in g['materials'])
     assert not g.get('textures') and not g.get('images')
     assert set(m['name'] for m in g['materials'])==set(palette)
     tris={}

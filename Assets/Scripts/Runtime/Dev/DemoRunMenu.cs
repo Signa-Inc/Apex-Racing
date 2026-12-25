@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -76,12 +76,12 @@ namespace ApexRacing
             Check("T: прежняя коробка", GameOptions.ManualGearbox == manual && session.car.AutoGearbox.enabled != manual, 0f);
 
             // Арка финиша стоит только в драге.
-            Check("на круге арки драга нет", !race.dragFinish.activeSelf, 0f);
+            Check("на круге арки драга нет", !System.Array.Exists(race.dragFinishes, f => f.activeSelf), 0f);
             session.OpenMenu();
             session.menu.Close(true);
             race.StartDrag();
             yield return null;
-            Check("на драге финиш виден", race.dragFinish.activeSelf, race.dragFinish.transform.position.z);
+            Check("на драге финиш виден", race.dragFinishes[race.DragLength.Value].activeSelf, race.DragLength.Value);
 
             // Из заезда сюжета «Меню» возвращает в сюжет.
             session.OpenMenu();

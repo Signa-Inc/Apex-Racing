@@ -17,17 +17,29 @@ namespace ApexRacing
         public bool showy;                  // едет на том же управлении, что и игрок: не отпускает занос даже на прямых
         private float calmLeft, thinkIn;
 
-        // Со старта едет ровно и разгоняется. Боком — только с ходу. Почти остановился — сначала снова разгоняется.
-        public const float DriftFrom = 12f, DriftUntil = 4f;     // м/с
+        // Со старта едет ровно, на обычном сцеплении, и разгоняется до сотни. Боком — только с ходу.
+        // Если за RollPatience секунд сотню набрать негде, хватает и того хода, который даёт поворот, но не меньше SlowCorner.
+        public const float DriftFrom = 100f / 3.6f, DriftUntil = 7f, SlowCorner = 19.5f, RollPatience = 14f;     // м/с, м/с, м/с, с
+        private const float RollGrip = 0.85f;                      // запас по скорости в повороте, пока едет ровно
         public bool Rolling { get; private set; }                  // ход уже набран, можно в занос
+        private bool slid, opened;                                 // первый занос начался, закончился
+        private float rollTime;
 
-        private void WatchSpeed(float speed, float target)
+        private void WatchSpeed(float speed, float target, float dt)
         {
-            if (speed > Mathf.Min(DriftFrom, target * 0.92f)) Rolling = true;
+            rollTime = Rolling || speed < 3f ? 0f : rollTime + dt;
+            if (speed > DriftFrom || rollTime > RollPatience && speed > Mathf.Max(SlowCorner, target * 0.95f)) Rolling = true;
             else if (speed < DriftUntil) Rolling = false;
         }
 
-        private void OnEnable() => Rolling = false;
+        // Стоит на старте или только что вернули на трассу: сначала снова разгоняется.
+        public void Settle()
+        {
+            Rolling = slid = opened = false;
+            rollTime = 0f;
+        }
+
+        private void OnEnable() => Settle();
 
         private Vehicle vehicle;
         private float lastAngle, rate;
@@ -41,7 +53,13 @@ namespace ApexRacing
         public void Step(float dt)
         {
             if (vehicle == null) vehicle = GetComponent<Vehicle>();
-            if (showy) { Perform(dt); return; }
+            // Пока разгоняется, едет на том же цепком управлении, что и игрок: газ не срывает зад.
+            // И первый занос срывает так же, с полного хода: иначе новичок сначала тормозил до шестидесяти.
+            float lean = Mathf.Abs(vehicle.SlipAngle);
+            if (Rolling && lean > 15f) slid = true;
+            if (slid && lean < 6f) opened = true;
+            if (showy || !Rolling || !opened) { Perform(dt); return; }
+            vehicle.arcade = false;
             CarSpec spec = vehicle.Spec;
             Vector3 velocity = vehicle.Body.linearVelocity;
             velocity.y = 0f;
@@ -61,7 +79,7 @@ namespace ApexRacing
                 float corner = Mathf.Sqrt(gripShare * 9.81f * vehicle.CorneringGrip(speed) * radius);
                 target = Mathf.Min(target, Mathf.Sqrt(corner * corner + 2f * 4.5f * d));
             }
-            WatchSpeed(speed, target);
+            WatchSpeed(speed, target, dt);
 
             // Поворот, который скоро начнётся: в занос входим заранее.
             float ahead = 0f;
@@ -132,14 +150,14 @@ namespace ApexRacing
             float target = 42f;
             for (float d = 0f; d < 130f; d += 6f)
             {
-                float limit = Mathf.Sqrt(gripShare * grip * path.RadiusAhead(nearest, d));
+                float limit = Mathf.Sqrt((Rolling ? gripShare : RollGrip) * grip * path.RadiusAhead(nearest, d));
                 target = Mathf.Min(target, Mathf.Sqrt(limit * limit + 2f * slowing * d));
             }
             // Уносит наружу или к траве — сбрасываем скорость раньше, чем вылетим.
             float edge = Mathf.Abs(Vector3.Dot(transform.position - path.Point(nearest), Vector3.Cross(Vector3.up, path.Direction(nearest)))) / (path.width * 0.5f);
             target *= Mathf.Lerp(1f, 0.72f, Mathf.InverseLerp(0.45f, 1f, edge)) * Mathf.Lerp(1f, 0.8f, Mathf.InverseLerp(0.9f, 1.5f, Mathf.Abs(pull)));
 
-            WatchSpeed(speed, target);
+            WatchSpeed(speed, target, dt);
             vehicle.arcade = true;
             vehicle.arcadeLoose = Rolling;                  // иначе газ на старте сам срывает зад
             vehicle.Assists.driverHolds = Rolling;

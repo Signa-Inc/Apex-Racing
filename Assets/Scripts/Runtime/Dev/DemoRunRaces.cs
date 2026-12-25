@@ -33,7 +33,7 @@ namespace ApexRacing
             else if (part.StartsWith("duel")) yield return Duels(part[4] - '0');
             else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
             else if (part.StartsWith("story")) yield return StoryRun(ui, root, int.Parse(part.Substring(5)));
-            else if (part.StartsWith("odds")) yield return DragBench(part[4] - '0');
+            else if (part.StartsWith("odds")) yield return StoryDrags(part[4] - '0');
             else if (part == "cones") yield return PushedCones();
             else if (part == "menu") yield return MenuRun(ui, root);
             else if (part == "gates") yield return GatesTest(ui);
@@ -95,9 +95,9 @@ namespace ApexRacing
             session.ChooseCar(CarLibrary.Find("supra"));
             session.UsePreset(session.Presets[3]);
             session.ChooseCar(CarLibrary.Find("s15"));
-            Check("у Silvia свой конфиг", session.Setup.name == "Заводская", 0f);
+            Check("у Sylph свой конфиг", session.Setup.name == "Заводская", 0f);
             session.ChooseCar(CarLibrary.Find("supra"));
-            Check("Supra помнит свой", session.Setup.name == "Трек" && File.Exists(Path.Combine(saved, "supra", "_last.json")), 0f);
+            Check("Zenith помнит свой", session.Setup.name == "Трек" && File.Exists(Path.Combine(saved, "supra", "_last.json")), 0f);
         }
 
         private IEnumerator DragFromMenu(RenderTexture ui, VisualElement root)
@@ -129,6 +129,7 @@ namespace ApexRacing
 
         private IEnumerator DragRun(RenderTexture ui)
         {
+            DragStunt.Forced[0] = DragStunt.Forced[1] = DragStunt.Kind.None;     // обе машины должны доехать
             RaceControl race = session.race;
             Press(Key.W, Key.Space);
             while (race.Drag.State == DragRace.Phase.Staging) yield return null;
@@ -184,6 +185,7 @@ namespace ApexRacing
         // Каждая машина на каждом уровне: соперника готовят под неё, поэтому на «Профи» он обязан быть быстрее даже у гиперкаров.
         private IEnumerator Duels(int part)
         {
+            DragStunt.Forced[0] = DragStunt.Forced[1] = DragStunt.Kind.None;
             RaceControl race = session.race;
             string[][] sets = { new[] { "chiron", "s15", "p911" }, new[] { "gemera", "vaz2107", "p1" }, new[] { "laferrari", "s1", "gt500" } };
             foreach (string id in sets[part])

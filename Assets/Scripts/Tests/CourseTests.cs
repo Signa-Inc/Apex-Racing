@@ -43,12 +43,16 @@ namespace ApexRacing.Tests
         {
             Load("track");
             TrackPath[] links = Object.FindFirstObjectByType<GameSession>().links;
-            Assert.AreEqual(6, links.Length);
+            Assert.AreEqual(7, links.Length);
             foreach (TrackPath link in links)
             {
                 Assert.IsTrue(link.open);
                 Check(link, link.name, 2);
             }
+            TrackPath strip = Object.FindFirstObjectByType<GameSession>().dragway;
+            Assert.IsTrue(strip.open);
+            Assert.Greater(strip.points.Length * strip.spacing, 2200f);
+            Check(strip, strip.name, 2);
         }
 
         [Test]
@@ -69,7 +73,7 @@ namespace ApexRacing.Tests
         {
             Load("track");
             var session = Object.FindFirstObjectByType<GameSession>();
-            TrackPath[] all = session.courses.Select(c => c.path).Append(session.driftCourse.Path).Concat(session.links).Distinct().ToArray();
+            TrackPath[] all = session.courses.Select(c => c.path).Append(session.driftCourse.Path).Append(session.dragway).Concat(session.links).Distinct().ToArray();
             var ends = session.links.SelectMany(l => new[] { l.points[0], l.points[l.points.Length - 1] }).ToArray();
             var wrong = new System.Collections.Generic.List<string>();
             foreach (TrackPath path in all)
@@ -113,7 +117,7 @@ namespace ApexRacing.Tests
                     Assert.AreEqual(middle.y, hit.point.y, across == 0f ? 0.25f : 0.8f, $"{id}: ступенька в точке {i}, {spot}, попали в {hit.collider.name}");
                 }
                 Collider[] things = Physics.OverlapBox(middle + Vector3.up * 1.6f, new Vector3(path.width * 0.38f, 0.7f, 1.5f), Quaternion.LookRotation(path.Direction(i)), 1, QueryTriggerInteraction.Ignore);
-                Assert.IsEmpty(things.Where(t => !(t is TerrainCollider) && !t.GetComponent<Surface>()).Select(t => t.name), $"{id}: помеха на дороге в точке {i}, {middle}");
+                Assert.IsEmpty(things.Where(t => !(t is TerrainCollider) && !t.GetComponent<Surface>() && !t.GetComponentInParent<DragTree>()).Select(t => t.name), $"{id}: помеха на дороге в точке {i}, {middle}");
             }
         }
 

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Соревнование по дрифту: машины уходят на трассу по очереди, каждая по своему сигналу светофора.
+    // Соревнование по дрифту: машины стоят колонной и уходят все сразу, по одному сигналу светофора.
     // Друг друга они не задевают. Побеждает тот, у кого больше очков за все заезды.
     public class DriftContest
     {
@@ -22,13 +22,12 @@ namespace ApexRacing
             public bool estimated;                   // не доехал до конца, когда закончил игрок: счёт досчитан по его темпу
             public float Points { get; internal set; }
             public bool IsPlayer => pilot == null;
-            internal float leaveAt, stuck;
+            internal float stuck;
             public int lost;                         // сколько связок потерял
             internal Action<DriftEvent, int> listener;
         }
 
-        private const float Wait = 3.5f;             // с до первой машины
-        private const float Between = 3.4f;          // с между машинами
+        private const float Wait = 3.5f;             // с до старта
         public const float Beat = 0.8f;              // с между лампами: три жёлтые и зелёная
         private const float GreenTime = 0.9f;
 
@@ -36,11 +35,10 @@ namespace ApexRacing
         public readonly List<Racer> racers = new List<Racer>();
         public Racer Player { get; private set; }
         public int Runs { get; private set; }
-        public float Clock { get; private set; }     // с, минус — до старта игрока
-        public event Action<int> Tick;               // 3, 2, 1, 0 — старт игрока
+        public float Clock { get; private set; }     // с, минус — до старта
+        public event Action<int> Tick;               // 3, 2, 1, 0 — старт
         public event Action Finished;
-        public event Action<Racer, int> Lamp;        // чья очередь и какая лампа зажглась
-        public Racer Turn { get; private set; }      // чей сигнал сейчас на светофоре
+        public event Action<int> Lamp;               // какая лампа зажглась
         public int LampNow { get; private set; }     // одна из DragTree: жёлтые, зелёная или красная
 
         private readonly DriftCourse course;
@@ -83,7 +81,7 @@ namespace ApexRacing
             this.level = level;
             Runs = runs;
             int count = rivals.Count + 1;
-            Clock = -Wait - Between * rivals.Count;
+            Clock = -Wait;
             TrackPath path = course.Path;
             for (int i = 0; i < count; i++)
             {
@@ -95,7 +93,7 @@ namespace ApexRacing
                 Vector3 spot = path.Point(index) + path.Side(index) * ((i % 2 == 0 ? -1f : 1f) * 1.6f) + Vector3.up * 0.05f;
                 car.Place(spot, Quaternion.LookRotation(path.Direction(index), Vector3.up));
 
-                var racer = new Racer { car = car, name = isPlayer ? "Ты" : names[i], place = i + 1, leaveAt = -Between * (rivals.Count - i) };
+                var racer = new Racer { car = car, name = isPlayer ? "Ты" : names[i], place = i + 1 };
                 racer.score = car.GetComponent<DriftScore>();
                 if (racer.score == null) racer.score = car.gameObject.AddComponent<DriftScore>();
                 racer.score.course = course;
@@ -119,26 +117,18 @@ namespace ApexRacing
                 }
                 racers.Add(racer);
             }
-            queue = racers.ToArray();
-            Turn = queue[0];
             LampNow = DragTree.Red;
-            Vehicle.MakeGhosts(queue.Select(r => r.car).ToArray(), true);
+            Vehicle.MakeGhosts(racers.Select(r => r.car).ToArray(), true);
         }
 
-        private readonly Racer[] queue;              // в порядке старта
-
-        // Красный — жди, три жёлтых — готовься, зелёный — твоя очередь ехать. Потом светофор переходит к следующему.
+        // Красный — жди, три жёлтых — готовься, зелёный — поехали все.
         private void WatchLights()
         {
-            Racer turn = queue[queue.Length - 1];
-            foreach (Racer racer in queue)
-                if (Clock < racer.leaveAt + GreenTime) { turn = racer; break; }
-            float left = turn.leaveAt - Clock;
+            float left = -Clock;
             int lamp = left <= 0f ? DragTree.Green : left > Beat * 3f ? DragTree.Red : DragTree.Amber3 + 1 - Mathf.CeilToInt(left / Beat);
-            if (turn == Turn && lamp == LampNow) return;
-            Turn = turn;
+            if (lamp == LampNow) return;
             LampNow = lamp;
-            Lamp?.Invoke(turn, lamp);
+            Lamp?.Invoke(lamp);
         }
 
         public bool LightsOn => Clock < GreenTime + 0.6f;
@@ -146,7 +136,7 @@ namespace ApexRacing
         // Заезд закончился — машину больше не судят.
         public void Leave()
         {
-            Vehicle.MakeGhosts(queue.Select(r => r.car).ToArray(), false);
+            Vehicle.MakeGhosts(racers.Select(r => r.car).ToArray(), false);
             foreach (Racer racer in racers)
             {
                 racer.score.Happened -= racer.listener;
@@ -183,7 +173,7 @@ namespace ApexRacing
             }
             foreach (Racer racer in racers)
             {
-                if (racer.pilot != null && !racer.pilot.enabled && Clock >= racer.leaveAt)
+                if (racer.pilot != null && !racer.pilot.enabled && Clock >= 0f)
                 {
                     racer.pilot.enabled = true;
                     racer.car.handbrake = 0f;
@@ -227,6 +217,7 @@ namespace ApexRacing
             if (racers.Any(other => other != racer && Vector3.Distance(other.car.transform.position, place) < 7f)) return;
             racer.stuck = 0f;
             racer.score.LoseChain();
+            racer.pilot.Settle();
             racer.car.PlaceRolling(place + Vector3.up * 0.1f, Quaternion.LookRotation(path.Direction(nearest), Vector3.up), 9f);
         }
 

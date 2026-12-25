@@ -123,7 +123,8 @@ def wheel(tag,c,R0,w0,w1,face,ringr,lip,phase):
     # обод: полка, бочка наружу, кромка
     rp=[(face+.008,ringr-.026),(face+.0085,ringr-.004),(face+.012,ringr+.004),(lip-.012,ringr+.014),(lip-.003,ringr+.018),(lip,ringr+.024),(lip-.001,ringr+.030),(lip-.008,ringr+.033)]
     V,F=rev(c,rp,n); add(O,'Rim',V,F,35,mirror=False)
-    V,F=rev(c,[(face-.004,ringr-.024),(w0+.05,ringr-.012)],28); add(O,'RimDark',V,F,60,mirror=False,flip=True)
+    V,F=rev(c,[(face-.004,ringr-.024),(w0+.03,ringr-.012)],36); add(O,'RimDark',V,F,60,mirror=False,flip=True); V,F=rev(c,[(w0+.030,ringr-.012),(w0+.030,.0005)],36); add(O,'Black',V,F,30,mirror=False,flip=True)
+    V,F=rev(c,[(face-.080,ringr-.018),(face-.080,.0005)],36); add(O,'Black',V,F,30,mirror=False,flip=True)
     # звезда
     ro=ringr-.026; pts=[];ed=[]; loops=[]
     def loop(L):
@@ -172,25 +173,52 @@ V=[(0,-2.10,.125),(.60,-2.02,.125),(.60,-1.62,.125),(.50,-1.60,.125),(.50,-.86,.
 add('Body','Black',V,[(0,1,2,3),(0,3,4),(0,4,7),(4,5,6,7),(0,7,8,11),(8,9,10,11)],30,flip=False)
 
 # ---------- фары под стеклом ----------
+def inward(V,F,c):
+    V,F=outward(V,F,c); return V,[f[::-1] for f in F]
 def lamp():
-    # корзина: дно и стенки по контуру стекла
-    top=[(.525,-1.875,.490),(.785,-1.865,.485),(.775,-1.985,.440),(.700,-2.125,.375),(.545,-2.140,.372)]; m=np.mean(top,0); top=[(m[0]+(x-m[0])*.90,m[1]+(y-m[1])*.88,z-.022) for x,y,z in top]; bot=[(m[0]+(x-m[0])*.92,m[1]+(y-m[1])*.92,.343) for x,y,_ in top]
-    V,F=grid([top,bot],True); add('Body','Black',V,F,20,flip=True); add('Body','Black',bot,[(0,1,2,3,4)],20,flip=True)
-    for x0,x1,y,z,h in((.555,.655,-1.985,.400,.040),(.672,.752,-1.945,.412,.036)):
-        cx=(x0+x1)/2; w=(x1-x0)/2; d=np.array([0,-.90,.43]); up=np.array([0,.43,.90]); q=lambda a,b,e:tuple(np.array([cx+a*w,y,z])+up*b*h+d*e)
-        ring=[(-.86,-1),(.86,-1),(1,-.8),(1,.8),(.86,1),(-.86,1),(-1,.8),(-1,-.8)]
-        A=[q(a,b,.0) for a,b in ring]; Bk=[q(a,b,-.05) for a,b in ring]; I=[q(a*.90,b*.86,.0) for a,b in ring]; D=[q(a*.84,b*.80,-.010) for a,b in ring]
-        V,F=grid([Bk,A,I],True); add('Body','Chrome',V,F,25); V,F=grid([I,D],True); add('Body','Chrome',V,F,25); add('Body','Light',D,[tuple(range(8))],20)
+    import pickle,os
+    g=next(g for g in pickle.load(open(os.path.dirname(os.path.abspath(__file__))+'/shell_front.pkl','rb')) if g['mat']=='GlassLight'); top=[tuple(v) for v in g['V'][:-1]]     # край стекла по вырезу
+    m=np.mean(top,0); K=len(top); lay=lambda k,z:[(m[0]+(x-m[0])*k,m[1]+(y-m[1])*k,z(q)) for x,y,q in top]
+    rows=[lay(1.03,lambda q:q-.003),lay(1.0,lambda q:q-.006),lay(.97,lambda q:min(q-.030,.415)),lay(.84,lambda q:max(.334,min(q-.045,.345)))]
+    V,F=grid(rows,True); V=list(V)+[(m[0],m[1],.334)]; n=len(V)-1; F=list(F)+[(3*K+a,3*K+(a+1)%K,n) for a in range(K)]; c=np.array([m[0],m[1],.41]); g=[]
+    for f in F:
+        a=np.array([V[q] for q in f]); q=np.cross(a[1]-a[0],a[2]-a[0]); g.append(f if q@(c-a.mean(0))>0 else f[::-1])
+    add('Body','Black',V,g,25)
+    # полка, на которой стоят лампы
+    V,F=box((.655,-1.945,.352),(.085,.040,.014),.006); add('Body','Black',V,F,25)
+    # два прямоугольных фонаря: корпус, хромированный ободок, рифлёное стекло
+    for x0,x1,y,z,h in((.553,.655,-2.000,.398,.034),(.668,.752,-1.968,.410,.032)):
+        cx=(x0+x1)/2; w=(x1-x0)/2; d=np.array([.06,-.93,.36]); d/=np.linalg.norm(d); sd=np.cross(d,(0,0,1)); sd/=-np.linalg.norm(sd); up=np.cross(d,sd); up*=np.sign(up[2]); o=np.array([cx,y,z]); q=lambda a,b,e:tuple(o+sd*a*w+up*b*h+d*e)
+        ring=[(-.90,-1),(-.45,-1),(0,-1),(.45,-1),(.90,-1),(1,-.82),(1,0),(1,.82),(.90,1),(.45,1),(0,1),(-.45,1),(-.90,1),(-1,.82),(-1,0),(-1,-.82)]
+        lay=lambda k,e:[q(a*k,b*k,e) for a,b in ring]; mid=tuple(o-d*.02)
+        V,F=grid([lay(.80,-.055),lay(1.02,-.035),lay(1.02,-.004)],True); V,F=outward(V,F,mid); add('Body','Black',V,F,30)
+        V,F=grid([lay(1.02,-.004),lay(1.0,.001),lay(.94,.002),lay(.92,-.002)],True); V,F=outward(V,F,tuple(o-d*.05)); add('Body','Chrome',V,F,40)
+        V,F=grid([lay(.92,-.002),lay(.70,.0045),lay(.35,.0070)],True); V=list(V)+[q(0,0,.0078)]; F=list(F)+[(32+a,32+(a+1)%16,48) for a in range(16)]; V,F=outward(V,F,tuple(o-d*.05)); add('Body','Light',V,F,60)
+        for k in range(1,6):
+            a=-1+k/3.; V=[q(a-.02,-.86,.0062),q(a+.02,-.86,.0062),q(a+.02,.86,.0062),q(a-.02,.86,.0062)]; V,F=outward(V,[(0,1,2,3)],mid); add('Body','Chrome',V,F,20)
+    # нити обогрева на стекле
+    for k in range(4):
+        y=-2.085+.052*k; z=lambda x:.372+(y+2.140)*(.4865-.372)/.272+.0035; a,b=(.545,.705+.085*(k+.4)/4); V=[(a,y-.0009,z(a)),(b,y-.0009,z(b)),(b,y+.0009,z(b)),(a,y+.0009,z(a))]; V,F=outward(V,[(0,1,2,3)],(.65,-2,.2)); add('Body','GlassOrange',V,F,20)
 lamp()
 # боковые повторители и передние габариты
 V,F=revy((0,0,0),[(0,0)],3)
 def dome(o,mat,c,n,r,h,seg=10):
     n=np.array(n,float); n/=np.linalg.norm(n); a=np.cross(n,(0,0,1)); a/=np.linalg.norm(a); b=np.cross(n,a); R=[[np.array(c)+n*h*t+(a*math.cos(2*math.pi*k/seg)+b*math.sin(2*math.pi*k/seg))*r*q for k in range(seg)] for t,q in((-.2,1),(.35,.95),(.8,.6),(1,.02))]; V,F=grid(R,True); V,F=outward(V,F,np.array(c)-n*r); add(o,mat,V,F,50)
-dome('Body','GlassOrange',(.903,-1.626,.481),(1,-.30,.05),.0155,.008,12)
+dome('Body','Chrome',(.903,-1.626,.481),(1,-.30,.05),.0155,.008,12)
 # щиток на крыле и знак на носу
 SH=[(-.078/2,.0415),(.078/2,.0415),(.037,.010),(.026,-.020),(.012,-.038),(0,-.0465),(-.012,-.038),(-.026,-.020),(-.037,.010)]
 # решётка между фонарями и номер
-L=[(0,2.0315),(.2,2.0305),(.4,2.0215),(.62,2.004),(.75,1.990),(.80,1.980)]; R=[[(x,y-.002+.004*k,z) for x,y in L] for k,z in((0,.515),(1,.765))]; V,F=grid(R); add('Body','Black',V,F,40)
+L=[(0,2.0275),(.2,2.0265),(.4,2.0175),(.62,2.000),(.75,1.984),(.84,1.970)]; R=[[(x,y-.002+.004*k,z) for x,y in L] for k,z in((0,.488),(1,.790))]; V,F=grid(R); add('Body','Black',V,F,40)
+def tailframe():                                # рамка проёма: плавная кромка краски и чёрный уплотнитель
+    q=np.load(__import__('os').path.dirname(__import__('os').path.abspath(__file__))+'/rim2.npy'); C=q[:,:2].copy(); y=np.nanmax(q[:,3:6],1); s=np.append(0,np.cumsum(np.hypot(*np.diff(C,axis=0).T))); u=np.linspace(0,s[-1],110); C=np.stack([np.interp(u,s,C[:,0]),np.interp(u,s,C[:,1])],1); y=np.interp(u,s,y)
+    k=np.array([1,2,3,2,1])/9.; sm=lambda v:np.convolve(np.pad(v,2,mode='edge'),k,'valid'); C=np.stack([sm(C[:,0]),sm(C[:,1])],1); y=sm(sm(y)); C[0,0]=C[-1,0]=0
+    T=np.gradient(C,axis=0); T/=np.linalg.norm(T,axis=1)[:,None]; N=np.stack([T[:,1],-T[:,0]],1); N[0]=(0,-1); N[-1]=(0,1)
+    at=lambda o,d:[(max(0,c[0]+n[0]*o),v+d,c[1]+n[1]*o) for c,n,v in zip(C,N,y)]
+    for rows,m,a in(([at(.0135,-.0012),at(.0120,.0009),at(.003,.0012),at(.0002,-.0010),at(-.0012,-.030)],'Paint',40),([at(-.0010,-.012),at(-.0035,-.010),at(-.0065,-.012),at(-.0065,-.040)],'Black',40)):
+        V,F=grid(rows); f=F[len(F)//2-60]; P_=np.array(V); nn=np.cross(P_[F[0][1]]-P_[F[0][0]],P_[F[0][2]]-P_[F[0][0]]); add('Body',m,V,F,a,flip=nn[1]<0)
+tailframe()
+for x in np.arange(.06,.80,.105):               # винты сетки
+    for z in(.532,.752): dome('Body','Chrome',(x,float(np.interp(x,[p[0] for p in L],[p[1] for p in L]))+.0015,z),(0,1,0),.0035,.0015,6)
 V=[(x,2.0385+.004*(z>.6),z) for x,z in((-.150,.578),(-.144,.572),(.144,.572),(.150,.578),(.150,.718),(.144,.724),(-.144,.724),(-.150,.718))]; add('Body','Plate',V,[tuple(range(8))],20,mirror=False,flip=True)
 # ---------- круглые фонари сзади ----------
 for x,y in((.553,2.022),(.721,2.008)):
@@ -239,14 +267,3 @@ def steer():
         V,F=outward(V,[(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],c-ax*.01+d*.1); add('SteeringWheel','Black',V,F,20,mirror=False)
     a=[[c+(u*math.cos(2*math.pi*k/16)+v*math.sin(2*math.pi*k/16))*r+ax*h for k in range(16)] for r,h in((.036,-.055),(.036,-.012),(.030,-.004),(.001,-.002))]; V,F=grid(a,True); V,F=outward(V,F,c-ax*.03); add('SteeringWheel','Black',V,F,40,mirror=False)
 steer()
-# ---------- мотор под решёткой ----------
-add('Body','Black',[(0,.66,.50),(.62,.66,.50),(.50,1.30,.50),(.52,1.95,.50),(0,1.95,.50),(.66,.66,.80),(.60,1.30,.80),(.56,1.72,.79)],[(0,1,2,3,4),(1,5,6,2),(2,6,7,3)],30)
-V=[];
-for y,x,z in((.655,.44,1.045),(.85,.525,.990),(1.0,.545,.950),(1.3,.565,.868),(1.6,.485,.832),(1.78,.33,.818),(1.83,0,.812)): V+=[(x,y,z-.008),(min(.66,x+.10) if y<1.7 else x*1.6,y+(0 if y<1.7 else .08),.76)]
-add('Body','Black',V,[f for i in range(6) for f in((2*i,2*i+1,2*i+3),(2*i,2*i+3,2*i+2))],60); add('Body','Black',[(0,.652,1.05),(.44,.652,1.04),(.66,.66,.76),(0,.66,.50),(.66,.66,.50)],[(0,1,2),(0,2,3),(2,4,3)],30)
-for c,s in(((0,1.16,.645),(.155,.23,.055)),((.115,1.16,.712),(.052,.215,.016)),((.355,1.47,.655),(.115,.150,.045)),((0,1.47,.60),(.10,.06,.05))):
-    V,F=box(c,s,.012); add('Body','Metal',V,F,30,mirror=c[0]>0)
-for k in range(7): V,F=box((.355,1.345+.042*k,.704),(.104,.007,.006),.002); add('Body','Metal',V,F,30)
-for k in range(5): V,F=box((0,1.0+.08*k,.703),(.05,.012,.006),.002); add('Body','Metal',V,F,30,mirror=False)
-add('Body','Black',*tube([(.20,1.36,.67),(.24,1.30,.69),(.17,1.22,.70)],.022,8),60); add('Body','Taillight',*tube([(.235,1.345,.68),(.255,1.33,.685)],.026,10),60)
-add('Body','Black',*tube([(.50,.92,.80),(0,1.02,.775)],.011,6),60)

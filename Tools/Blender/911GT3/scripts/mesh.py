@@ -3,7 +3,7 @@ P='Paint'; K='Black'; G='Glass'; H='GlassLight'; R='GlassRed'; L='Light'; T='Tai
 palette={
 P:(.065,.31,.64,.48,.225),K:(.013,.018,.024,.18,.36),G:(.038,.079,.102,.2,.13,.48),H:(.21,.31,.38,.16,.12,.17),
 R:(.58,.004,.009,.19,.15,.46),L:(.83,.93,1,.28,.18),T:(.68,.006,.009,.24,.22),
-M:(.175,.19,.21,.76,.26),U:(.022,.023,.026,0,.62),D:(.16,.155,.145,.64,.46),C:(.78,.036,.009,.3,.28),
+M:(.235,.254,.28,.59,.31),U:(.022,.023,.026,0,.62),D:(.16,.155,.145,.64,.46),C:(.78,.036,.009,.3,.28),
 X:(.52,.56,.63,.87,.19),A:(.053,.06,.073,0,.55),F:(.46,.57,.67,1,.075)}
 mats={}
 for k,(r,g,b,m,q,*a) in palette.items():
@@ -16,7 +16,7 @@ for k,(r,g,b,m,q,*a) in palette.items():
     if a:
         v['Alpha'].default_value=a[0]
         mat.surface_render_method='BLENDED'
-    mat.use_backface_culling=False
+    mat.use_backface_culling=True
 data=defaultdict(list)
 origins={}
 def path(k):
@@ -89,6 +89,11 @@ def finish():
         me.set_sharp_from_angle(angle=radians(47))
         me.update()
         normals=[n.vector[:] for n in me.corner_normals]
+        if name=='Body_Paint':
+            keys=list(vs)
+            for loop in me.loops:
+                p=keys[loop.vertex_index]
+                if p in wing_normals:normals[loop.index]=wing_normals[p]
         me.normals_split_custom_set(normals)
         counts[name]=sum(len(f)-2 for f in fs)
     print('TRIS',counts,sum(counts.values()),flush=True)

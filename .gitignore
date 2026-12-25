@@ -18,3 +18,6 @@ __pycache__/
 /.vscode/
 /.claude/
 /Recordings/
+
+# Переписка из Telegram-бота
+.telegram-files/

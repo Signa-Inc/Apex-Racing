@@ -14,36 +14,43 @@ def out(y,z):
     return p.x if p else 840
 def trace(keys,step=34):
     return [tuple(mix(u,v,t) for u,v in zip(a,b)) for a,b in zip(keys,keys[1:]) for t in rng(max(1,ceil(math.dist(a,b)/step)))[:-1]]+[keys[-1]]
-def groove(keys,mode=0,r=2.65):
+def groove(keys,mode=0,r=2):
+    # Arc-length interpolation then projection of both edges. A narrow, flat
+    # ribbon avoids the bright specular line of a round bead.
+    points=[]
+    for part in keys:
+        d=np.cumsum([0]+[math.dist(a,b) for a,b in zip(part,part[1:])])
+        coords=np.array(part)
+        p=np.linspace(0,d[-1],ceil(d[-1]/10)+1)
+        points.extend(list(zip(*(spline(d,v,p) for v in coords.T)))[int(bool(points)):])
     rows=[]
-    pts=trace(keys,27 if mode else 22)
-    for i,(a,b) in enumerate(pts):
-        d=(Vector(pts[min(i+1,len(pts)-1)])-Vector(pts[max(0,i-1)])).normalized()
-        row=[]
-        for width,h in [(-1,.6),(0,2.55),(1,.6)]:
-            x=a-width*d.y*r;y=b+width*d.x*r
-            row.append((out(x,y)+h,x,y) if mode else (x,y,hit(x,y)+h))
-        rows.append(row)
+    for i,(a,b) in enumerate(points):
+        d=(Vector(points[min(i+1,len(points)-1)])-Vector(points[max(i-1,0)])).normalized()
+        def project(w):
+            x=a-w*d.y;y=b+w*d.x
+            return Vector((out(x,y),x,y) if mode else (x,y,hit(x,y)))
+        p,q=project(-r),project(r)
+        u=(q-p).normalized()*r
+        c=(p+q)*.5+(Vector((2.2+3.3*(1-smooth(abs(a+550)/28)),0,0)) if mode else Vector((0,0,2.45)))
+        rows.append([c-u,c+u])
     grid(K,rows,True)
-groove([(-585,846),(-635,784),(-661,720),(-674,653),(-674,533),(-655,370),(-645,275),(-638,236),(-405,241),(50,252),(224,260),(309,271),(383,293),(443,332),(486,381),(538,466),(583,574),(607,658),(608,738),(597,794),(571,846),(548,879)],1,2.4)
-groove([(0,-2114),(130,-2110),(265,-2093),(354,-2076),(379,-2066),(390,-2039),(427,-1924),(479,-1750),(533,-1549),(588,-1320),(633,-1120),(677,-892),(701,-698)])
-groove([(378,-2066),(459,-2031),(558,-1981),(656,-1927),(736,-1876),(795,-1821),(845,-1736),(865,-1693)])
-groove([(484,1595),(485,1755),(497,1851),(532,1875),(599,1860),(678,1882),(702,1911)])
-# The dark inlet throat sits in a rolled surround with a thin leading vane.
-def inlet():
+groove([[(-557,855),(-619,796),(-657,715),(-674,622),(-674,533),(-655,370),(-645,275),(-638,243),(-631,236)],
+        [(-631,236),(-405,241),(50,252),(224,260),(309,271),(383,293),(443,332),(486,381),(538,466),(583,574),(607,658),(608,738),(597,794),(571,846),(548,879)]],1)
+groove([[(0,-2118),(130,-2112),(265,-2096),(354,-2077),(370,-2072),(379,-2066),(390,-2039),(427,-1924),(479,-1750),(533,-1549),(588,-1320),(633,-1120),(677,-892),(701,-698)]])
+# Actual fascia boundary shared by both lofts. Offset in the local normal.
+edge=[(371,-2071,542)]+fb[-1][10:]
+def joinline(edge):
     rows=[]
-    for j in range(32):
-        a=tau*j/32
-        u=copysign(abs(cos(a))**.35,cos(a));v=copysign(abs(sin(a))**.35,sin(a))
-        row=[]
-        for r,z in [(1.05,-2),(1,3),(.95,5),(.88,3),(.68,4),(.38,5),(0,5)]:
-            x=236+130*r*u+6*v*r
-            y=-2013+43*r*v+.00028*(x*x-236**2)
-            row.append((x,y,hit(x,y)+z))
-        rows.append(row)
-    grid(lambda i,j:P if i<2 else K,rows+rows[:1],True)
-    tube(M,[(x,y,hit(x,y)+7) for x in range(119,363,20) for y in [-2040+.00028*(x*x-236**2)]],3,5)
-inlet()
+    for i,p in enumerate(map(Vector,edge)):
+        t=(Vector(edge[min(len(edge)-1,i+1)])-Vector(edge[max(0,i-1)])).normalized()
+        n=t.cross(Vector((0,0,1))).normalized()
+        if p.y>0:n=-n
+        normal=(n+Vector((0,0,1.35))).normalized()
+        u=normal.cross(t).normalized()*2
+        rows.append([p+normal*2.15-u,p+normal*2.15+u])
+    grid(K,rows,True)
+joinline(edge)
+groove([[(482,1610),(486,1720),(496,1821),(514,1868),(570,1891),(628,1912),(677,1925),(697,1922)]])
 # Door handle recess and slim pull.
 for m,r0,offset in [(K,1,1.8),(P,.88,5.2)]:
     rows=[]
@@ -52,66 +59,40 @@ for m,r0,offset in [(K,1,1.8),(P,.88,5.2)]:
         h=23*sqrt(max(0,1-(2*t-1)**6))*r0
         rows.append([(out(y,z)+offset+dz,y,z) for z,dz in [(691-h,-1),(691-h*.7,1),(691+h*.65,2),(691+h,-1)]])
     grid(m,rows,True)
-# Front lighting blades and intake lip
-for m,h in [(K,17),(M,10),(L,3)]:
-    grid(m,[[(x,ip(x,[(470,-2140),(515,-2113),(590,-2060),(663,-2017),(706,-1994)])-dz,393+17*t+z*h*(.5+.5*sin(pi*t))) for z,dz in [(-1,0),(-.67,4),(1,3)]] for t in rng(10) for x in [474+t*227]],True)
-for z in [201,231,261,291]:
-    tube(K,[(x,-ip(x,[(0,2161),(230,2148),(350,2123),(430,2094),(464,2080)])-(z-240)*.12,z) for x in [0,135,245,342,409,450]],3.1,4)
-tube(K,[(0,-2223,320),(212,-2209,320),(391,-2178,320),(452,-2158,319),(474,-2145,311),(490,-2137,291),(506,-2132,211),(508,-2130,189),(495,-2140,178),(359,-2181,169),(0,-2204,167)],9,7)
+# Thin front lamps follow the swept fascia.
+for m,h,depth in [(K,19,0),(M,11,3),(L,2.1,5)]:
+    rows=[]
+    for t in rng(13):
+        x=466+238*t
+        d=ip(x,[(466,2154),(530,2118),(650,2043),(704,2005)])-6
+        k=.25+.75*min(1,t*9,(1-t)*9)
+        rows.append([(x,dz-d-depth,389+16*t+u*h*k) for u,dz in [(-1,1),(-.78,-3),(.77,-3),(1,1)]])
+    grid(m,rows,True)
 # Wiper arms, cowl and windscreen blades
 screentree=target(['Body_Paint','Glass_Glass','Body_Black'])
 for s in [-1,1]:
     def wpt(x,y,z):return (s*x,y,hit(s*x,y,screentree)+z)
     tube(K,[wpt(x,-785+.00052*x*x,10) for x in range(30,610,35)],5,5,both=False)
     tube(K,[wpt(62,-835,6),wpt(192,-789,17),wpt(363,-741,18)],8,6,both=False)
-# Black rear valance return and licence recess
-box(K,(0,2284,492),(300,27,146),both=False,rad=5)
-grid(K,[[(x,ip(x,[(0,2332),(250,2322),(440,2297),(560,2272),(630,2229),(700,2133),(770,1994)])+dy,z) for x in [0,95,170,245,320,405,490,560,610,640,675,710,741,770]] for dy,z in [(-24,333),(0,348),(0,355),(-20,372)]],True)
-tube(K,[(0,2314,348),(115,2312,346),(153,2311,340),(173,2305,321),(478,2266,316),(545,2244,302),(599,2192,222)],12,6)
+# Plain plate, camera and inner reflectors.
+box(K,(0,2284,492),(300,27,132),both=False,rad=5)
+box(K,(0,2291,568),(33,51,22),both=False,rad=4)
+for m,h,depth in [(K,24,0),(T,19,5)]:
+    rows=[]
+    for t in rng(12):
+        x=563+198*t
+        y=skin.ray_cast((x,2500,416-18*t*t),(0,-1,0))[0].y+7
+        k=.28+.72*min(1,t*10,(1-t)*7)
+        rows.append([(x,y+depth+d,419-20*t*t+u*h*k) for u,d in [(1,-4),(.85,3),(-.8,5),(-1,0)]])
+    grid(m,rows,True)
 for x,y in [(309,2277),(605,2190)]:
     lathe(K,(x,y,495),(.25,1,0),[(0,12),(3,11),(3,9)],12)
-for x in [188,287,389,490]:
-    y=2270-.00043*x*x
-    tube(K,[(x,y,287),(x,y-30,235),(x,y-90,181),(x,y-175,151)],5,4)
-
-
 # Side marker, splitter returns, spoiler slot and side inlet vanes.
-for m,dz,dx in [(K,17,4),(M,8,6)]:
+for m,dz,dx in [(K,16,1.35),(M,7,2.2)]:
     rows=[]
     for t in rng(11):
-        y=-1692+t*163
+        y=-1692+t*151
         z=569+16*t
-        h=dz*(.25+.75*min(1,t*5))
-        rows.append([(max(out(y,z+h*u),ip(y,[(-1692,861),(-1640,883),(-1590,901),(-1529,913)]))+dx,y,z+h*u) for u in [-1,0,1]])
+        h=dz*(.15+.85*min(1,t*5,(1-t)*8))
+        rows.append([(out(y,z+h*u)+dx,y,z+h*u) for u in [-1,0,1]])
     grid(m,rows,True)
-grid(K,[[(x,2196-.00026*x*x+d,z-.00006*x*x-(max(x-320,0)/51)**2*max(0,z-807)*.92) for x in [0,90,175,250,316,350,365,376]] for d,z in [(-9,845),(2,840),(11,813),(5,807)]],True)
-for i in range(2):
-    y=-2071+i*14
-    grid(K,[[(x,y+1.01*(x-567)+d,193+i*49+dz) for x in [509,568,631,689,724]] for d,dz in [(-3,0),(1,8),(20,10)]])
-grid(K,[[(x+dx,y,z) for x,y in [(854,-1822),(885,-1736),(899,-1640),(906,-1594)]] for z,dx in [(120,-6),(125,0),(140,2),(149,0),(156,-4)]],True)
-grid(P,[[(x+dx,y,z) for x,y in [(854,-1822),(885,-1736),(899,-1640),(906,-1594)]] for z,dx in [(149,-2),(161,1),(182,1),(201,-4)]],True)
-
-# Moulded rear corner splitters and the recessed lower panel.
-grid(K,[[(x,y+dy,z+dz) for x,y,z in [(579,2184,211),(633,2156,202),(719,2068,192),(798,1960,181),(851,1850,170),(878,1700,166)]] for dy,dz in [(-10,78),(5,47),(6,28),(-13,10),(-80,0)]],True)
-grid(K,[[(x,y-.00038*x*x,z) for x in [0,83,150,240,330,430,515,585]] for y,z in [(2040,139),(2140,166),(2230,217),(2270,246),(2280,296)]],True)
-for x in [155,285,425,542]:
-    y=2314-.00035*x*x
-    grid(K,[[(x+dx,y+dy,z) for dy,z in [(0,292),(-41,226),(-114,181),(-225,136),(-340,122)]] for dx in [-6,6]],flat=True)
-    for dx in [-6,6]:
-        grid(K,[[(x+dx,y+dy,z) for dy,z in [(0,292),(-41,226),(-114,181),(-225,136),(-340,122)]],[(x+dx,y+dy,300) for dy in [0,-41,-114,-225,-340]]],flat=True)
-
-# Seal the lip returns at the lower wheel-well corners.
-for s in [-1,1]:
-    ys=[-1640,-1610,-1594] if s<0 else [1657,1670,1700]
-    grid(K,[[(x,y,z) for x,z in ([(905,194),(905,149),(898,124),(785,116)] if s<0 else [(897,239),(896,206),(869,165),(792,152)])] for y in ys])
-
-# Blend the outer fins into the belly pan at the rear suspension.
-grid(K,[[(x,y,z) for x,z in [(0,120),(535,120),(720,134),(805,158)]] for y in [1680,1830,1950]])
-def ramp(p):
-    x,y,z=p
-    if y>1600 and z<305:
-        onset=ip(abs(x),[(0,2040),(255,1990),(525,1935),(720,1760),(890,1660)])
-        rz=120+max(0,y-onset)*.23
-        z+=max(0,rz-z)*smooth((305-z)/95)
-    return (x,y,z)
-data['Body_Black']=[(m,tuple(ramp(p) for p in f),flat) for m,f,flat in data['Body_Black']]

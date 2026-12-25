@@ -1,7 +1,7 @@
 {
     "name": "ApexRacing.Tests",
     "rootNamespace": "ApexRacing.Tests",
-    "references": ["ApexRacing.Runtime", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["Unity.InputSystem","ApexRacing.Runtime", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],

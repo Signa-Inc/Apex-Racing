@@ -5,8 +5,8 @@ def wheel(ax,y,w,r,b,rr):
         origins[cal.replace('@',a)]=(s*w,y,r)
     def spin(mat,profile,n=48,flat=False):
         lathe(mat,(w,y,r),(1,0,0),profile,n,part,flat=flat)
-    # Continuous tyre cross section, two V grooves and rounded shoulders.
-    spin(U,[(-b+15,rr-12),(-b,rr+21),(-b+1,r-29),(-b+12,r-9),(-b+32,r-1),(-44,r),(-39,r-8),(-34,r),(34,r),(39,r-8),(44,r),(b-32,r-1),(b-14,r-8),(b-3,r-23),(b,r-43),(b-6,rr+6),(b-13,rr-3)])
+    # Continuous tyre cross section, a centre groove and rounded shoulders.
+    spin(U,[(-b+15,rr-12),(-b,rr+21),(-b+1,r-29),(-b+12,r-9),(-b+32,r-1),(-5,r),(0,r-7),(5,r),(b-32,r-1),(b-14,r-8),(b-3,r-23),(b,r-43),(b-6,rr+6),(b-13,rr-3)])
     d=b-10
     spin(M,[(-b+10,rr+3),(d-4,rr+3),(d+2,rr),(d+2,rr-6),(d-3,rr-11),(d-50,rr-15),(-b+10,rr-16),(-b+10,rr+3)])
     spin(D,[(d-84,58),(d-84,203),(d-55,203),(d-55,94),(d-42,86),(d-42,35)],36)
@@ -19,17 +19,14 @@ def wheel(ax,y,w,r,b,rr):
         a=tau*j/5-pi/2
         for sign in [-1,1]:
             rows=[]
-            for rho,ang,xx,h in [(46,.13,d-12,13),(99,.145,d-6,12),(119,.17,d-4,10),(rr-21,.315,d-7,7),(rr-6,.322,d-10,13)]:
+            for rho,ang,xx,h in [(46,.13,d-12,13),(99,.145,d-6,14),(119,.17,d-4,12),(rr-21,.315,d-7,9),(rr-6,.322,d-10,15)]:
                 rows.append([pt(xx+dx,rho,a+sign*ang,u*h) for dx,u in [(0,-.8),(0,.8),(-4,1),(-31,.9),(-31,-.9),(-4,-1)]])
-            grid(M,rows,part=part,loop=True)
+            grid(M,rows,flip=True,part=part,loop=True)
         a0=[pt(d-14,58,a,-5),pt(d-12,104,a,-4),pt(d-14,58,a,5),pt(d-12,104,a,4)]
         grid(K,[a0[:2],a0[2:]],part=part)
-    # Machined lock collar and a pair of rows of drilled rotor recesses.
+    # Sealed inner barrel, continuous even when seen from behind.
     spin(M,[(d+4,45),(d+6,43),(d+6,38),(d+4,36)],18,True)
-    for j in range(28):
-        for rho,delta in [(189,0),(169,.072)]:
-            a=tau*j/28+delta
-            grid(K,[[pt(d-54,rho+q,a,l) for l in [-3.6,3.6]] for q in [-3.6,3.6]],part=part)
+    spin(K,[(-b+14,0),(-b+14,rr-8),(-b+20,rr-8),(-b+20,0)])
     for j in range(12):
         a=tau*j/12
         grid(K,[[pt(d+6.6,rho,a,l) for l in [-3,3]] for rho in [37,45]],part=part)

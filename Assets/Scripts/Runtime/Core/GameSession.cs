@@ -35,6 +35,7 @@ namespace ApexRacing
         public Rally rally;
         public Course[] courses;       // всё, где можно ехать на время и гоняться
         public TrackPath[] links;      // дороги, которые соединяют места между собой
+        public TrackPath dragway;                    // прямая для драга
         public District[] districts;   // подписи на карте
         public Replay replay;
         public PhotoMode photo;
@@ -676,7 +677,7 @@ namespace ApexRacing
         }
 
         private TrackPath[] tracks;
-        private TrackPath[] Tracks => tracks ??= courses.Where(c => c.area != Area.City).Select(c => c.path).Append(driftCourse.Path).Concat(links).ToArray();
+        private TrackPath[] Tracks => tracks ??= courses.Where(c => c.area != Area.City).Select(c => c.path).Append(driftCourse.Path).Append(dragway).Concat(links).ToArray();
         public Course CourseIn(Area area) => System.Array.Find(courses, c => c.area == area);
 
         // Трасса, которая сейчас ближе к машине.

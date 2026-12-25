@@ -9,6 +9,7 @@ namespace ApexRacing
     public class MiniMap : VisualElement
     {
         private const float Size = 230f;
+        public static readonly Color Ghost = new Color(0.45f, 0.8f, 1f);
         private static readonly Color Road = new Color(0.925f, 0.914f, 0.886f, 0.5f), Faint = new Color(0.925f, 0.914f, 0.886f, 0.22f), Other = new Color(0.925f, 0.914f, 0.886f, 0.8f);
 
         private readonly GameSession session;
@@ -76,6 +77,7 @@ namespace ApexRacing
                 foreach (TrackPath link in session.links) Loop(pen, link, Road, Mathf.Max(4f, link.width * scale));
                 foreach (Course course in session.courses)
                     if (!course.InCity) Loop(pen, course.path, race.Kind != RaceKind.None && race.Path == course.path ? Paper : Road, Mathf.Max(4f, course.path.width * scale));
+                Loop(pen, session.dragway, Road, Mathf.Max(4f, session.dragway.width * scale));
                 Loop(pen, session.driftCourse.Path, race.Kind == RaceKind.Drift ? Paper : Road, Mathf.Max(4f, session.driftCourse.Path.width * scale));
             }
 
@@ -85,6 +87,9 @@ namespace ApexRacing
             if (race.Kind != RaceKind.None)
                 foreach (Vehicle rival in race.rivals)
                     if (rival.gameObject.activeSelf) Dot(pen, rival.transform.position, 5f, Accent);
+
+            // Призрак лучшего круга, того же голубого цвета, что и на трассе.
+            if (race.Trial != null && race.ghost.gameObject.activeSelf) Dot(pen, race.ghost.transform.position, 5f, Ghost);
 
             Checkpoints gates = race.Kind == RaceKind.None ? null : GateFlags.Current(race);
             if (gates != null && gates.Missed) Goal(pen, gates.Target.place);

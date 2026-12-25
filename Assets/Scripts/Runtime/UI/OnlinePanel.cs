@@ -61,7 +61,7 @@ namespace ApexRacing
             title.style.marginBottom = 4;
             list.Add(title);
             foreach (Course course in session.courses) Add(course.title, RecordBook.Lap, course.id);
-            Add("Драг, четверть мили", RecordBook.Drag, "quarter");
+            for (int i = 0; i < DragRace.Lengths.Length; i++) Add("Драг, " + DragRace.LengthNames[i], RecordBook.Drag, DragRace.LengthIds[i]);
             Add("Дрифт-трасса", RecordBook.Drift, "drift");
         }
 

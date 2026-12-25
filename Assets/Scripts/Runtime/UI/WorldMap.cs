@@ -407,10 +407,11 @@ namespace ApexRacing
                 foreach (TrackPath path in session.links) Trace(path, pass == 0 ? Edge : Asphalt, pass == 0 ? 3f : 0f);
                 foreach (Course course in session.courses)
                     if (!course.InCity) Trace(course.path, pass == 0 ? Edge : course.Dirt ? Gravel : Asphalt, pass == 0 ? 3f : 0f);
+                Trace(session.dragway, pass == 0 ? Edge : Asphalt, pass == 0 ? 3f : 0f);
                 Trace(session.driftCourse.Path, pass == 0 ? Edge : Asphalt, pass == 0 ? 3f : 0f);
             }
             // Выбранная трасса светится киноварью.
-            TrackPath bright = shown != null ? shown.path : chosen >= 0 && rows[chosen].place.kind == RaceKind.Drift ? session.driftCourse.Path : null;
+            TrackPath bright = shown != null ? shown.path : chosen >= 0 && rows[chosen].place.kind == RaceKind.Drift ? session.driftCourse.Path : chosen >= 0 && rows[chosen].place.kind == RaceKind.Drag ? session.dragway : null;
             if (bright != null)
             {
                 Trace(bright, Edge, 5f);
@@ -433,6 +434,18 @@ namespace ApexRacing
                         pen.LineTo(me + way * (d + 8f));
                         pen.Stroke();
                     }
+                }
+                // Призрак лучшего круга.
+                if (session.race.Trial != null && session.race.ghost.gameObject.activeSelf)
+                {
+                    pen.fillColor = MiniMap.Ghost;
+                    pen.strokeColor = Ink;
+                    pen.lineWidth = 3f;
+                    pen.BeginPath();
+                    pen.Arc(ToScreen(session.race.ghost.transform.position), 9f, 0f, 360f);
+                    pen.ClosePath();
+                    pen.Fill();
+                    pen.Stroke();
                 }
                 Vector3 look = session.car.transform.forward;
                 Vector2 ahead = new Vector2(look.x, -look.z).normalized, side = new Vector2(-ahead.y, ahead.x);

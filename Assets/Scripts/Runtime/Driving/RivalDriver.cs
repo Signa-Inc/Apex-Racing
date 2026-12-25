@@ -21,11 +21,12 @@ namespace ApexRacing
         public float Allowed { get; private set; }         // м/с, сколько даёт машина впереди
         public float Planned { get; private set; }         // м/с по траектории
         public Vehicle Passing => passing;
+        public float Cap { get; set; } = float.MaxValue;   // м/с, быстрее не едет: темп под уровень сложности
 
         public int Returns { get; private set; }           // сколько раз пришлось вернуть на трассу
 
         private Vehicle vehicle;
-        private RacingLine line;
+        public RacingLine line { get; private set; }
         private float[] plan;
         private int index;
         private float shift;                               // м от траектории: объезд
@@ -56,6 +57,7 @@ namespace ApexRacing
             Attacking = Blocking = false;
             nextAttack = 6f;
             temper = 0f;
+            Cap = float.MaxValue;
             prey = null;
             seed = Random.value * 100f;
             Go = Calm = false;
@@ -121,6 +123,7 @@ namespace ApexRacing
                 float least = Mathf.Max(8f, line.path.grip < 0.9f ? 0f : Mathf.Min(16f, bendSpeed * 0.8f));
                 target = Mathf.Min(target, Mathf.Max(least, speed * (1f - Mathf.Min(0.25f, over * 0.12f))));
             }
+            target = Mathf.Min(target, Cap);
             if (Calm) target = Mathf.Min(target * 0.75f, 28f);
             float error = target - speed;
             Allowed = limit;

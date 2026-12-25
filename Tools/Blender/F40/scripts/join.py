@@ -1,8 +1,9 @@
 import bpy,sys,os,pickle,glob,numpy as np
 H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-import parts
-MAT={'Paint':((.95,.006,.003),0,.08),'Black':((.012,.012,.013),0,.5),'Glass':((.015,.017,.02),0,.03),'GlassLight':((.5,.5,.5),0,.03),'Mirror':((.8,.8,.82),1,.04),'Tire':((.016,.016,.017),0,.75),'Rim':((.70,.71,.72),.15,.32),'RimDark':((.07,.07,.075),.6,.4),'Disc':((.30,.30,.31),.9,.35),'Caliper':((.05,.05,.055),.3,.4),'Chrome':((.62,.62,.64),1,.16),'Light':((.75,.76,.78),.2,.12),'Taillight':((.35,.006,.006),0,.12),'GlassOrange':((.75,.20,.01),0,.12),'Pipe':((.10,.10,.105),.9,.35),'Badge':((.80,.58,.03),0,.3),'Plate':((.62,.63,.64),0,.4),'Leather':((.045,.006,.006),0,.7),'Metal':((.32,.33,.35),.8,.38)}
+import parts,bay,seals
+DROP={'shell_rear':(3,6),'shell_cabin':(9,25),'shell_deck':(1,2)}
+MAT={'Paint':((.95,.006,.003),0,.08),'Black':((.012,.012,.013),0,.5),'Glass':((.015,.017,.02),0,.03),'GlassLight':((.02,.02,.02),0,.03),'Mirror':((.8,.8,.82),1,.04),'Tire':((.016,.016,.017),0,.75),'Rim':((.70,.71,.72),.15,.32),'RimDark':((.07,.07,.075),.6,.4),'Disc':((.30,.30,.31),.9,.35),'Caliper':((.05,.05,.055),.3,.4),'Chrome':((.62,.62,.64),1,.16),'Light':((.75,.76,.78),.2,.12),'Taillight':((.35,.006,.006),0,.12),'GlassOrange':((.75,.20,.01),0,.12),'Pipe':((.10,.10,.105),.9,.35),'Badge':((.80,.58,.03),0,.3),'Plate':((.62,.63,.64),0,.4),'Leather':((.045,.006,.006),0,.7),'Engine':((.38,.43,.52),.35,.34),'Core':((.52,.53,.55),.75,.36),'Gold':((.55,.36,.10),.8,.32),'HoseRed':((.50,.012,.012),0,.35),'CapBlue':((.01,.09,.42),0,.3),'Metal':((.32,.33,.35),.8,.38)}
 B={}
 def put(o,m,V,F,N):
     a=B.setdefault((o,m),[[],[],[]]); b=len(a[0]); a[0]+=V; a[1]+=[tuple(b+v for v in f) for f in F]; a[2]+=[q for n in N for q in n]
@@ -10,7 +11,9 @@ def both(o,m,V,F,N,sides=(1,-1)):
     for sx in sides:
         put(o,m,[(x*sx,y,z) for x,y,z in V],[f if sx>0 else f[::-1] for f in F],[[np.array(q)*(sx,1,1) for q in (n if sx>0 else n[::-1])] for n in N])
 for f in sorted(glob.glob(H+'/shell_*.pkl')):
-    for g in pickle.load(open(f,'rb')):
+    for num,g in enumerate(pickle.load(open(f,'rb'))):
+        W=np.array(g['V'])
+        if g['mat'] in('Glass','Black') and W[:,0].min()<.02 and W[:,1].min()>.66 and W[:,1].max()<1.86 and W[:,2].min()>.79: print('BACK',f[-12:],num,g['mat']); continue
         o='Glass' if 'Glass' in g['mat'] else 'Body'; both(o,g['mat'],g['V'],[tuple(f) for f in g['F']],g['N'])
         if not g['G']: continue
         W=np.array(g['V']); top={}
@@ -33,7 +36,7 @@ mats={}
 for m,(c,mt,ro) in MAT.items():
     a=bpy.data.materials.new(m); a.use_nodes=True; s=a.node_tree.nodes['Principled BSDF']; s.inputs['Base Color'].default_value=(*c,1); s.inputs['Metallic'].default_value=mt; s.inputs['Roughness'].default_value=ro; mats[m]=a
     if m=='Paint': s.inputs['Specular IOR Level'].default_value=.2
-    if m in('Glass','GlassLight'): s.inputs['Alpha'].default_value=.45 if m=='Glass' else .15; a.surface_render_method='BLENDED'
+    if m in('Glass','GlassLight'): s.inputs['Alpha'].default_value=.45 if m=='Glass' else .08; a.surface_render_method='BLENDED'
 tot=0; ORG={'Wheel_F':(.795,-1.2225,.3128),'Wheel_R':(.7996,1.230,.328)}
 objs={}
 for (o,m),(V,F,N) in B.items(): objs.setdefault(o,[]).append((m,V,F,N))

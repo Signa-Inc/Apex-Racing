@@ -52,6 +52,14 @@ namespace ApexRacing
             back.style.marginLeft = 4;
             buttons.Add(back);
 
+            // Пока игрок выбирает дистанцию и сложность, соперник для драга уже подбирается.
+            schedule.Execute(() =>
+            {
+                if (!IsOpen || kind != RaceKind.Drag) return;
+                session.race.WarmDrag(waiting ? 30f : 8f);
+                if (waiting && session.race.DragReady) Launch();
+            }).Every(1);
+
             right = new VisualElement { pickingMode = PickingMode.Ignore };
             Add(right);
             sketch = new TrackSketch();
@@ -121,13 +129,18 @@ namespace ApexRacing
             slot.Clear();
             rows = new ChoiceList(note, true);
             slot.Add(rows);
+            waiting = false;
             start.text = kind == RaceKind.None ? "Поехали" : "На старт";
             if (kind == RaceKind.None)
             {
                 title.text = "Свободная езда";
                 AddChoice(race.FreePlace);
             }
-            else if (kind == RaceKind.Drag) title.text = "Драг";
+            else if (kind == RaceKind.Drag)
+            {
+                title.text = "Драг";
+                AddChoice(race.DragLength);
+            }
             else if (kind == RaceKind.Drift)
             {
                 title.text = "Дрифт";
@@ -144,7 +157,7 @@ namespace ApexRacing
             if (kind == RaceKind.Circuit) AddChoice(race.Laps);
             if (contest) AddChoice(race.Runs);
             if (kind == RaceKind.Circuit || kind == RaceKind.Drag || contest) AddChoice(race.Level);
-            if (kind == RaceKind.Circuit || kind == RaceKind.Drag) AddGhosts();
+            if (kind == RaceKind.Circuit) AddGhosts();
             slot.style.height = rows.contentContainer.childCount * 76;
         }
 
@@ -153,9 +166,11 @@ namespace ApexRacing
             "Соперники осторожничают и часто ошибаются", "Соперники едут ровно, но место уступают", "Соперники едут быстро, ошибаться нельзя", "Соперники едут на пределе"
         };
 
+        private static readonly string[] DragWords = { "Четверть мили", "Половина мили", "Целая миля" }, DragMeters = { "402 метра", "805 метров", "1609 метров" };
+
         private static readonly string[] DragNotes =
         {
-            "Соперник заметно медленнее, можно ошибиться на старте", "Соперник едет почти наравне с тобой", "Соперник чуть быстрее: нужен чистый старт", "Соперник быстрее: выиграет только идеальный заезд"
+            "Соперник заметно медленнее, можно ошибиться на старте", "Соперник едет почти наравне с тобой", "Соперник чуть быстрее: нужен чистый старт", "Соперник едет как твоя машина в идеальном заезде: решают реакция и передачи"
         };
 
         private void ShowTrack()
@@ -165,8 +180,12 @@ namespace ApexRacing
             if (kind == RaceKind.Drag)
             {
                 sketch.Show(null);
-                course.text = "Четверть мили";
-                length.text = "402 метра по прямой";
+                course.text = DragWords[race.DragLength.Value];
+                length.text = DragMeters[race.DragLength.Value] + " по прямой";
+                RecordEntry fastest = System.Linq.Enumerable.FirstOrDefault(RecordBook.Store.Top(RecordBook.Drag, DragRace.LengthIds[race.DragLength.Value], GameOptions.Arcade, 1));
+                record.text = fastest == null ? "Рекорда пока нет" : $"Рекорд  {fastest.value:0.00} с".Replace('.', ',');
+                record.style.color = fastest == null ? Soft : Best;
+                record.style.display = DisplayStyle.Flex;
                 about.text = DragNotes[race.Level.Value] + ". Соперник каждый раз другой, и его машину готовят под твою: мотор, шины, вес";
                 return;
             }
@@ -176,7 +195,7 @@ namespace ApexRacing
                 sketch.Show(drift);
                 course.text = "Дрифт-трасса";
                 length.text = $"{drift.points.Length * drift.spacing / 1000f:0.0} км, ширина {drift.width:0} м".Replace('.', ',');
-                about.text = race.DriftMode.Value == 0 ? "Машины уходят на трассу по одной, ты последний. Побеждает тот, у кого больше очков за все заезды. " + LevelNotes[race.Level.Value]
+                about.text = race.DriftMode.Value == 0 ? "Все стартуют вместе и проезжают друг друга насквозь. Побеждает тот, у кого больше очков за все заезды. " + LevelNotes[race.Level.Value]
                     : "Без соперников и без времени. Очки за угол и скорость, чем дольше занос, тем больше множитель";
                 record.text = session.drift.BestRun > 0f ? $"Рекорд  {DriftHud.Number(session.drift.BestRun)}" : "Рекорда пока нет";
                 record.style.color = session.drift.BestRun > 0f ? Best : Soft;
@@ -208,6 +227,7 @@ namespace ApexRacing
         public void Close()
         {
             if (!IsOpen) return;
+            waiting = false;
             panel?.visualTree.UnregisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
             panel?.visualTree.UnregisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
             style.display = DisplayStyle.None;
@@ -215,9 +235,20 @@ namespace ApexRacing
             else session.menu.ShowCard(true);
         }
 
+        // Нажали «На старт» раньше, чем соперник подобран: ждём его здесь, а не замираем на старте.
+        private bool waiting;
+
         private void Launch()
         {
             if (!IsOpen) return;
+            if (kind == RaceKind.Drag)
+            {
+                session.SuitSetup(Area.Ground);
+                session.race.WarmDrag(0f);
+                waiting = !session.race.DragReady;
+                if (waiting) start.text = "Готовим соперника";
+                if (waiting) return;
+            }
             Close();
             if (kind == RaceKind.None)
             {

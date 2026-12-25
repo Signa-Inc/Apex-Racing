@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace ApexRacing
 {
@@ -39,9 +41,9 @@ namespace ApexRacing
         public GameSession session;
         public Vehicle[] rivals;
         public DragTree tree;
-        public GameObject dragFinish;               // арка «Финиш» на четверти мили
+        public GameObject[] dragFinishes;           // арки «Финиш», по одной на дистанцию
         public GhostCar ghost;
-        public Vector3 startLine = new Vector3(0f, 0f, -15f);
+        public Vector3 startLine;                   // драг-полоса, линия старта
 
         public RaceKind Kind { get; private set; }
         public DragRace Drag { get; private set; }
@@ -60,6 +62,7 @@ namespace ApexRacing
         public RaceChoice Laps { get; private set; }
         public RaceChoice Level { get; private set; }            // сложность: её выбирают перед каждым заездом
         public RaceChoice DriftMode { get; private set; }        // соревнование или тренировка
+        public RaceChoice DragLength { get; private set; }       // четверть, половина или целая миля
         public RaceChoice Runs { get; private set; }             // сколько заездов в соревновании
         public RaceChoice FreePlace { get; private set; }        // куда ехать без заезда
         public static readonly Area[] FreeAreas = { Area.City, Area.Country, Area.Pass, Area.Forest, Area.Rally, Area.Ground };
@@ -69,7 +72,7 @@ namespace ApexRacing
         public static readonly float[] Skills = { 0.7f, 0.82f, 0.93f, 1.03f };
         private static readonly float[] RealSkills = { 0.76f, 0.86f, 0.94f, 0.985f };
         // Во сколько раз круг соперника длиннее круга игрока по расчёту машин: на высоких сложностях и машины у них сильнее.
-        private static readonly float[] CircuitPace = { 1.03f, 1f, 0.98f, 0.96f };
+        public static readonly float[] CircuitPace = { 1.03f, 1f, 0.98f, 0.96f };
         // Насколько соперники злые: на лёгкой уступают дорогу, на «Профи» перекрывают её и толкаются.
         public static readonly float[] Tempers = { 0f, 0.3f, 0.7f, 1f };
         private static readonly string[] Names = { "Кенджи", "Рин", "Макс", "Лена", "Тору" };
@@ -94,6 +97,7 @@ namespace ApexRacing
             Laps = new RaceChoice("laps", "Круги", 1, LapCounts.Select(l => l.ToString()).ToArray());
             Level = new RaceChoice("level", "Сложность", PlayerPrefs.GetInt("option-level", 1), "Лёгкая", "Средняя", "Сложная", "Профи");
             DriftMode = new RaceChoice("drift-mode", "Формат", 0, "Соревнование", "Тренировка");
+            DragLength = new RaceChoice("drag-length", "Дистанция", 0, DragRace.LengthNames);
             Runs = new RaceChoice("runs", "Заезды", 1, "1", "2", "3");
             FreePlace = new RaceChoice("free", "Куда", 0, FreeAreas.Select(a => session.CourseIn(a).title).ToArray());
             foreach (Vehicle rival in rivals) rival.gameObject.SetActive(false);
@@ -121,7 +125,7 @@ namespace ApexRacing
         public Course Course => Order?.course ?? session.courses[Place.Value];
         public bool InCity => Course.InCity;
         public bool InRally => Course.Dirt;
-        public TrackPath Path => Kind == RaceKind.Drift ? session.driftCourse.Path : Course.path;
+        public TrackPath Path => Kind == RaceKind.Drift ? session.driftCourse.Path : Kind == RaceKind.Drag ? session.dragway : Course.path;
         public Vector3 CircuitStart => Course.StartLine;
         public string RecordName => RecordOf(Course);
         public string RecordOf(Course course) => session.CarId + "-" + course.id + (GameOptions.Arcade ? "-arcade" : "");
@@ -135,10 +139,10 @@ namespace ApexRacing
 
         // --- Запуск ---
 
-        // Соперник в драге: во сколько раз дольше едет на равных машинах, реакция и сколько газа даёт на старте.
-        private static readonly float[] DragPace = { 1.06f, 1.02f, 0.985f, 0.955f };
-        private static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.28f, 0.48f), new Vector2(0.14f, 0.27f), new Vector2(0.05f, 0.13f) };
-        private static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
+        // Соперник в драге: во сколько раз дольше он едет, чем машина игрока в идеальном заезде, его реакция и сколько газа даёт на старте.
+        public static readonly float[] DragPace = { 1.06f, 1.025f, 1.008f, 1.001f };
+        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.28f, 0.48f), new Vector2(0.15f, 0.25f), new Vector2(0.07f, 0.12f) };
+        public static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
 
         // Фальстарт: старт повторяют. Второй подряд и дальше — ещё и штраф ко времени.
         private const float FoulPause = 2f, FoulPenalty = 0.5f;
@@ -148,10 +152,12 @@ namespace ApexRacing
 
         public void StartDrag() => StartDrag(false);
 
-        private void StartDrag(bool afterFoul)
+        // keep — заезд бросили на полпути и начали снова: соперник тот же, подбирать его второй раз незачем.
+        private void StartDrag(bool afterFoul, bool keep = false)
         {
             Prepare(RaceKind.Drag);
-            if (dragFinish != null) dragFinish.SetActive(true);
+            int length = Order != null ? 0 : DragLength.Value;      // в сюжете все прямые по четверти мили
+            for (int i = 0; i < dragFinishes.Length; i++) dragFinishes[i].SetActive(i == length);
             fouls = afterFoul ? fouls + 1 : 0;
             foulTime = 0f;
             int level = LevelNow;
@@ -160,7 +166,7 @@ namespace ApexRacing
                 dragInfo = Order.cars[0];
                 dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost), GameSession.GripBoost);
             }
-            else if (!afterFoul || dragInfo == null) PickDragRival(DragEstimate.Time(session.car.Spec, GameSession.GripBoost) * DragPace[level]);
+            else if (!afterFoul && !(keep && PickKey(level, length) == pickedFor) || dragInfo == null) PickDragRival(level, length);
             CarInfo info = dragInfo;
             CarSpec spec = dragSpec;
             Vehicle rival = Bring(0, info, spec);
@@ -171,13 +177,16 @@ namespace ApexRacing
             OwnLaunch = session.car.Assists.launchControl;
             HoldLaunch();
             // У соперника сюжета своя реакция, и на газ он давит как игрок. Пока машина проедет первые 30 см, время уже идёт.
-            float reaction = Order == null ? UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y)
+            float reaction = Order == null ? UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y) + DragRace.Lead - dragRun.start
                 : Order.story.start + UnityEngine.Random.Range(-0.03f, 0.03f) + DragRace.Lead - DragEstimate.Time(spec, GameSession.GripBoost, DragRace.RollOut) + Early;
             Drag = new DragRace(tree, session.car, rival, name, startLine, Vector3.forward,
-                UnityEngine.Random.Range(2.6f, 4.4f), reaction, Order == null ? DragLaunch[level] : 1f);
+                UnityEngine.Random.Range(2.6f, 4.4f), reaction, Order == null ? DragLaunch[level] : 1f, Order == null, length, session.dragway.points[session.dragway.points.Length - 1].z - startLine.z - DragRace.Lengths[length] - 20f);       // в сюжете случай победителя не решает
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
             Drag.Finished += () => Finish(Drag.PlayerWon ? 1 : 2);
-            UseGhosts();
+            Drag.Flew += runner => { if (runner == Drag.Player) session.driver.HandsOff = true; };
+            // Рулить нельзя, и задеть друг друга машины не могут.
+            session.driver.NoSteer = true;
+            Vehicle.MakeGhosts(new[] { rival, session.car }, true);
             Ready();
         }
 
@@ -188,22 +197,75 @@ namespace ApexRacing
         private CarInfo dragInfo;
         private CarSpec dragSpec;
 
-        private void PickDragRival(float target)
+        private DragBench bench;
+        private DragBench.Run dragRun;                     // как соперник едет на деле
+
+        // Подбор соперника — это несколько полных заездов в расчёте, секунда-две. Поэтому начинаем его заранее, пока открыто меню или идут итоги.
+        private DragBench.Fit nextRival;
+        private IEnumerator picking;
+        private string pickingFor, pickedFor;
+        public bool DragReady => picking == null && nextRival != null;
+
+        private string PickKey(int level, int length) =>
+            $"{level} {length} {GameOptions.Arcade} {dragInfo?.id} {ForcedRival?.id} {JsonUtility.ToJson(session.car.Spec)} {session.car.Assists.Choice}";
+
+        // Каждый кадр понемногу, не дольше стольких миллисекунд.
+        public void WarmDrag(float milliseconds)
         {
+            int level = LevelNow, length = DragLength.Value;
+            string key = PickKey(level, length);
+            if (key != pickingFor) (pickingFor, picking, nextRival) = (key, Pick(level, length), null);
+            if (picking == null) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (watch.Elapsed.TotalMilliseconds < milliseconds)
+                if (!picking.MoveNext()) { picking = null; break; }
+        }
+
+        private void PickDragRival(int level, int length)
+        {
+            string key = PickKey(level, length);
+            if (key != pickingFor) (picking, nextRival) = (Pick(level, length), null);
+            if (picking != null) DragBench.Rush(picking);
+            (dragInfo, dragSpec, dragRun) = (nextRival.info, nextRival.spec, nextRival.real);
+            (pickingFor, picking, nextRival) = (null, null, null);
+            pickedFor = PickKey(level, length);
+        }
+
+        private IEnumerator Pick(int level, int length)
+        {
+            bench ??= new DragBench(SceneManager.CreateScene("Drag bench", new CreateSceneParameters(LocalPhysicsMode.Physics3D)));
+            // Время идеального заезда на машине игрока. Считается один раз на каждую настройку.
+            CarSpec mine = session.car.Spec;
+            bool arcade = GameOptions.Arcade;
+            for (IEnumerator ride = bench.PlayerSteps(mine, length, GameSession.GripBoost, arcade, session.car.Assists); ride.MoveNext();) yield return null;
+            float target = bench.Player(mine, length, GameSession.GripBoost, arcade, session.car.Assists).time * DragPace[level];
             CarInfo last = dragInfo;
+            var fit = new DragBench.Fit();
+            for (int i = 0; i < 3; i++)
+            {
+                last = ChooseDragCar(target * 1.045f, DragRace.Lengths[length], last);
+                for (IEnumerator match = bench.MatchSteps(last, target, length, GameSession.GripBoost, DragLaunch[level], fit); match.MoveNext();) yield return null;
+                if (Mathf.Abs(fit.real.time - target) < 0.06f) break;      // не вышло подогнать — пробуем другую машину
+            }
+            nextRival = fit;
+        }
+
+        private CarInfo ChooseDragCar(float target, float distance, CarInfo last)
+        {
             var order = CarLibrary.All.Where(c => c != session.Info && c != last).OrderBy(_ => UnityEngine.Random.value).ToList();
             if (ForcedRival != null) order = new List<CarInfo> { ForcedRival };
             float closest = float.MaxValue;
+            CarInfo best = null;
             foreach (CarInfo info in order)
             {
-                CarSpec spec = DragEstimate.Match(info, target, GameSession.GripBoost);
-                float off = Mathf.Abs(DragEstimate.Time(spec, GameSession.GripBoost) - target);
+                CarSpec spec = DragEstimate.Match(info, target, GameSession.GripBoost, distance);
+                float off = Mathf.Abs(DragEstimate.Time(spec, GameSession.GripBoost, distance) - target);
                 if (off >= closest) continue;
                 closest = off;
-                dragInfo = info;
-                dragSpec = spec;
-                if (off < 0.06f) return;                  // догнать гиперкар может не каждая, даже после тюнинга: берём первую, которой это по силам
+                best = info;
+                if (off < 0.06f) break;                   // догнать гиперкар может не каждая, даже после тюнинга: берём первую, которой это по силам
             }
+            return best;
         }
 
         public void StartTrial()
@@ -238,6 +300,7 @@ namespace ApexRacing
             bool sharp = GameOptions.Arcade && (Order == null || Order.story.sharp);
             float skill = Order == null ? (sharp ? Skills : RealSkills)[Level.Value] : (sharp ? Skills[1] : StoryMode.Skill) * Order.hand;
             Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Order?.names ?? Names, Order?.laps ?? LapCounts[Laps.Value], skill, Order?.temper ?? Tempers[LevelNow], sharp, GameOptions.Ghosts);
+            if (Order == null) Circuit.Keep(Line, session.Info.id, LevelNow, sharp, Course.id == "rally");      // в сюжете темп задан самой историей
             UseGhosts();
             session.driver.Held = true;
             Circuit.Tick += tick => { if (tick == 0) session.driver.Held = false; };
@@ -256,13 +319,13 @@ namespace ApexRacing
             CarInfo[] order = Order?.cars ?? DriftCars.Select(id => CarLibrary.Find(id)).OrderBy(_ => UnityEngine.Random.value).ToArray();
             for (int i = 0; i < count; i++) cars.Add(Bring(i, order[i % order.Length], order[i % order.Length].Presets[2].Build(order[i % order.Length].Stock)));
             Contest = new DriftContest(session.driftCourse, session.car, cars, Order?.names ?? Names, Order?.runs ?? Runs.Value + 1, Order?.skill ?? Level.Value);
-            // Светофор стоит у линии старта и каждому показывает его сигнал.
+            // Светофор стоит у линии старта, сигнал один на всех.
             TrackPath path = session.driftCourse.Path;
             treeHome ??= new Pose(tree.transform.position, tree.transform.rotation);
             tree.transform.SetPositionAndRotation(path.Point(0) - path.Side(0) * (path.width * 0.5f + 0.9f), Quaternion.LookRotation(path.Direction(0), Vector3.up));
             tree.gameObject.SetActive(true);
             ShowTurn(DragTree.Red);
-            Contest.Lamp += (_, lamp) => ShowTurn(lamp);
+            Contest.Lamp += ShowTurn;
             session.driver.Held = true;
             Contest.Tick += tick => { if (tick == 0) session.driver.Held = false; };
             Contest.Finished += () => Finish(Contest.Player.place);
@@ -327,7 +390,7 @@ namespace ApexRacing
 
         private void Restart(RaceKind kind)
         {
-            if (kind == RaceKind.Drag) StartDrag();
+            if (kind == RaceKind.Drag) StartDrag(false, Drag != null && !Drag.Player.Finished);
             else if (kind == RaceKind.Trial) StartTrial();
             else if (kind == RaceKind.Circuit) StartCircuit();
             else if (kind == RaceKind.Drift) StartDrift();
@@ -338,7 +401,7 @@ namespace ApexRacing
         {
             if (Order != null) session.story.Finished(place);
             else if (Drag != null && Drag.Player.Finished && !Drag.Player.foul)
-                RecordBook.Submit(RecordBook.Drag, "quarter", session.CarId, session.DisplayName(session.Setup), Drag.Player.splits[DragRace.Marks.Length - 1]);
+                RecordBook.Submit(RecordBook.Drag, DragRace.LengthIds[Drag.length], session.CarId, session.DisplayName(session.Setup), Drag.Player.splits[DragRace.Splits - 1]);
             ShowResults = true;
             RideOn();
         }
@@ -354,7 +417,8 @@ namespace ApexRacing
             if (RidingOn || Kind == RaceKind.None) return;
             RidingOn = true;
             session.driver.HandsOff = true;
-            TrackPath road = Kind == RaceKind.Drag ? session.courses[0].path : Path;
+            if (Drag != null) return;                 // на полосе машина тормозит сама, см. DragRace
+            TrackPath road = Path;
             var all = rivals.Where(r => r.gameObject.activeSelf).Append(session.car).ToArray();
             if (chauffeur == null && !session.car.TryGetComponent(out chauffeur)) chauffeur = session.car.gameObject.AddComponent<RivalDriver>();
             Relax(chauffeur);
@@ -373,7 +437,7 @@ namespace ApexRacing
         {
             if (!RidingOn) return;
             RidingOn = false;
-            chauffeur.enabled = false;
+            if (chauffeur != null) chauffeur.enabled = false;
             session.driver.HandsOff = false;
         }
 
@@ -416,14 +480,15 @@ namespace ApexRacing
             Contest?.Leave();
             Contest = null;
             ShowResults = false;
-            session.driver.Held = false;
+            session.driver.Held = session.driver.NoSteer = false;
+            session.driver.HandsOff = false;
             session.car.slipstream = 0f;
             foreach (Course course in session.courses) if (course.barriers != null) course.barriers.SetActive(false);
             if (OwnLaunch.HasValue) session.car.Assists.launchControl = OwnLaunch.Value;
             OwnLaunch = null;
             if (treeHome.HasValue) tree.transform.SetPositionAndRotation(treeHome.Value.position, treeHome.Value.rotation);
             tree.gameObject.SetActive(false);
-            if (dragFinish != null) dragFinish.SetActive(false);
+            foreach (GameObject finish in dragFinishes) finish.SetActive(false);
             ghost.Hide();
             foreach (Vehicle rival in rivals)
             {
@@ -483,12 +548,6 @@ namespace ApexRacing
             }
             // Финишную черту на прямой проехал — газ уже не нужен, даже если соперник ещё едет.
             if (Drag != null && Drag.Player.Finished) RideOn();
-            // Полоса короткая: дальше соперник тоже едет по кругу полигона. Но сначала он обязан доехать свой заезд.
-            if (Drag != null && !Drag.HandedOver && Drag.Rival.Finished && RidingOn)
-            {
-                Drag.HandedOver = true;
-                Cruise(rivals[0].GetComponent<RivalDriver>(), session.courses[0].path, new[] { rivals[0], session.car });
-            }
             Trial?.Update(dt);
             Circuit?.Update(dt);
             Contest?.Update(dt);
@@ -497,8 +556,9 @@ namespace ApexRacing
 
         private void LateUpdate()
         {
+            if (Drag != null && Drag.Player.Finished && !Drag.Player.foul && Order == null) WarmDrag(4f);     // следующий соперник готовится, пока едем после финиша
             Trial?.Draw(Time.time - Time.fixedTime);
-            if (!Vehicle.GhostRace) return;
+            if (!Vehicle.GhostRace || Drag != null) return;
             foreach (Vehicle rival in rivals)
             {
                 if (!rival.gameObject.activeSelf) continue;

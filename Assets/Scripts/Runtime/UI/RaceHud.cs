@@ -169,7 +169,7 @@ namespace ApexRacing
             storyButtons.Add(new PlateButton("К сюжету", session.LeaveRace, false));
         }
 
-        private Label turnLabel;                // чья очередь стартовать в дрифте
+        private Label turnLabel;                // подсказка перед стартом в дрифте
         private VisualElement freeButtons, storyButtons;
         private PlateButton storyOn;
         private Label storyPay;
@@ -203,6 +203,8 @@ namespace ApexRacing
                     }
                     else sounds.PlayOneShot(lamp == DragTree.Green ? goSound : tickSound, 0.6f);
                 };
+                race.Drag.NoseUp += () => Flash("Отпусти газ", Bad, 0.9f, foulSound);
+                race.Drag.Flew += runner => session.driftHud.Say(runner == race.Drag.Player ? "Машину оторвало от земли" : "Соперника оторвало от земли", Paper, null, 3f);
                 race.Drag.Finished += FillDrag;
             }
             if (race.Circuit != null)
@@ -223,10 +225,6 @@ namespace ApexRacing
             if (race.Contest != null)
             {
                 race.Contest.Tick += tick => Flash(tick == 0 ? "Старт" : tick.ToString(), tick == 0 ? Good : Paper, tick == 0 ? 1.2f : 1.05f, tick == 0 ? goSound : tickSound);
-                race.Contest.Lamp += (racer, lamp) =>
-                {
-                    if (!racer.IsPlayer && lamp != DragTree.Red) sounds.PlayOneShot(lamp == DragTree.Green ? goSound : tickSound, 0.25f);
-                };
                 race.Contest.Finished += FillDrift;
             }
             if (race.Trial != null)
@@ -319,8 +317,8 @@ namespace ApexRacing
             row = Line(row, race.RivalTuned ? "Его мотор, тюнинг" : "Его мотор", $"{race.RivalPower} л.с.");
             row = Line(row, "Реакция", player.elapsed <= 0f && !player.foul ? (drag.Clock > 0f ? "жми газ" : "жди зелёный") : player.foul ? "фальстарт" : Seconds(player.reaction), player.foul ? Bad : Paper);
             row = Line(row, "18 м", player.splits[0] > 0f ? Seconds(player.splits[0]) : "");
-            row = Line(row, "201 м", player.splits[2] > 0f ? Seconds(player.splits[2]) : "");
-            row = Line(row, "402 м", player.splits[4] > 0f ? Seconds(player.splits[4]) : player.elapsed > 0f && !player.foul ? Seconds(player.elapsed, "0.0") : "");
+            row = Line(row, $"{drag.Marks[2]:0} м", player.splits[2] > 0f ? Seconds(player.splits[2]) : "");
+            row = Line(row, $"{drag.Marks[4]:0} м", player.splits[4] > 0f ? Seconds(player.splits[4]) : player.elapsed > 0f && !player.foul ? Seconds(player.elapsed, "0.0") : "");
             float penalty = player.foul ? race.NextPenalty : player.penalty;
             if (penalty > 0f) row = Line(row, "Штраф", "+" + Seconds(penalty, "0.0"), Bad);
             return row;
@@ -414,7 +412,7 @@ namespace ApexRacing
             if (contest.LightsOn)
             {
                 LightBulbs(0);
-                turnLabel.text = contest.Turn.IsPlayer ? "Твоя очередь" : $"Стартует {contest.Turn.name}";
+                turnLabel.text = "Приготовься";
             }
             Head(DriftHud.Number(player.Points), $"очков   заезд {Mathf.Min(player.runs + 1, contest.Runs)} из {contest.Runs}");
             row = Line(row, "Место", $"{player.place} из {contest.racers.Count}");
@@ -480,14 +478,16 @@ namespace ApexRacing
             resultTitle.text = drag.PlayerWon ? "Победа" : "Поражение";
             resultTitle.style.color = drag.PlayerWon ? Good : Bad;
             float margin = Mathf.Abs(player.Total - rival.Total);
-            resultNote.text = player.Finished && rival.Finished ? $"Разница на финише {Seconds(margin)}. Побеждает тот, кто первым пересёк линию, поэтому реакция тоже важна." : "Один из вас не доехал до финиша.";
+            resultNote.text = player.Crashed ? "Машину оторвало от земли. Когда нос идёт вверх, отпусти газ, и он опустится."
+                : rival.Crashed ? "Соперника оторвало от земли, до финиша он не доехал."
+                : player.Finished && rival.Finished ? $"Разница на финише {Seconds(margin)}. Побеждает тот, кто первым пересёк линию, поэтому реакция тоже важна." : "Один из вас не доехал до финиша.";
             resultRows.Clear();
             Row(true, "", player.name, race.InfoOf(race.rivals[0]).title);
             Row(false, "Реакция", player.elapsed < 0f ? "–" : Seconds(player.reaction), rival.elapsed < 0f ? "–" : Seconds(rival.reaction));
-            for (int i = 0; i < DragRace.Marks.Length; i++)
-                Row(false, DragRace.MarkNames[i], player.splits[i] > 0f ? Seconds(player.splits[i]) : "–", rival.splits[i] > 0f ? Seconds(rival.splits[i]) : "–");
+            for (int i = 0; i < DragRace.Splits; i++)
+                Row(false, drag.MarkNames[i], player.splits[i] > 0f ? Seconds(player.splits[i]) : "–", rival.splits[i] > 0f ? Seconds(rival.splits[i]) : "–");
             if (player.penalty > 0f) Row(false, "Штраф за фальстарты", "+" + Seconds(player.penalty), "–");
-            Row(false, "Скорость на 201 м", $"{player.halfSpeed:0} км/ч", $"{rival.halfSpeed:0} км/ч");
+            Row(false, $"Скорость на {drag.Marks[2]:0} м", $"{player.halfSpeed:0} км/ч", $"{rival.halfSpeed:0} км/ч");
             Row(false, "Скорость на финише", $"{player.finishSpeed:0} км/ч", $"{rival.finishSpeed:0} км/ч");
         }
 

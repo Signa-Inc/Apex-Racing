@@ -62,9 +62,10 @@ namespace ApexRacing
                     {
                         if (words[1] == "drag")
                         {
-                            session.race.dragFinish.SetActive(true);
-                            Vector3 end = session.race.dragFinish.transform.Find("Top").position;
-                            session.car.PlaceRolling(new Vector3(end.x + 2f, 0.15f, end.z - Number(2)), Quaternion.identity, 0f);
+                            GameObject finish = session.race.dragFinishes[session.race.DragLength.Value];
+                            finish.SetActive(true);
+                            Vector3 end = finish.transform.Find("Top").position;
+                            session.car.PlaceRolling(new Vector3(end.x + 2f, session.race.startLine.y + 0.15f, end.z - Number(2)), Quaternion.identity, 0f);
                         }
                         else
                         {
@@ -116,8 +117,8 @@ namespace ApexRacing
                         Debug.Log($"[SMASH] {words[1]} {target.matter} {target.mass} кг: {(target.Standing ? "стоит" : "сбит")}, было {Number(2) * 3.6f:0} км/ч, стало {session.car.SpeedKmh:0}, всего упало {LooseProp.Fallen}, отлетел на {Vector3.Distance(target.transform.position, from + way * 9f):0.0} м");
                         break;
                     }
-                    case "put":             // put x z угол скорость
-                        session.car.PlaceRolling(new Vector3(Number(1), 0.15f, Number(2)), Quaternion.Euler(0f, Number(3), 0f), Number(4));
+                    case "put":             // put x z угол скорость [высота]
+                        session.car.PlaceRolling(new Vector3(Number(1), words.Length > 5 ? Number(5) : 0.15f, Number(2)), Quaternion.Euler(0f, Number(3), 0f), Number(4));
                         session.AfterPlacing();
                         break;
                     case "view":            // view имя откуда_x y z куда_x y z — снимок с любого места
@@ -132,12 +133,55 @@ namespace ApexRacing
                         white.transform.SetPositionAndRotation(me.position + me.forward * (Number(1) + 4.5f), me.rotation);
                         break;
                     }
+                    case "trial":           // trial City — заезд на время на этой карте
+                        session.GoTo(Enum.Parse<Area>(words[1], true));
+                        yield return new WaitForSecondsRealtime(0.6f);
+                        session.race.StartTrial();
+                        break;
+                    case "pilot":           // pilot 0.9 — за руль садится компьютер
+                        Substitute(Number(1), new Vehicle[0]);
+                        stand.Go = true;
+                        yield return new WaitForSeconds(2f);
+                        Debug.Log($"[SCRIPT] за рулём компьютер {stand.isActiveAndEnabled} {stand.Go}: газ {session.car.throttle:0.0}, тормоз {session.car.brake:0.0}, ручник {session.car.handbrake:0.0}, план {stand.Planned:0}, можно {stand.Allowed:0}, предел {stand.Cap:0}, launch {session.car.Assists.launchControl}, ускорение игры {Time.timeScale}, {session.car.Body.isKinematic} {session.car.Body.constraints}");
+                        break;
+                    case "timing":          // timing drag | circuit | drift — сколько мс занимает старт заезда
+                    {
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        if (words[1] == "drag") session.race.StartDrag(); else if (words[1] == "drift") session.race.StartDrift(); else session.race.StartCircuit();
+                        Debug.Log($"[SCRIPT] старт {words[1]}: {watch.ElapsedMilliseconds} мс");
+                        break;
+                    }
+                    case "lap":             // lap 2 80 — ждать, пока начнётся круг 2 и машина проедет по нему 80 м
+                        for (float said = Time.realtimeSinceStartup; session.race.Trial.laps.Lap < Number(1) || session.race.Trial.laps.Lap == Number(1) && session.race.Trial.laps.InLap < Number(2);)
+                        {
+                            yield return null;
+                            if (Time.realtimeSinceStartup < said + 15f) continue;
+                            said = Time.realtimeSinceStartup;
+                            Debug.Log($"[SCRIPT] едем: круг {session.race.Trial.laps.Lap}, {session.race.Trial.laps.InLap:0} м, {session.car.SpeedKmh:0} км/ч, {session.car.transform.position:0}");
+                        }
+                        Debug.Log($"[SCRIPT] рекорд {session.race.Trial.Record?.time:0.00}, призрак {(session.race.ghost.gameObject.activeSelf ? $"виден в {Vector3.Distance(session.race.ghost.transform.position, session.car.transform.position):0} м" : "скрыт")}, отставание {session.race.Trial.Difference:0.00}");
+                        break;
+                    case "dragfilm": yield return DragFilm(words); break;
+                    case "length": session.race.DragLength.Value = (int)Number(1); break;
                     case "shot": yield return Shot(ui, words[1]); break;
                     case "screen": ui = UseScreen((int)Number(1), (int)Number(2), ui, words.Length < 4); yield return new WaitForSecondsRealtime(0.2f); break;
                     case "click":
                         Button button = root.Query<Button>().Where(b => b.text == rest && Seen(b)).First();
+                        // Самый долгий кадр вместе с самим нажатием: рывок виден только так.
+                        float longest = 0f, last = Time.realtimeSinceStartup;
+                        bool pressed = button == null;
                         if (button == null) trouble = " НЕТ ТАКОЙ КНОПКИ";
-                        else yield return Click(button);
+                        else StartCoroutine(Pressing());
+                        IEnumerator Pressing() { yield return Click(button); pressed = true; }
+                        for (float left = 0.6f; !pressed || left > 0f;)
+                        {
+                            yield return null;
+                            float took = Time.realtimeSinceStartup - last;
+                            last += took;
+                            longest = Mathf.Max(longest, took);
+                            if (pressed) left -= took;
+                        }
+                        Debug.Log($"[SCRIPT] после «{rest}» самый долгий кадр {longest * 1000f:0} мс");
                         break;
                     case "slide":
                         var sliders = root.Query<Slider>().Where(Seen).ToList();
