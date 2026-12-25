@@ -10,6 +10,7 @@ namespace ApexRacing
 
         public int grade;                            // место в Names, чем больше — тем труднее
         public float own, rival;                     // секунды или очки
+        public float edge;                           // на сколько игрок быстрее по одному расчёту машин, без его привычек
         public bool points;
         public string Name => Names[grade];
 
@@ -18,41 +19,41 @@ namespace ApexRacing
         // Во сколько раз больше очков набирает.
         private static readonly float[] DriftEdge = { 1.8f, 1.2f, 0.85f, 0.6f };
         private const float Hands = StoryMode.Skill;           // игрок на круге едет как соперник средней силы
+        private const float Start = 0.3f;                      // с: так уходит со старта обычный игрок
 
         public static StoryOdds Of(StoryMode story, StoryEvent one, RaceControl race, Course course)
         {
             StorySave save = story.Save;
             // Подработку Рита подбирает под машину, и вид заезда заранее не известен.
             if (one.side) return new StoryOdds { grade = 2 };
-            return For(save.SpecOf(save.car, one.Drift, one.Dirt), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift);
+            return For(save.SpecOf(save.car, one.Drift, one.Dirt), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift, save.HabitOf(one.kind));
         }
 
-        public static StoryOdds For(CarSpec mine, StoryEvent one, RacingLine line, float drift = FirstDrift)
+        public static StoryOdds For(CarSpec mine, StoryEvent one, RacingLine line, float drift = FirstDrift, float habit = 0f)
         {
             float boost = GameSession.GripBoost;
             if (one.Drift) return Drift(drift, one);
             CarSpec mark = StoryParts.Yardstick(one);
             if (one.kind == RaceKind.Drag)
-                return Grade(DragEstimate.Time(mine, boost), DragEstimate.Time(mark, boost) * StoryMode.Pace, DragEdge);
-            float slow = 1f + 0.01f * (one.top - 1);  // хватает и второго места
+                return Grade(DragEstimate.Time(mine, boost), DragEstimate.Time(mark, boost) + one.start - Start, DragEdge, habit);
+            float slow = (1f + 0.01f * (one.top - 1)) * (1f + one.Lag);  // хватает и второго места
             if (one.sharp && boost > 1f)
             {
                 boost = Vehicle.ArcadeSideGrip;
-                float same = RaceControl.Skills[1];
-                return Grade(line.LapEstimate(mine, boost, same), line.LapEstimate(mark, boost, same * StoryMode.HandOf(one)) * slow, LapEdge);
+                return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, RaceControl.Skills[1] * StoryMode.HandOf(one)) * slow, LapEdge, habit);
             }
-            return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, Hands * StoryMode.HandOf(one)) * slow, LapEdge);
+            return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, Hands * StoryMode.HandOf(one)) * slow, LapEdge, habit);
         }
 
-        private static StoryOdds Grade(float own, float rival, float[] steps)
+        private static StoryOdds Grade(float own, float rival, float[] steps, float habit)
         {
             float edge = rival / own - 1f;
-            return new StoryOdds { own = own, rival = rival, grade = Step(edge, steps) };
+            return new StoryOdds { own = own / (1f + habit), rival = rival, edge = edge, grade = Step(edge + habit, steps) };
         }
 
         // В заносе машина почти ничего не решает: замеры на заводской и на полностью прокачанной дают одни и те же очки.
         // Поэтому сравниваем с тем, как игрок сам дрифтовал в прошлых заездах сюжета.
-        public const float FirstDrift = 9000f;       // пока он ещё не ездил
+        public const float FirstDrift = 12000f;      // пока он ещё не ездил
         private static StoryOdds Drift(float own, StoryEvent one)
         {
             float rival = DriftPoints(one.skill) * (one.top > 1 ? 0.85f : 1f);

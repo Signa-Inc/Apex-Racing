@@ -587,7 +587,9 @@ namespace ApexRacing
             oddsValue.text = odds.Name;
             oddsValue.style.color = OddsColors[odds.grade];
             for (int i = 0; i < oddsBar.childCount; i++) oddsBar[i].style.backgroundColor = i <= odds.grade ? OddsColors[odds.grade] : new Color(0.5f, 0.5f, 0.5f, 0.4f);
-            forecast.text = one.side ? "Рита: подобрала соперника под твою машину" : (one.Drift ? DriftAdvice : Advice)[odds.grade];
+            bool shop = !one.side && !one.Drift && odds.grade > 1 && Enumerable.Range(0, StoryParts.All.Length).Any(i => Save.NextPrice(i) is int price && price > 0 && price <= Save.money);
+            forecast.text = one.side ? "Рита: подобрала соперника под твою машину"
+                : shop ? $"Рита: на счету {StoryMode.Money(Save.money)} Поставь деталь, станет легче" : (one.Drift ? DriftAdvice : Advice)[odds.grade];
         }
 
         private void DescribePart(int index)

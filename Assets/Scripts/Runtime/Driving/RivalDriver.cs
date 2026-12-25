@@ -113,7 +113,14 @@ namespace ApexRacing
             float place = line.path.Across(position, index);
             float drift = Vector3.Dot(vehicle.Body.linearVelocity, line.path.Side(index));
             float over = Mathf.Abs(place + drift * 0.5f) - (line.path.width * 0.5f - 0.7f);
-            if (over > 0f && (place + drift * 0.5f) * place > 0f) target = Mathf.Min(target, Mathf.Max(8f, speed * (1f - Mathf.Min(0.25f, over * 0.12f))));
+            if (over > 0f && (place + drift * 0.5f) * place > 0f)
+            {
+                // Но не медленнее, чем проходим сам поворот: иначе на выходе из шпильки машина почти вставала.
+                float bendSpeed = plan[now];
+                for (int back = 1; back <= 5; back++) bendSpeed = Mathf.Min(bendSpeed, plan[line.Wrap(now - Mathf.RoundToInt(back * 5f / line.path.spacing))]);
+                float least = Mathf.Max(8f, line.path.grip < 0.9f ? 0f : Mathf.Min(16f, bendSpeed * 0.8f));
+                target = Mathf.Min(target, Mathf.Max(least, speed * (1f - Mathf.Min(0.25f, over * 0.12f))));
+            }
             if (Calm) target = Mathf.Min(target * 0.75f, 28f);
             float error = target - speed;
             Allowed = limit;

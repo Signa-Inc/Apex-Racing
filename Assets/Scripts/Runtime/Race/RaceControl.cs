@@ -142,6 +142,7 @@ namespace ApexRacing
 
         // Фальстарт: старт повторяют. Второй подряд и дальше — ещё и штраф ко времени.
         private const float FoulPause = 2f, FoulPenalty = 0.5f;
+        private const float Early = 0.05f;                 // с: первые сантиметры машина проходит быстрее прикидки, замерено
         private int fouls;
         private float foulTime;
 
@@ -157,7 +158,7 @@ namespace ApexRacing
             if (Order != null)
             {
                 dragInfo = Order.cars[0];
-                dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost) * StoryMode.Pace, GameSession.GripBoost);
+                dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost), GameSession.GripBoost);
             }
             else if (!afterFoul || dragInfo == null) PickDragRival(DragEstimate.Time(session.car.Spec, GameSession.GripBoost) * DragPace[level]);
             CarInfo info = dragInfo;
@@ -169,8 +170,11 @@ namespace ApexRacing
             rival.Assists.launchControl = level > 0;
             OwnLaunch = session.car.Assists.launchControl;
             HoldLaunch();
+            // У соперника сюжета своя реакция, и на газ он давит как игрок. Пока машина проедет первые 30 см, время уже идёт.
+            float reaction = Order == null ? UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y)
+                : Order.story.start + UnityEngine.Random.Range(-0.03f, 0.03f) + DragRace.Lead - DragEstimate.Time(spec, GameSession.GripBoost, DragRace.RollOut) + Early;
             Drag = new DragRace(tree, session.car, rival, name, startLine, Vector3.forward,
-                UnityEngine.Random.Range(2.6f, 4.4f), UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y), DragLaunch[level]);
+                UnityEngine.Random.Range(2.6f, 4.4f), reaction, Order == null ? DragLaunch[level] : 1f);
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
             Drag.Finished += () => Finish(Drag.PlayerWon ? 1 : 2);
             UseGhosts();
@@ -354,18 +358,15 @@ namespace ApexRacing
             var all = rivals.Where(r => r.gameObject.activeSelf).Append(session.car).ToArray();
             if (chauffeur == null && !session.car.TryGetComponent(out chauffeur)) chauffeur = session.car.gameObject.AddComponent<RivalDriver>();
             Relax(chauffeur);
-            if (Drag == null) return;
-            // Полоса короткая: дальше оба едут по кругу полигона.
-            Drag.HandedOver = true;
-            Relax(rivals[0].GetComponent<RivalDriver>());
+            void Relax(RivalDriver pilot) => Cruise(pilot, road, all);
+        }
 
-            void Relax(RivalDriver pilot)
-            {
-                Vehicle car = pilot.GetComponent<Vehicle>();
-                pilot.others = all;
-                pilot.Begin(LineOf(road), RealSkills[0], road.Across(car.transform.position, road.NearestIndex(car.transform.position)));
-                pilot.Go = pilot.Calm = true;
-            }
+        private void Cruise(RivalDriver pilot, TrackPath road, Vehicle[] all)
+        {
+            Vehicle car = pilot.GetComponent<Vehicle>();
+            pilot.others = all;
+            pilot.Begin(LineOf(road), RealSkills[0], road.Across(car.transform.position, road.NearestIndex(car.transform.position)));
+            pilot.Go = pilot.Calm = true;
         }
 
         private void TakeWheel()
@@ -482,6 +483,12 @@ namespace ApexRacing
             }
             // Финишную черту на прямой проехал — газ уже не нужен, даже если соперник ещё едет.
             if (Drag != null && Drag.Player.Finished) RideOn();
+            // Полоса короткая: дальше соперник тоже едет по кругу полигона. Но сначала он обязан доехать свой заезд.
+            if (Drag != null && !Drag.HandedOver && Drag.Rival.Finished && RidingOn)
+            {
+                Drag.HandedOver = true;
+                Cruise(rivals[0].GetComponent<RivalDriver>(), session.courses[0].path, new[] { rivals[0], session.car });
+            }
             Trial?.Update(dt);
             Circuit?.Update(dt);
             Contest?.Update(dt);

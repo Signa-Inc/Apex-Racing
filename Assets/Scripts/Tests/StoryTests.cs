@@ -112,7 +112,7 @@ namespace ApexRacing.Tests
         {
             foreach (StoryEvent one in StoryBook.Events.Where(e => e.kind == RaceKind.Drag && !e.side))
             {
-                float target = DragEstimate.Time(StoryParts.Yardstick(one), 1.2f) * StoryMode.Pace;
+                float target = DragEstimate.Time(StoryParts.Yardstick(one), 1.2f);
                 CarSpec rival = DragEstimate.Match(CarLibrary.Find(StoryBook.Person(one.rival).car), target, 1.2f);
                 Assert.AreEqual(target, DragEstimate.Time(rival, 1.2f), 0.15f, one.id);
             }
@@ -189,6 +189,60 @@ namespace ApexRacing.Tests
                 }
                 Debug.Log($"[WAY] {way}: в конце {save.money}, машины {string.Join(", ", save.cars.Select(c => c.id + " " + string.Join("", c.stages)))}");
                 Assert.LessOrEqual(hard, 6, "слишком много заездов тяжелее, чем на равных");
+            }
+        }
+
+        // На сколько процентов быстрее соперника должен быть игрок, который тратит награды с умом. Числа идут вниз: сложность растёт.
+        private static readonly (string id, float edge)[] Ladder =
+        {
+            ("town-1", 6.5f), ("town-2", 3.5f), ("town-3", 4.5f), ("town-4", 2.4f), ("town-5", 3.5f), ("town-6", 1.4f), ("town-7", 2.5f), ("drift-3", 2.5f),
+            ("village-1", 3f), ("village-2", 2.8f), ("village-3", 1.6f), ("village-4", 2.4f), ("village-5", 2.2f), ("village-6", 1.6f),
+            ("strip-1", 1.5f), ("strip-2", 1.2f), ("strip-3", 0.9f), ("strip-4", 0.6f), ("strip-5", 1.8f), ("strip-6", 0.2f), ("strip-7", 1f),
+            ("pass-1", 1.2f), ("pass-2", 1f), ("pass-3", 0.8f), ("pass-4", 0.7f), ("pass-5", 0.4f), ("pass-6", 0f)
+        };
+
+        // Подбирает силу соперников под лестницу и печатает её. Запускать руками, когда меняются машины, цены или детали.
+        [Test, Explicit]
+        public void SolveLadder() => SolveIn(true);
+
+        [Test, Explicit]
+        public void SolveLadderReal() => SolveIn(false);
+
+        private static void SolveIn(bool arcade)
+        {
+            var lines = Lines();
+            GameOption driving = GameOptions.Find("driving");
+            bool was = GameOptions.Arcade;
+            driving.apply(arcade ? 0 : 1);
+            try { Solve(lines, arcade); }
+            finally { driving.apply(was ? 0 : 1); }
+        }
+
+        private static void Solve(System.Collections.Generic.Dictionary<string, RacingLine> lines, bool arcade)
+        {
+            StorySave save = Fresh();
+            foreach (StoryEvent one in StoryBook.Chapters.SelectMany(c => c.events))
+            {
+                if (!one.Drift) save.car = save.cars.Select(c => c.id).OrderBy(id => StoryOdds.For(save.SpecOf(id, false, one.Dirt), one, LineOf(lines, one)).own).First();
+                Shop(save);
+                if (!one.Drift)
+                {
+                    CarSpec mine = save.SpecOf(save.car, false, one.Dirt);
+                    float goal = Ladder.First(l => l.id == one.id).edge * 0.01f, power = one.power, hand = one.hand, real = one.real;
+                    float Edge() => StoryOdds.For(mine, one, LineOf(lines, one)).edge;
+                    float before = Edge(), low = one.kind == RaceKind.Drag ? 0f : 0.5f, high = one.kind == RaceKind.Drag ? 4f : 1.6f;
+                    for (int i = 0; i < 14; i++)
+                    {
+                        float middle = (low + high) * 0.5f;
+                        if (!arcade) one.real = middle; else if (one.kind == RaceKind.Drag) one.power = middle; else one.hand = middle;
+                        if (Edge() > goal) low = middle; else high = middle;
+                    }
+                    Debug.Log($"[WAY] {one.id}: {save.car} {string.Join("", save.Current.stages)}, было {before * 100f:+0.0;-0.0}%, нужно {goal * 100f:0.0}%, стало {Edge() * 100f:+0.0;-0.0}%: power {one.Power:0.00} hand {one.Hand:0.000}");
+                    one.power = power;
+                    one.hand = hand;
+                    one.real = real;
+                }
+                save.Settle(one, true, out _);
             }
         }
 

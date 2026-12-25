@@ -145,7 +145,7 @@ namespace ApexRacing
             return Setup(info, Even(stage), false, 0, dirt).Build(info.Stock);
         }
 
-        public static CarSpec Yardstick(StoryEvent one) => Yardstick(one.power, one.mark, one.Dirt);
+        public static CarSpec Yardstick(StoryEvent one) => Yardstick(one.Power, one.mark, one.Dirt);
 
         // Одно число, чтобы сравнить машины до старта: разгон и сцепление в поворотах.
         public static int Rating(CarSpec car)

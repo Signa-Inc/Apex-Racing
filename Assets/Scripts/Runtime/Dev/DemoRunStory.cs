@@ -11,6 +11,8 @@ namespace ApexRacing
     // Показывает, хватает ли денег и не застревает ли игрок на ком-нибудь.
     public partial class DemoRun
     {
+        private bool trace;                            // печатать, как едет соперник
+        private float nextTrace;
         private const float PlayerSkill = 0.86f;       // руки как у соперника на средней сложности: решает машина
 
         private IEnumerator StoryRun(RenderTexture ui, VisualElement root, int part)
@@ -27,6 +29,17 @@ namespace ApexRacing
             // -ghosts: соперники не мешают, поэтому видно чистый темп. Обгонять на узкой дороге автопилот не умеет.
             bool alone = Environment.GetCommandLineArgs().Contains("-ghosts");
             if (alone) GameOptions.Set(GameOptions.Find("ghosts"), 1);
+            // -try pass-2:hand=1.4,power=3 — примерка силы соперника без новой сборки.
+            string[] args = Environment.GetCommandLineArgs();
+            int trial = Array.IndexOf(args, "-try");
+            if (trial >= 0)
+            {
+                string[] parts = args[trial + 1].Split(':');
+                StoryEvent tuned = StoryBook.Chapters.SelectMany(c => c.events).First(e => e.id == parts[0]);
+                foreach (string[] pair in parts[1].Split(',').Select(p => p.Split('=')))
+                    typeof(StoryEvent).GetField(pair[0]).SetValue(tuned, float.Parse(pair[1], System.Globalization.CultureInfo.InvariantCulture));
+            }
+            trace = args.Contains("-trace");
             CarInfo freeCar = session.Info;
             string freeName = session.Setup.name;
             for (int c = 0; c <= chapter; c++)
@@ -40,6 +53,13 @@ namespace ApexRacing
             foreach (StoryEvent one in StoryBook.Chapters[chapter].events.Skip(from).Take(count))
             {
                 int tries = 0;
+                if (alone && one.kind != RaceKind.Circuit)      // прямые меряет часть odds, дрифт от машины не зависит
+                {
+                    TakeBest(story, one);
+                    while (Shop(story)) { }
+                    story.Save.Settle(one, true, out _);
+                    continue;
+                }
                 while (!story.Save.Won(one) && tries < (alone ? 1 : 3))
                 {
                     session.OpenMenu();
@@ -59,7 +79,7 @@ namespace ApexRacing
                         Check($"{one.id}: заезд закончился", false, tries);
                         yield break;
                     }
-                    Debug.Log($"[RACE] {one.id} «{one.title}», попытка {tries}: {(last.victory ? "победа" : "поражение")}, оценка «{odds.Name}» ({odds.own:0.0} против {odds.rival:0.0}), {Margin()}, заплатили {last.pay}, стало {money + last.pay}, детали {string.Join("", story.Save.Current.stages)}");
+                    Debug.Log($"[RACE] {one.id} «{one.title}», попытка {tries}: {(last.victory ? "победа" : "поражение")}, расчёт {odds.edge * 100f:+0.0;-0.0}%, вышло {story.LastEdge * 100f:+0.0;-0.0}%, оценка «{odds.Name}» ({odds.own:0.0} против {odds.rival:0.0}), {Margin()}, заплатили {last.pay}, стало {money + last.pay}, детали {string.Join("", story.Save.Current.stages)}");
                     if (tries == 1) yield return Shot(ui, one.id);
                     if (last.victory)
                     {
@@ -80,6 +100,7 @@ namespace ApexRacing
                     story.SideKind = null;
                 }
                 if (!alone) Check($"{one.id} пройден", story.Save.Won(one), tries);
+                else if (!story.Save.Won(one)) story.Save.Settle(one, true, out _);
             }
             session.OpenMenu();
             yield return new WaitForSecondsRealtime(0.5f);
@@ -87,7 +108,7 @@ namespace ApexRacing
             Check("своя машина видна в ряду номеров", number.parent.parent.worldBound.Contains(number.worldBound.center), number.worldBound.center.x);
             yield return Shot(ui, "menu");
             Check("после сюжета вернулась своя машина", session.Info == freeCar && session.Setup.name == freeName && !story.Seated, 0f);
-            Check("прогресс записан", StorySave.Load().won.Count == story.Save.won.Count, story.Save.won.Count);
+            if (!alone) Check("прогресс записан", StorySave.Load().won.Count == story.Save.won.Count, story.Save.won.Count);
         }
 
         // С третьей главы машин несколько: игрок возьмёт ту, на которой легче.
@@ -116,6 +137,25 @@ namespace ApexRacing
                 best = i;
             }
             return best >= 0 && story.Save.BuyPart(best);
+        }
+
+        // Все прямые сюжета на машинах с разными деталями: сходится ли расчёт с настоящим заездом. Часть 0 — заводская, дальше ступени.
+        private IEnumerator DragBench(int stage)
+        {
+            StoryMode story = session.story;
+            foreach (StoryEvent one in StoryBook.Events.Where(e => e.kind == RaceKind.Drag && !e.side))
+            {
+                string car = new[] { "s15", "s15", "rx7", "s1", "s1" }[StoryBook.IndexOf(one)];
+                if (story.Save.Owned(car) == null) story.Save.cars.Add(new StorySave.OwnedCar { id = car });
+                story.Save.car = car;
+                for (int i = 0; i < StoryParts.All.Length; i++) story.Save.Current.stages[i] = stage;
+                StoryOdds odds = story.OddsOf(one);
+                story.Begin(one);
+                yield return DriveStory();
+                DragRace.Runner me = session.race.Drag.Player, foe = session.race.Drag.Rival;
+                int end = me.splits.Length - 1;
+                Debug.Log($"[RACE] {one.id} {car} {stage}: «{odds.Name}», расчёт {odds.own:0.00}/{odds.rival:0.00} ({(odds.rival / odds.own - 1f) * 100f:+0.0;-0.0}%), вышло {me.Total:0.00}/{foe.Total:0.00} ({(foe.Total / me.Total - 1f) * 100f:+0.0;-0.0}%), своё {me.reaction:0.00}+{me.splits[end]:0.00} при чистом расчёте {DragEstimate.Time(session.car.Spec, GameSession.GripBoost):0.00}, соперник {foe.reaction:0.00}+{foe.splits[end]:0.00} при {DragEstimate.Time(foe.car.Spec, GameSession.GripBoost):0.00}, отсечки {string.Join(" ", foe.splits.Select(s => $"{s:0.00}"))}");
+            }
         }
 
         private string Margin()
@@ -159,7 +199,7 @@ namespace ApexRacing
             if (race.Drag != null)
             {
                 Press(Key.W, Key.Space);
-                while (race.Drag.Clock < 0.32f) yield return null;
+                while (race.Drag.Clock < 0.18f) yield return null;       // до метки машина катится ещё около 0,12 с, выходит реакция 0,3
                 Press(Key.W);
                 Time.timeScale = 3f;
                 // Азот — на прямой, когда машина уже держится за дорогу.
@@ -194,8 +234,23 @@ namespace ApexRacing
                 Time.timeScale = 4f;
                 float stuck = 0f;
                 TrackPath path = race.Path;
+                float[] slow = new float[race.Circuit?.racers.Count() ?? 0];
                 while (!race.ShowResults && Time.realtimeSinceStartup < limit)
                 {
+                    // Соперник встал посреди круга — это ошибка вождения, её надо видеть в журнале.
+                    for (int i = 0; i < slow.Length; i++)
+                    {
+                        CircuitRace.Racer r = race.Circuit.racers[i];
+                        slow[i] = !r.IsPlayer && r.finishTime <= 0f && race.Circuit.Clock > 8f && r.car.SpeedKmh < 25f ? slow[i] + Time.deltaTime : 0f;
+                        // -trace: где соперник теряет время против своего плана.
+                        if (trace && !r.IsPlayer && Time.time > nextTrace && race.Circuit.Clock > 0f && r.finishTime <= 0f)
+                        {
+                            nextTrace = Time.time + 1f;
+                            RivalDriver d = r.car.GetComponent<RivalDriver>();
+                            Debug.Log($"[TRACE] {race.Circuit.Clock:0} т{path.NearestIndex(r.car.transform.position)} план {d.Planned * 3.6f:0} едет {r.car.SpeedKmh:0} газ {r.car.throttle:0.0} тормоз {r.car.brake:0.0} занос {r.car.SlipAngle:0} колёс {r.car.GroundedWheels}");
+                        }
+                        if (slow[i] > 0.6f && slow[i] - Time.deltaTime <= 0.6f) Debug.Log($"[RACE]   {r.name} почти стоит: {race.Circuit.Clock:0.0} с, точка {path.NearestIndex(r.car.transform.position)} из {path.points.Length}");
+                    }
                     // Застрял или развернуло: игрок в таком случае жмёт «Вернуться на трассу».
                     stuck = session.car.Body.linearVelocity.magnitude < 2f ? stuck + Time.deltaTime : 0f;
                     if (stuck > 3f)

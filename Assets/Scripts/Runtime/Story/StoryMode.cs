@@ -18,6 +18,7 @@ namespace ApexRacing
         public float skill;              // мастерство в дрифте
         public float temper;             // характер на круге
         public float hand = 1f;          // уступка на круге
+        public float edge;               // на сколько игрок должен выиграть по расчёту, доля времени
     }
 
     // Сюжет: пересаживает игрока в машину истории, запускает заезды и записывает итоги.
@@ -63,10 +64,9 @@ namespace ApexRacing
         // --- Прогноз ---
 
         // Сложность в сюжете не выбирают: у каждого соперника своя сила, свои руки и свой характер.
-        public const int Level = 1;                      // реакция и старт соперников — средние
+        public const int Level = 1;                      // помощники соперников — как на средней сложности
         public const float Skill = 0.86f;                // запас по скорости на круге, его ещё умножают на hand
-        public const float Pace = 1.015f;                // на столько соперник в драге медленнее своей мерки
-        public static float HandOf(StoryEvent one) => Mathf.Lerp(one.hand, 1f, 1f / 3f);
+        public static float HandOf(StoryEvent one) => Mathf.Lerp(one.Hand, 1f, 1f / 3f);
 
         public int OwnRating => StoryParts.Rating(Save.SpecOf(Save.car, false));
 
@@ -107,7 +107,8 @@ namespace ApexRacing
                 cars = rivals.Select(id => CarLibrary.Find(StoryBook.Person(id).car)).ToArray(),
                 mark = one.side ? Save.SpecOf(Save.car, false, dirt) : StoryParts.Yardstick(one),
                 hand = HandOf(one),
-                skill = skill
+                skill = skill,
+                edge = one.side || one.Drift ? 0f : OddsOf(one).edge
             };
             session.HideStory();
             session.dayTime.Choose(day, false);
@@ -131,9 +132,27 @@ namespace ApexRacing
             bool victory = place <= one.top;
             DriftContest contest = session.race.Contest;
             if (contest != null) Save.drift = Mathf.Lerp(Save.drift, Mathf.Max(500f, contest.Player.Points / contest.Runs), 0.6f);
+            LastEdge = RealEdge(one) ?? 0f;
+            if (!one.side && LastEdge != 0f) Save.Learn(one.kind, LastEdge - Order.edge);
             int pay = Save.Settle(one, victory, out bool first);
             Last = new Outcome { story = one, victory = victory, first = first, pay = pay };
             if (!Save.Write()) session.driftHud.Say("Сюжет не удалось записать на диск", UiKit.Bad, null, 6f);
+        }
+
+        public float LastEdge { get; private set; }  // отрыв в последнем заезде, 0 — сравнивать не с чем
+
+        // На сколько игрок на самом деле опередил того, кого надо было обогнать. Кто-то не доехал — сравнивать не с чем.
+        private float? RealEdge(StoryEvent one)
+        {
+            RaceControl race = session.race;
+            if (race.Drag != null)
+            {
+                DragRace.Runner me = race.Drag.Player, foe = race.Drag.Rival;
+                return me.foul || foe.foul || !me.Finished || !foe.Finished ? null : (foe.Total + me.penalty) / me.Total - 1f;
+            }
+            if (race.Circuit == null || race.Circuit.Player.finishTime <= 0f) return null;
+            float[] foes = race.Circuit.racers.Where(r => !r.IsPlayer && r.finishTime > 0f).Select(r => r.finishTime).OrderBy(t => t).ToArray();
+            return foes.Length < one.top ? null : foes[one.top - 1] / race.Circuit.Player.finishTime - 1f;
         }
 
         // Начать сюжет заново. Зовут только после подтверждения.

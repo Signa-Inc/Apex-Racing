@@ -20,7 +20,7 @@ namespace ApexRacing
             name = "online";
             VisualElement sheet = PanelSheet.Create(this);
             PanelSheet.Heading(sheet, "Мультиплеер");
-            Label about = Text("Заезды с друзьями по сети появятся в одной из следующих версий. Лучшие результаты уже собираются здесь и попадут в общую таблицу", 21, Soft);
+            Label about = Text("Пока что здесь хранятся твои рекорды. Позже можно будет ездить по карте вместе со всеми и соревноваться", 21, Soft);
             about.style.whiteSpace = WhiteSpace.Normal;
             about.style.marginLeft = PanelSheet.Inset;
             about.style.maxWidth = 900;

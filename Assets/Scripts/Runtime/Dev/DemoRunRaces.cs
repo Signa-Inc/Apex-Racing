@@ -33,6 +33,7 @@ namespace ApexRacing
             else if (part.StartsWith("duel")) yield return Duels(part[4] - '0');
             else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
             else if (part.StartsWith("story")) yield return StoryRun(ui, root, int.Parse(part.Substring(5)));
+            else if (part.StartsWith("odds")) yield return DragBench(part[4] - '0');
             else if (part == "cones") yield return PushedCones();
             else if (part == "menu") yield return MenuRun(ui, root);
             else if (part == "gates") yield return GatesTest(ui);

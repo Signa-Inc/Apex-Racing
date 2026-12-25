@@ -11,8 +11,9 @@ namespace ApexRacing
         public static readonly float[] Marks = { 18.29f, 100.58f, 201.17f, 304.8f, 402.34f };
         public static readonly string[] MarkNames = { "60 футов (18 м)", "330 футов (101 м)", "1/8 мили (201 м)", "1000 футов (305 м)", "1/4 мили (402 м)" };
         public const float LaneOffset = 3.1f;       // м от середины дороги
-        private const float RollOut = 0.3f;         // м: сдвинулся дальше — часы пошли
+        public const float RollOut = 0.3f;          // м: сдвинулся дальше — часы пошли
         private const float Step = 0.5f;            // с между лампами
+        public const float Lead = 0.12f;            // с: на столько раньше своей реакции соперник отпускает тормоз
 
         public class Runner
         {
@@ -152,7 +153,7 @@ namespace ApexRacing
         private void DriveRival()
         {
             Vehicle car = Rival.car;
-            bool go = Clock > rivalReaction - 0.12f; // пока машина тронется, проходит ещё немного
+            bool go = Clock > rivalReaction - Lead; // пока машина тронется, проходит ещё немного
             bool done = Rival.Finished;
             car.throttle = done ? 0f : go ? Mathf.Lerp(rivalLaunch, 1f, car.ForwardSpeed / 16f) : 1f;
             car.handbrake = go ? 0f : 1f;

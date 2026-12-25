@@ -7,7 +7,7 @@ namespace ApexRacing
     {
         private const float Honest = 0.985f;             // настолько настоящий заезд быстрее прикидки: проверено на всех машинах
 
-        public static float Time(CarSpec car, float gripBoost)
+        public static float Time(CarSpec car, float gripBoost, float distance = 402.34f)
         {
             const float dt = 0.02f;
             float mass = car.body.mass, weight = mass * 9.81f, speed = 0f, way = 0f, time = 0f, nitro = car.nitro.seconds, shift = 0f;
@@ -16,7 +16,7 @@ namespace ApexRacing
             float radius = car.rear.tire.radius, share = car.driveline.frontShare, pull = 0f;
             float wheels = 2f * (car.front.tire.inertia / (car.front.tire.radius * car.front.tire.radius) + car.rear.tire.inertia / (radius * radius));
             float Top(int index) => car.engine.limiterRpm * Mathf.PI / 30f / (car.gearbox.forwardRatios[index] * car.gearbox.finalDrive) * radius;
-            while (way < 402.34f && time < 40f)
+            while (way < distance && time < 40f)
             {
                 // Под разгоном вес уходит назад: заднему приводу это помогает.
                 float moved = mass * pull * car.body.centerOfMassHeight / car.body.wheelbase;

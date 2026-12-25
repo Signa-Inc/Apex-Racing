@@ -37,7 +37,11 @@ namespace ApexRacing
                 return -1;
             }
         }
-        public static string LevelName => Level < 0 ? "Своя" : LevelNames[Level];
+        public static string LevelName => Auto ? "Авто" : Level < 0 ? "Своя" : LevelNames[Level];
+
+        // Качество подбирает AutoQuality. Стоит само, пока игрок не выберет своё.
+        public static bool Auto { get; private set; }
+        public static int DeviceLevel { get; private set; }
 
         // Готовые числа для тех, кто рисует: дым, фонари, камера.
         public static float SmokeRate { get; private set; } = 1f;
@@ -75,7 +79,7 @@ namespace ApexRacing
         public static int RoadMirror { get; private set; } = 2;      // 0 — сухая дорога
         public static event Action Changed;
 
-        private const string LevelKey = "graphics-level", Prefix = "option-";
+        private const string LevelKey = "graphics-level", AutoKey = "graphics-auto", Prefix = "option-";
         private static UniversalRenderPipelineAsset pipeline;
         private static UniversalAdditionalCameraData cameraData;
         private static Volume volume;
@@ -210,6 +214,9 @@ namespace ApexRacing
             cameraData = camera.GetUniversalAdditionalCameraData();
             volume = sceneVolume;
             sun = sceneSun;
+            DeviceLevel = DefaultLevel();
+            // Раньше «Авто» не было. Кто настраивал графику по одному параметру, у того она останется своей.
+            Auto = DemoRun.Active ? DemoRun.AutoGraphics : PlayerPrefs.GetInt(AutoKey, All.Any(o => o.levels != null && PlayerPrefs.HasKey(Prefix + o.id)) ? 0 : 1) == 1;
             int level = Mathf.Clamp(DemoRun.Active ? DefaultLevel() : PlayerPrefs.GetInt(LevelKey, DefaultLevel()), 0, LevelNames.Length - 1);
             foreach (GameOption option in All)
             {
@@ -222,6 +229,7 @@ namespace ApexRacing
 
         public static void Set(GameOption option, int value)
         {
+            if (Auto && option.levels != null) LeaveAuto();
             option.Value = Mathf.Clamp(value, 0, option.names.Length - 1);
             ApplyAll(); // параметры зависят друг от друга, а применяются мгновенно
             if (DemoRun.Active) return;
@@ -241,14 +249,60 @@ namespace ApexRacing
             PlayerPrefs.Save();
         }
 
+        // Игрок взялся за параметр сам: дальше всё остаётся таким, как сейчас на экране.
+        private static void LeaveAuto()
+        {
+            Auto = false;
+            if (DemoRun.Active) return;
+            PlayerPrefs.SetInt(AutoKey, 0);
+            foreach (GameOption option in All)
+                if (option.levels != null) PlayerPrefs.SetInt(Prefix + option.id, option.Value);
+        }
+
+        public static void SetAuto()
+        {
+            Auto = true;
+            Changed?.Invoke();
+            if (DemoRun.Active) return;
+            PlayerPrefs.SetInt(AutoKey, 1);
+            foreach (GameOption option in All)
+                if (option.levels != null) PlayerPrefs.DeleteKey(Prefix + option.id);
+            PlayerPrefs.Save();
+        }
+
+        // «Авто»: от «Ультра» вниз на включённые шаги. Применяем только то, что изменилось, чтобы кадр не споткнулся.
+        public static void Tune(bool[] steps)
+        {
+            var before = Array.ConvertAll(All, o => o.Value);
+            foreach (GameOption option in All)
+                if (option.levels != null) option.Value = option.levels[LevelNames.Length - 1];
+            for (int i = 0; i < steps.Length; i++)
+                if (steps[i])
+                    foreach ((string id, int value) in AutoQuality.Steps[i].sets)
+                    {
+                        GameOption option = Find(id);
+                        // Чёткость ниже полной: тогда и растягивать её надо как следует.
+                        option.Value = id == "upscale" ? value : Mathf.Min(option.Value, value);
+                    }
+            bool changed = false;
+            for (int i = 0; i < All.Length; i++)
+                if (All[i].Value != before[i]) { All[i].apply(All[i].Value); changed = true; }
+            if (!changed) return;
+            ApplyEdges();
+            Find("headlightShadows").apply(Get("headlightShadows"));
+            Changed?.Invoke();
+        }
+
         public static void SetLevel(int level)
         {
+            Auto = false;
             foreach (GameOption option in All)
                 if (option.levels != null) option.Value = option.levels[level];
             foreach (GameOption option in All)
                 if (option.levels != null) option.apply(option.Value);
             Changed?.Invoke();
             if (DemoRun.Active) return;
+            PlayerPrefs.SetInt(AutoKey, 0);
             PlayerPrefs.SetInt(LevelKey, level);
             foreach (GameOption option in All)
                 if (option.levels != null) PlayerPrefs.DeleteKey(Prefix + option.id);

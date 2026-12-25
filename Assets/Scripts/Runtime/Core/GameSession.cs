@@ -97,6 +97,7 @@ namespace ApexRacing
             markers = new GameObject("Place Markers").AddComponent<PlaceMarkers>();
             markers.session = this;
             hud.BuildPauseButtons(this);
+            gameObject.AddComponent<AutoQuality>().session = this;
             var mirror = new GameObject("Car Mirror");
             mirror.SetActive(false);
             mirror.AddComponent<CarMirror>().session = this;

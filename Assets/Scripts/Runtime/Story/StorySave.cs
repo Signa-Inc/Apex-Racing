@@ -21,6 +21,7 @@ namespace ApexRacing
         public int money = StoryBook.FirstMoney;
         public string car = StoryBook.FirstCar;
         public float drift = StoryOdds.FirstDrift;             // очков за заезд игрок набирает обычно
+        public float launch, pace;                             // на сколько игрок быстрее расчёта: на прямой и на круге, доля времени
         public List<string> won = new List<string>();
         public List<int> met = new List<int>();                // главы, вступление к которым уже прочитано
         public List<OwnedCar> cars = new List<OwnedCar>();
@@ -53,7 +54,10 @@ namespace ApexRacing
             met ??= new List<int>();
             cars ??= new List<OwnedCar>();
             money = Mathf.Max(0, money);
-            if (!(drift > 0f)) drift = StoryOdds.FirstDrift;
+            // Девять тысяч — прежняя прикидка для тех, кто ещё не дрифтовал.
+            if (!(drift > 0f) || drift == 9000f) drift = StoryOdds.FirstDrift;
+            launch = float.IsNaN(launch) ? 0f : Mathf.Clamp(launch, -Habit, Habit);
+            pace = float.IsNaN(pace) ? 0f : Mathf.Clamp(pace, -Habit, Habit);
             cars.RemoveAll(c => c == null || StoryBook.Car(c.id) == null);
             foreach (OwnedCar one in cars)
             {
@@ -65,6 +69,17 @@ namespace ApexRacing
             }
             if (Owned(StoryBook.FirstCar) == null) cars.Insert(0, new OwnedCar { id = StoryBook.FirstCar });
             if (Owned(car) == null) car = StoryBook.FirstCar;
+        }
+
+        // Оценка соперника учится на заездах игрока: кто всё время едет быстрее расчёта, тому и обещаем меньше трудностей.
+        private const float Habit = 0.08f;
+        public float HabitOf(RaceKind kind) => kind == RaceKind.Drag ? launch : kind == RaceKind.Circuit ? pace : 0f;
+
+        public void Learn(RaceKind kind, float better)
+        {
+            float next = Mathf.Lerp(HabitOf(kind), Mathf.Clamp(better, -Habit, Habit), 0.5f);
+            if (kind == RaceKind.Drag) launch = next;
+            else if (kind == RaceKind.Circuit) pace = next;
         }
 
         public OwnedCar Owned(string id) => cars.Find(c => c.id == id);

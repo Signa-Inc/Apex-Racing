@@ -29,6 +29,7 @@ namespace ApexRacing
 
         private string captureFolder;
         private SoundProbe sound;
+        public static bool AutoGraphics => Array.IndexOf(Environment.GetCommandLineArgs(), "-auto") >= 0;
         private static readonly string[] Modes = { "-demo", "-capture", "-keytest", "-gputest", "-benchmark", "-garagetest", "-laps", "-drift", "-look", "-menutest", "-racetest", "-script", "-perf" };
         // Идёт проверка без человека: меню не открываем, сохранения игрока не трогаем.
         public static bool Active { get; } = Array.Exists(Environment.GetCommandLineArgs(), arg => Array.IndexOf(Modes, arg) >= 0);

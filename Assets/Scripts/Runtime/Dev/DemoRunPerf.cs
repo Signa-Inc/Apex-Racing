@@ -38,8 +38,8 @@ namespace ApexRacing
 
         private IEnumerator Perf(string place, int level)
         {
-            bool precise = place.EndsWith("+");
-            place = place.TrimEnd('+');
+            bool precise = place.EndsWith("+"), flow = place.EndsWith("~"), auto = place.EndsWith("^");
+            place = place.TrimEnd('+', '~', '^');
             Application.targetFrameRate = -1;
             QualitySettings.vSyncCount = 0;
             perfBig = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
@@ -59,6 +59,13 @@ namespace ApexRacing
             else session.GoTo(city ? Area.City : place.StartsWith("rally") ? Area.Rally : place.StartsWith("drift") ? Area.Drift : place.StartsWith("pass") ? Area.Pass : place.StartsWith("forest") ? Area.Forest : Area.Ground);
             session.dayTime.Choose(place.EndsWith("night") ? 2 : 0, false);
             yield return new WaitForSeconds(race ? 7.5f : 1.5f);
+
+            if (flow || auto)
+            {
+                yield return Flow(place, auto);
+                Application.Quit();
+                yield break;
+            }
 
             // Во что обходится поток: по очереди обычный, плотный и пустой город на ходу.
             if (city && !race)
@@ -152,6 +159,114 @@ namespace ApexRacing
             }
             if (hasUi) yield return Cost("Интерфейс", () => document.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None, () => document.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.Flex);
             Application.Quit();
+        }
+
+        // -perf cityrace~ : кадры идут как в игре, процессор не ждёт видеокарту. Каждый параметр по очереди дешевле, рядом — насколько изменилась картинка.
+        // -perf cityrace^ : то же, но качество подбирает «Авто».
+        private IEnumerator Flow(string place, bool auto)
+        {
+            void Canvas()
+            {
+                // Сглаживание MSAA берётся у холста, а не из настроек.
+                int samples = ((UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline).msaaSampleCount;
+                if (perfBig.width == 1920 && perfBig.height == 1200 && perfBig.antiAliasing == samples) return;
+                perfBig = new RenderTexture(1920, 1200, 24, RenderTextureFormat.ARGB32) { antiAliasing = samples };
+            }
+            Canvas();
+            var waiting = new System.Collections.Generic.Queue<AsyncGPUReadbackRequest>();
+            var request = new RenderPipeline.StandardRequest { destination = perfBig };
+            float ms = 0f;
+            IEnumerator Run(int frames)
+            {
+                Time.timeScale = 1f;
+                Time.captureDeltaTime = auto ? 0f : 1f / 50f;
+                Canvas();
+                request.destination = perfBig;
+                var times = new System.Collections.Generic.List<float>();
+                float last = 0f;
+                for (int frame = -10; frame < frames; frame++)
+                {
+                    RenderPipeline.SubmitRenderRequest(view, request);
+                    waiting.Enqueue(AsyncGPUReadback.Request(perfBig, 0, 0, 1, 0, 1, 0, 1));
+                    if (waiting.Count > 2) waiting.Dequeue().WaitForCompletion();
+                    yield return null;
+                    float now = Time.realtimeSinceStartup;
+                    if (frame >= 0) times.Add(now - last);
+                    last = now;
+                }
+                ms = times.Average() * 1000f;
+                Time.captureDeltaTime = 0f;
+                Time.timeScale = 0f;
+            }
+            Color32[] Look(string name)
+            {
+                Canvas();
+                request.destination = perfBig;
+                RenderPipeline.SubmitRenderRequest(view, request);
+                RenderPipeline.SubmitRenderRequest(view, request);
+                var shot = new Texture2D(perfBig.width, perfBig.height, TextureFormat.RGBA32, false);
+                RenderTexture.active = perfBig;
+                shot.ReadPixels(new Rect(0, 0, perfBig.width, perfBig.height), 0, 0);
+                RenderTexture.active = null;
+                Color32[] pixels = shot.GetPixels32();
+                string folder = System.IO.Path.Combine(Application.temporaryCachePath, "flow");
+                System.IO.Directory.CreateDirectory(folder);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"{place}_{name.Replace(' ', '_')}.jpg"), shot.EncodeToJPG(88));
+                Destroy(shot);
+                return pixels;
+            }
+            static float Differ(Color32[] a, Color32[] b)
+            {
+                long sum = 0;
+                for (int i = 0; i < a.Length; i += 3) sum += Math.Abs(a[i].r - b[i].r) + Math.Abs(a[i].g - b[i].g) + Math.Abs(a[i].b - b[i].b);
+                return sum / (a.Length / 3 * 3f);
+            }
+
+            if (auto)
+            {
+                AutoQuality mind = session.GetComponent<AutoQuality>();
+                GameOptions.SetAuto();
+                float begin = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - begin < 40f)
+                {
+                    yield return Run(90);
+                    Debug.Log($"[PERF] {place} авто, {Time.realtimeSinceStartup - begin:0} с: {1000f / ms:0} FPS, шаги {mind.State}");
+                }
+                Look("авто");
+                Debug.Log($"[PERF] {place} авто выбрало: {string.Join(", ", GameOptions.All.Where(o => o.levels != null).Select(o => $"{o.title} {o.ValueName}"))}");
+                foreach (int level in new[] { 0, 1, 2, 3 })
+                {
+                    GameOptions.SetLevel(level);
+                    Look("уровень " + level);
+                }
+                yield break;
+            }
+            foreach (int level in new[] { 0, 1, 2 })
+            {
+                GameOptions.SetLevel(level);
+                yield return Run(60);
+                Look("уровень " + level);
+                Debug.Log($"[PERF] {place} {GameOptions.LevelNames[level]} как в игре: {ms:0.0} мс, {1000f / ms:0} FPS");
+            }
+            yield return Run(60);
+            Color32[] full = Look("полный");
+            float same = Differ(full, Look("полный"));
+            foreach ((string id, int value) in new[] { ("scale", 4), ("scale", 3), ("scale", 2), ("msaa", 1), ("msaa", 0), ("edges", 1), ("detail", 1), ("detail", 0), ("shadows", 2), ("shadows", 1),
+                ("shadowDistance", 1), ("shadowDistance", 0), ("occlusion", 0), ("mirror", 1), ("mirror", 0), ("wet", 1), ("lamps", 1), ("traffic", 1), ("headlightShadows", 0) })
+            {
+                GameOption option = GameOptions.Find(id);
+                int was = option.Value;
+                if (value >= was) continue;
+                float change = 0f;
+                yield return Run(30);
+                float before = ms;
+                full = Look("полный");
+                GameOptions.Set(option, value);
+                change = Differ(full, Look($"{id} {value}")) - same;
+                yield return Run(30);
+                Debug.Log($"[PERF]   {id} {value} «{option.names[value]}»: {before:0.0} -> {ms:0.0} мс, выигрыш {before - ms:0.0}, картинка изменилась на {change:0.00}");
+                GameOptions.Set(option, was);
+            }
         }
 
         private IEnumerator Cheaper()

@@ -364,19 +364,23 @@ namespace ApexRacing
         {
             void Apply(int level)
             {
-                GameOptions.SetLevel(Mathf.Clamp(level, 0, GameOptions.LevelNames.Length - 1));
+                if (level < 0) GameOptions.SetAuto();
+                else GameOptions.SetLevel(Mathf.Min(level, GameOptions.LevelNames.Length - 1));
                 Refresh();
             }
-            VisualElement row = page.AddRow("Качество", "Готовый набор графики, теней и эффектов сразу",
-                step => Apply(GameOptions.Level < 0 ? (step > 0 ? 0 : GameOptions.LevelNames.Length - 1) : GameOptions.Level + step));
+            VisualElement row = page.AddRow("Качество", "Авто на ходу подбирает графику под твоё устройство, чтобы игра держала 45–50 FPS или больше. Остальное – готовые наборы",
+                step => Apply(GameOptions.Auto ? Mathf.Max(-1, step - 1) : GameOptions.Level < 0 ? (step > 0 ? 0 : -1) : GameOptions.Level + step));
             Label caption = row.Q<Label>();
-            refresh.Add(() => caption.text = GameOptions.Level < 0 ? "Качество: своё" : "Качество");
+            refresh.Add(() => caption.text = !GameOptions.Auto && GameOptions.Level < 0 ? "Качество: своё" : "Качество");
+            Button auto = MakeButton("Авто", () => Apply(-1), "quality-level");
+            row.Add(auto);
+            refresh.Add(() => auto.EnableInClassList("btn--on", GameOptions.Auto));
             for (int i = 0; i < GameOptions.LevelNames.Length; i++)
             {
                 int level = i;
                 Button button = MakeButton(GameOptions.LevelNames[i], () => Apply(level), "quality-level");
                 row.Add(button);
-                refresh.Add(() => button.EnableInClassList("btn--on", GameOptions.Level == level));
+                refresh.Add(() => button.EnableInClassList("btn--on", !GameOptions.Auto && GameOptions.Level == level));
             }
         }
 
