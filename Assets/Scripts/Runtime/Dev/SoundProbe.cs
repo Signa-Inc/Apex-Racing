@@ -41,7 +41,8 @@ namespace ApexRacing
         {
             channels = count;
             if (recording) lock (samples) samples.AddRange(data);
-            System.Array.Clear(data, 0, data.Length);
+            // Пока пишется видео, звук идёт в запись, а не в колонки: глушить его нельзя, иначе ролик выйдет немым.
+            if (!VideoExport.Capturing) System.Array.Clear(data, 0, data.Length);
         }
     }
 }

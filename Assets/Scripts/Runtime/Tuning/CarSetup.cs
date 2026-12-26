@@ -58,6 +58,7 @@ namespace ApexRacing
                 item.set(spec, Mathf.Clamp(entry.value, item.Low(stock), item.High(stock)));
             }
             TuningCatalog.Finish(spec, stock);
+            spec.steering.stockAngle = Mathf.Approximately(spec.steering.maxAngle, stock.steering.maxAngle) ? 0f : stock.steering.maxAngle;    // 0 — выворот заводской
             return spec;
         }
 

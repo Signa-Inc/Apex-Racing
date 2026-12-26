@@ -87,7 +87,7 @@ namespace ApexRacing
         }
 
         // Окна открывают и закрывают себя сами. Новое окно вписать сюда, иначе оно всплывёт на старте заезда.
-        private static readonly string[] Windows = { "garage", "menu", "story", "options", "race-panel", "world-map", "replay", "photo", "credits", "online", "confirm" };
+        private static readonly string[] Windows = { "garage", "menu", "story", "options", "race-panel", "world-map", "replay", "photo", "credits", "gallery", "online", "confirm" };
 
         private void ApplyVisible()
         {

@@ -506,6 +506,26 @@ namespace ApexRacing
         }
 
         private readonly CarInfo[] rivalInfos = new CarInfo[5];
+        private readonly CarLook[] rivalLooks = new CarLook[5];
+        public CarLook LookOf(Vehicle car) => rivalLooks[Array.IndexOf(rivals, car)] ?? new CarLook();
+
+        // Соперник из сохранённого повтора.
+        public void ShowSaved(int index, CarInfo info, CarLook look)
+        {
+            Vehicle rival = Bring(index, info, info.Stock);
+            rival.GetComponent<CarVisual>().Apply(look);
+            rivalLooks[index] = look;
+        }
+
+        // Декорации заезда, в котором был записан повтор.
+        public void ShowScene(RaceKind kind, int dragLength)
+        {
+            if (kind == RaceKind.Drag)
+            {
+                tree.gameObject.SetActive(true);
+                dragFinishes[Mathf.Clamp(dragLength, 0, dragFinishes.Length - 1)].SetActive(true);
+            }
+        }
         public CarInfo InfoOf(Vehicle car) => car == session.car ? session.Info : rivalInfos[Array.IndexOf(rivals, car)];
 
         // Имя гонщика за рулём этой машины.
@@ -530,7 +550,8 @@ namespace ApexRacing
             if (rival.TryGetComponent(out DriftPilot pilot)) pilot.enabled = false;
             var look = new CarLook { paint = Paints[index], livery = index % 2, second = new Color(0.02f, 0.02f, 0.025f), finish = index % 3 == 2 ? 0 : 1, wing = index % 2 == 1, tint = 1 };
             // У героев сюжета свои машины, какими их и показали в разговоре.
-            rival.GetComponent<CarVisual>().Apply(Order != null ? info.look() : look);
+            rivalLooks[index] = Order != null ? info.look() : look;
+            rival.GetComponent<CarVisual>().Apply(rivalLooks[index]);
             return rival;
         }
 

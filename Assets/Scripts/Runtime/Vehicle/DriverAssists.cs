@@ -11,8 +11,8 @@ namespace ApexRacing
         public bool launchControl = true;
 
         public bool driverHolds;     // машину держит помощь с клавиатурой, тормозить колесо не нужно
+        public bool burnout;          // игрок выключил контроль тяги: на старте колёса ничем не держим
         public bool startHelp = true; // не даём буксовать с места. Выключили — с места жжём резину даже с контролем тяги
-        public bool guardLaunch;     // аркада: беречь колёса, хотя контроль тяги выключен конфигом
         public bool drifting;        // едем боком нарочно: буксовать можно
 
         public float ThrottleFactor { get; private set; } = 1f;
@@ -94,10 +94,9 @@ namespace ApexRacing
         // Убирает газ, когда ведущие колёса буксуют.
         private void StepTraction(float dt, Vehicle vehicle)
         {
-            // В аркаде с места и на прямой колёса не жжём даже там, где конфиг просит скользить: боком едут по желанию, а не случайно.
-            bool arcade = vehicle.arcade, guard = arcade && guardLaunch;
+            bool arcade = vehicle.arcade;
             bool starting = !startHelp && Mathf.Abs(vehicle.ForwardSpeed) < 14f;
-            if (!tractionControl && !guard || drifting || starting)
+            if (!tractionControl || drifting || starting)
             {
                 tractionFactor = tractionLevel = 1f;
                 TractionActive = false;

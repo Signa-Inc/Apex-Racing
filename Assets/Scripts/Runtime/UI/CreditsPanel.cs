@@ -36,9 +36,30 @@ namespace ApexRacing
             channel.style.flexShrink = 0;
             developer.Add(channel);
 
-            Section("Машины потока");
-            Credit("BMW M2", "Outlaw Games", "CC BY-NC 4.0");
-            Credit("Mercedes G63", "Ddiaz Design", "CC BY-NC-SA 4.0");
+            Section("Машины");
+            Credit("Nissan Silvia S15", "Ddiaz Design", "CC BY-NC-SA 4.0");
+            Credit("Nissan Skyline GT-R R34", "vecarz", "CC BY 4.0");
+            Credit("Toyota Supra Mk4", "Black Snow", "CC BY 4.0");
+            Credit("BMW M5 E34", "temich", "CC BY-NC 4.0");
+            Credit("Porsche 911 Carrera 4S", "Karol Miklas", "CC BY-SA 4.0");
+            Credit("Toyota AE86 Trueno", "Martin Trafas", "CC BY 4.0");
+            Credit("Mazda RX-7 VeilSide", "Ddiaz Design", "CC BY-NC-SA 4.0");
+            Credit("Nissan GT-R R35", "Ddiaz Design", "CC BY-NC-SA 4.0");
+            Credit("BMW M5 F90", "RES1N", "CC BY 4.0");
+            Credit("ВАЗ-2107", "Aslan", "CC BY 4.0");
+            Credit("Ford Mustang Shelby GT500", "Jiaxing", "CC BY 4.0");
+            Credit("Porsche 911 GT3", "Ddiaz Design", "CC BY 4.0");
+            Credit("Porsche 911 Turbo S", "n.brizitskaya", "CC BY 4.0");
+            Credit("Ferrari F40", "Ddiaz Design", "CC BY 4.0");
+            Credit("Bugatti Chiron", "ALIEEEN", "CC BY 4.0");
+            Credit("Ferrari LaFerrari", "Ddiaz Design", "CC BY 4.0");
+            Credit("Lamborghini Revuelto", "ALIEEEN", "CC BY 4.0");
+            Credit("Koenigsegg Gemera", "Desiccated_Lemon", "CC BY 4.0");
+            Credit("McLaren P1", "David & 3D", "Sketchfab Standard");
+            Credit("Audi Sport quattro S1", "chwashere123", "CC BY 4.0");
+            Credit("Pagani Zonda Revolucion", "Ddiaz Design", "CC BY-NC-SA 4.0");
+            Credit("BMW M2 в потоке", "Outlaw Games", "CC BY-NC 4.0");
+            Credit("Mercedes G63 в потоке", "Ddiaz Design", "CC BY-NC-SA 4.0");
 
             Section("Звук");
             Credit("Записи моторов", "markeasting, engine-audio", "MIT");

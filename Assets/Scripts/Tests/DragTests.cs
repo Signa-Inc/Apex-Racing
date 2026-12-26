@@ -215,6 +215,25 @@ namespace ApexRacing.Tests
             if (!lift) { Assert.Greater(height, 1.5f); Assert.IsFalse(duel.race.PlayerWon); }
         }
 
+        // Корму подбросило (стык, удар) — машина не клюёт носом и садится обратно.
+        [TestCase("f40"), TestCase("zonda"), TestCase("vaz2107")]
+        public void TailStaysDown(string id)
+        {
+            CarInfo info = CarLibrary.Find(id);
+            using var duel = new Duel(info.Presets[0].Build(info.Stock), info.Presets[0].Build(info.Stock), 0.1f, 0.1f);
+            for (float t = 0f; t < 6f; t += CarLab.Dt) duel.Tick();
+            duel.me.Body.AddTorque(duel.me.transform.right * 2f, ForceMode.VelocityChange);       // носом вниз
+            float dive = 0f;
+            for (float t = 0f; t < 3f; t += CarLab.Dt)
+            {
+                duel.Tick();
+                dive = Mathf.Max(dive, -duel.race.Player.stunt.Nose);
+            }
+            Debug.Log($"[INFO] {id}: клюнул на {dive:0.0}°");
+            Assert.Less(dive, 8f);
+            Assert.Greater(duel.me.transform.up.y, 0.99f);
+        }
+
         [Test]
         public void StuntsAreRareAndOnlyForStrongCars()
         {
@@ -222,7 +241,7 @@ namespace ApexRacing.Tests
             {
                 DragStunt.Chances(info.Presets[0].Build(info.Stock), out float wheelie, out float flight);
                 Assert.LessOrEqual(wheelie, 0.36f);
-                Assert.LessOrEqual(flight, 0.051f);
+                Assert.AreEqual(0f, flight, info.id);        // в игре никого не отрывает
             }
             CarInfo f40 = CarLibrary.Find("f40");
             CarSpec slow = CarLibrary.Find("vaz2107").Stock.Copy();      // Stock общий для всех, портить его нельзя
@@ -231,7 +250,6 @@ namespace ApexRacing.Tests
             Assert.AreEqual(0f, weak + weakFlight);
             DragStunt.Chances(f40.Stock, out float strong, out float strongFlight);
             Assert.Greater(strong, 0.1f);
-            Assert.Greater(strongFlight, 0.005f);
         }
     }
 }

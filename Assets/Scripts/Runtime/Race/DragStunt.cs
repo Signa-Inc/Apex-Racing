@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Мощная машина на драге иногда задирает нос на старте, а изредка её на полном ходу отрывает от земли, как в настоящем драг-рейсинге.
-    // От срыва можно спастись: нос пошёл вверх — отпусти газ, и он опустится.
+    // Мощная машина на драге иногда задирает нос на старте. Отрыв от земли на полном ходу игрокам не выпадает (после версии 13.1):
+    // машина кувыркалась и теряла заезд, пользователь счёл это поломкой. Он остался только для съёмки и проверок (Forced).
     public class DragStunt
     {
         public enum Kind { None, Wheelie, Flight }
@@ -15,6 +15,7 @@ namespace ApexRacing
 
         private const float LiftOff = 14f;           // градусы: дальше нос уже не удержать
         private const float LiftTime = 0.55f;        // с: сколько воздух толкает машину вверх
+        private const float TailGuard = 2f;          // градусы: глубже нос не опускается
 
         public Kind Plan { get; private set; }
         public Phase State { get; private set; }
@@ -47,7 +48,7 @@ namespace ApexRacing
         {
             float might = Might(spec);
             wheelie = might <= 0f || spec.driveline.frontShare > 0.05f ? 0f : Mathf.Lerp(0.1f, 0.35f, might);     // полный привод нос не задирает: тянут и передние колёса
-            flight = might <= 0f ? 0f : Mathf.Lerp(0.01f, 0.05f, might);
+            flight = 0f;
         }
 
         // going — гонщик уже ушёл со старта и ещё не финишировал.
@@ -59,6 +60,7 @@ namespace ApexRacing
                 Fly(dt);
                 return;
             }
+            KeepTailDown();
             float speed = car.ForwardSpeed;
             if (State == Phase.Waiting)
             {
@@ -99,6 +101,18 @@ namespace ApexRacing
                 }
             }
             HoldNose(dt);
+        }
+
+        // Защита: корма не должна подниматься, что бы ни толкнуло машину (стык, удар, торможение).
+        private void KeepTailDown()
+        {
+            float dive = -Nose - TailGuard;                 // градусы сверх обычного клевка при торможении
+            if (dive <= 0f) return;
+            Rigidbody body = car.Body;
+            Vector3 right = car.transform.right;
+            float rising = -Vector3.Dot(body.angularVelocity, right);       // плюс — нос идёт вверх, корма вниз
+            float wanted = Mathf.Min(dive * Mathf.Deg2Rad * 6f, 1.5f);
+            if (rising < wanted) body.AddTorque(-right * ((wanted - rising) * 0.5f), ForceMode.VelocityChange);
         }
 
         private void Go(Phase phase)

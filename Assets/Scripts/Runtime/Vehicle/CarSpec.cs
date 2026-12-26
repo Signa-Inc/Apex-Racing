@@ -190,6 +190,7 @@ namespace ApexRacing
     public class SteeringSpec
     {
         public float maxAngle = 52f;               // градусы
+        public float stockAngle;                   // заводской выворот: аркада сравнивает с ним ползунок «Выворот руля»
         [Range(0f, 1f)] public float ackermann = 0.6f;
     }
 

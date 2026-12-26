@@ -1,1 +1,0 @@
-for k in ${@:-front nose cabin rear deck tail}; do echo $k; done | xargs -P 3 -I{} bash -c 'timeout 200 /e/Blender/blender.exe -b -t 2 --factory-startup --python shell.py -- {} 2>&1 | grep -E "^SHELL|TOP|Error|line"'

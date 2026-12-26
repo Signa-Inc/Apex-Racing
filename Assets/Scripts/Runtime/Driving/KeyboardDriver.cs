@@ -70,6 +70,7 @@ namespace ApexRacing
             UpdatePedals(dt, gas, stop && !Held, pullHandbrake || Held);
             vehicle.arcade = Arcade;
             UseAssists();
+            vehicle.Assists.burnout = !vehicle.Assists.tractionControl;
             if (Arcade)
             {
                 DriveArcade(dt, turn);
@@ -131,9 +132,6 @@ namespace ApexRacing
             // Конфиг для дрифта: дифференциал заварен. Или игрок сам выключил помощь в заносе.
             vehicle.arcadeLoose = !vehicle.Assists.stability && (vehicle.Spec.driveline.rearDiff.welded || vehicle.Spec.assists.stability);
             StandUp(dt);
-            // Конфиг выключил контроль тяги (дрифт, ралли), но игрок просто стартует или едет прямо — не буксуем.
-            vehicle.Assists.guardLaunch = vehicle.Assists.startHelp && !vehicle.Assists.tractionControl && !(FollowOptions && GameOptions.TractionMode == 2) && vehicle.handbrake < 0.3f
-                && (Mathf.Abs(stick) < 0.3f || vehicle.ForwardSpeed < 9f || !vehicle.arcadeLoose) && Mathf.Abs(Angle) < 9f;
             vehicle.helpTorque = 0f;
             vehicle.helpForce = Vector3.zero;
             Drifting = vehicle.ArcadeDrifting;

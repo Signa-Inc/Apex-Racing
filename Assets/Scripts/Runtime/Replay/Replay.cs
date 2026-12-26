@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -45,6 +46,22 @@ namespace ApexRacing
         private readonly List<Behaviour> stopped = new List<Behaviour>();
         private int liveView, shownFrame;
         private bool fromPause, ghostShown;
+        private Action closed;                               // что вернуть после просмотра сохранённого повтора
+        private VideoExport video;
+
+        public VideoExport Video
+        {
+            get
+            {
+                if (video == null)
+                {
+                    video = gameObject.AddComponent<VideoExport>();
+                    video.session = session;
+                }
+                return video;
+            }
+        }
+        public bool Recording => video != null && video.Active;
 
         private void Awake() => Shots = new ReplayCamera(this);
 
@@ -100,6 +117,76 @@ namespace ApexRacing
 
         private int Slot(int index) => (first + Mathf.Clamp(index, 0, count - 1)) % Capacity;
 
+        // --- Сохранение в игре ---
+
+        public ReplayFile Snapshot()
+        {
+            var file = new ReplayFile { clocks = new float[count], lamps = new int[count] };
+            ReplayFile.Head head = file.head;
+            head.frames = count;
+            head.seconds = Length;
+            head.area = (int)session.Place;
+            head.day = session.dayTime.Current;
+            head.race = (int)session.race.Kind;
+            head.dragLength = session.race.DragLength.Value;
+            head.place = session.PlaceName;
+            var recorded = new List<CarFrame[]>();
+            for (int i = 0; i < cars.Length; i++)
+            {
+                if (!cars[i].gameObject.activeSelf) continue;
+                var one = new CarFrame[count];
+                for (int f = 0; f < count; f++) one[f] = frames[i][Slot(f)];
+                recorded.Add(one);
+                head.cars.Add(new ReplayFile.Who
+                {
+                    slot = i, car = session.race.InfoOf(cars[i]).id, name = session.race.NameOf(cars[i]),
+                    setup = i == 0 ? JsonUtility.ToJson(session.Setup) : "",
+                    look = JsonUtility.ToJson(i == 0 ? session.Setup.look : session.race.LookOf(cars[i]))
+                });
+            }
+            file.cars = recorded.ToArray();
+            file.traffic = new TrafficFrame[traffic.Length][];
+            for (int i = 0; i < traffic.Length; i++)
+            {
+                file.traffic[i] = new TrafficFrame[count];
+                for (int f = 0; f < count; f++) file.traffic[i][f] = traffic[i][Slot(f)];
+            }
+            for (int f = 0; f < count; f++)
+            {
+                file.clocks[f] = clocks[Slot(f)];
+                file.lamps[f] = lamps[Slot(f)];
+            }
+            return file;
+        }
+
+        // Показать сохранённое. Машины и место уже расставлены (GameSession.WatchSaved).
+        public bool OpenSaved(ReplayFile file, Action onClose)
+        {
+            if (IsOpen) return false;
+            if (frames == null) Reserve();
+            LooseProp.ForgetAll();
+            first = 0;
+            count = written = Mathf.Min(file.head.frames, Capacity);
+            for (int i = 0; i < cars.Length; i++) Array.Clear(frames[i], 0, Capacity);
+            for (int i = 0; i < file.cars.Length; i++) Array.Copy(file.cars[i], frames[file.head.cars[i].slot], count);
+            for (int i = 0; i < traffic.Length; i++)
+            {
+                Array.Clear(traffic[i], 0, Capacity);
+                if (i < file.traffic.Length) Array.Copy(file.traffic[i], traffic[i], count);
+            }
+            Array.Copy(file.clocks, clocks, count);
+            Array.Copy(file.lamps, lamps, count);
+            closed = onClose;
+            return Open();
+        }
+
+        public void Restart()
+        {
+            speed = 3;
+            Seek(0f);
+            Play(true);
+        }
+
         // Где машина будет в этот момент: камере у дороги надо знать заранее.
         public Vector3 PositionAt(float time, out Vector3 velocity)
         {
@@ -143,6 +230,7 @@ namespace ApexRacing
         public void Close()
         {
             if (!IsOpen) return;
+            if (Recording) video.Cancel();
             IsOpen = false;
             screen.Close();
             Shots.Stop();
@@ -154,6 +242,13 @@ namespace ApexRacing
             Time.timeScale = 1f;
             session.chaseCamera.Snap();
             if (fromPause) session.hud.SetPaused(true);
+            Action after = closed;
+            closed = null;
+            if (after != null)
+            {
+                Clear();
+                after();
+            }
         }
 
         private void Remember()
@@ -295,7 +390,8 @@ namespace ApexRacing
         private void LateUpdate()
         {
             if (!IsOpen) return;
-            if (!session.photo.IsOpen) Shots.Follow(Time.unscaledDeltaTime);
+            // При записи видео камера идёт тем же ровным шагом, что и кадры.
+            if (!session.photo.IsOpen) Shots.Follow(Recording ? 1f / VideoExport.Fps : Time.unscaledDeltaTime);
             // Своя машина звучит из салона, поэтому расстояние до камеры учитываем сами.
             float far = Vector3.Distance(session.chaseCamera.transform.position, session.car.transform.position);
             session.car.GetComponent<CarAudio>().Loudness = Mathf.Clamp(9f / Mathf.Max(9f, far), 0.05f, 1f);
@@ -303,7 +399,14 @@ namespace ApexRacing
 
         public void Keys(Keyboard keys)
         {
-            if (keys.escapeKey.wasPressedThisFrame) { Close(); return; }
+            if (keys.escapeKey.wasPressedThisFrame)
+            {
+                if (screen.Choosing) screen.ShowChoice(false);
+                else if (Recording) video.Cancel();
+                else Close();
+                return;
+            }
+            if (screen.Choosing || Recording && !video.Live) return;
             if (keys.spaceKey.wasPressedThisFrame) Play(!Playing);
             if (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame) Seek(At - 5f);
             if (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame) Seek(At + 5f);
@@ -312,7 +415,7 @@ namespace ApexRacing
             if (keys.cKey.wasPressedThisFrame) Shots.Choose(Shots.Index + 1);
             if (keys.vKey.wasPressedThisFrame && CarCount > 1) NextCar(1);
             if (keys.hKey.wasPressedThisFrame) screen.ToggleBar();
-            if (keys.pKey.wasPressedThisFrame) OpenPhoto();
+            if (keys.pKey.wasPressedThisFrame && !Recording) OpenPhoto();
         }
 
         public void OpenPhoto()

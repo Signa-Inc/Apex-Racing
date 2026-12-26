@@ -35,7 +35,7 @@ namespace ApexRacing
 
         // С места в аркаде шины держат лучше, а мотор тянет сильнее: старт бодрый и без пробуксовки. Соперникам то же самое.
         // Помощь на старте выключили — колёса срываются с места, и газ приходится дозировать.
-        public float LaunchGrip => !Assists.startHelp ? Mathf.Lerp(0.82f, 1f, Mathf.Abs(ForwardSpeed) / 24f) : gripBoost > 1f ? Mathf.Lerp(1.4f, 1f, Mathf.Abs(ForwardSpeed) / 28f) : 1f;
+        public float LaunchGrip => !Assists.startHelp || Assists.burnout ? Mathf.Lerp(0.82f, 1f, Mathf.Abs(ForwardSpeed) / 24f) : gripBoost > 1f ? Mathf.Lerp(1.4f, 1f, Mathf.Abs(ForwardSpeed) / 28f) : 1f;
         public float ArcadePower => gripBoost > 1f ? Mathf.Lerp(1.3f, 1.12f, Mathf.Abs(ForwardSpeed) / 35f) : 1f;
 
         // Наибольший угол колёс в аркаде: в заносе они выворачиваются дальше обычного, как на настоящей дрифт-машине.
@@ -149,7 +149,9 @@ namespace ApexRacing
             forceRear = Mathf.Clamp(forceRear, -stopRear, stopRear);
 
             // --- Руль: чем быстрее, тем меньше угол, а боком — больше ---
-            float full = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(Spec.steering.maxAngle, 30f, Ease(run, 1.5f, 6f) * throttle * (asked ? 0f : 1f)), 7.5f, Ease(run, 2f, 46f)), MostTurn, Mathf.Clamp01((absSlip - 6f) / 28f)) * Mathf.Deg2Rad;
+            // Ползунок «Выворот руля» действует и на ходу: на сколько выкрутили от заводского, на столько больше или меньше угол.
+            float lockShare = Spec.steering.stockAngle > 1f ? Spec.steering.maxAngle / Spec.steering.stockAngle : 1f;
+            float full = Mathf.Lerp(Mathf.Lerp(Mathf.Lerp(Spec.steering.maxAngle, Mathf.Min(Spec.steering.maxAngle, 30f * lockShare), Ease(run, 1.5f, 6f) * throttle * (asked ? 0f : 1f)), 7.5f * lockShare, Ease(run, 2f, 46f)), MostTurn, Mathf.Clamp01((absSlip - 6f) / 28f)) * Mathf.Deg2Rad;
             float frontWay = Mathf.Atan2(sideFront, Mathf.Max(forward, 1f));
             float counter = Mathf.Clamp(frontWay, -1f, 1f) * Ease(absSlip, 2f, 6f) * 0.95f;
             float target = Mathf.Clamp(stick * full + counter, -full, full);

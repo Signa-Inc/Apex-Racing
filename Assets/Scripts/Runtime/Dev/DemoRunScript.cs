@@ -190,6 +190,43 @@ namespace ApexRacing
                     case "car": session.ChooseCar(CarLibrary.Find(words[1])); yield return new WaitForSecondsRealtime(0.5f); break;      // car chiron
                     case "dragfilm": yield return DragFilm(words); break;
                     case "length": session.race.DragLength.Value = (int)Number(1); break;
+                    case "orbit":           // orbit имя кадров радиус высота: кадры вокруг машины без интерфейса
+                    {
+                        var frame = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                        var picture = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+                        var ask = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = frame };
+                        var walls = UnityEngine.Object.FindFirstObjectByType<GarageRoom>();
+                        session.OpenMenu();                     // гараж: ровный свет и пустой фон
+                        yield return new WaitForSecondsRealtime(1f);
+                        GameOptions.HoldBlur(true);
+                        session.chaseCamera.Free = true;
+                        int total = (int)Number(2);
+                        for (int i = -10; i < total; i++)       // первые кадры только прогревают свет и размытие
+                        {
+                            float turn = Mathf.Max(0, i) * 360f / total + 35f;
+                            Transform body = session.car.transform;
+                            Vector3 aim = body.position + Vector3.up * 0.55f;
+                            Vector3 eye = body.position + Quaternion.Euler(0f, body.eulerAngles.y + turn, 0f) * new Vector3(0f, Number(4), Number(3));
+                            view.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
+                            view.fieldOfView = 34f;
+                            view.aspect = 16f / 9f;
+                            view.ResetProjectionMatrix();
+                            if (walls != null) walls.HideNearWalls();
+                            yield return null;
+                            for (int pass = 0; pass < 3; pass++) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(view, ask);
+                            if (i < 0) continue;
+                            RenderTexture old = RenderTexture.active;
+                            RenderTexture.active = frame;
+                            picture.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0);
+                            RenderTexture.active = old;
+                            System.IO.File.WriteAllBytes(System.IO.Path.Combine(captureFolder, $"{words[1]}_{i:000}.png"), picture.EncodeToPNG());
+                        }
+                        GameOptions.HoldBlur(false);
+                        session.chaseCamera.Free = false;
+                        Destroy(picture);
+                        Destroy(frame);
+                        break;
+                    }
                     case "shot": yield return Shot(ui, words[1]); break;
                     case "screen": ui = UseScreen((int)Number(1), (int)Number(2), ui, words.Length < 4); yield return new WaitForSecondsRealtime(0.2f); break;
                     case "click":

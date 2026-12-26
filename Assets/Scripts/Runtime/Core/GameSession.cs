@@ -121,7 +121,7 @@ namespace ApexRacing
         private void OnDestroy() => GameOptions.Changed -= UseDriving;
 
         // Поверх меню открыто окно: стрелки и Enter — для него.
-        public bool InMenuPanel => OptionsOpen || MapOpen || credits != null && credits.IsOpen || online != null && online.IsOpen || storyScreen != null && storyScreen.IsOpen || racePanel != null && racePanel.IsOpen;
+        public bool InMenuPanel => OptionsOpen || MapOpen || gallery != null && gallery.IsOpen || credits != null && credits.IsOpen || online != null && online.IsOpen || storyScreen != null && storyScreen.IsOpen || racePanel != null && racePanel.IsOpen;
 
         private bool OptionsOpen => options != null && options.IsOpen;
 
@@ -216,6 +216,11 @@ namespace ApexRacing
             if (replay.IsOpen)
             {
                 replay.Keys(keys);
+                return;
+            }
+            if (gallery != null && gallery.IsOpen)
+            {
+                if (keys.escapeKey.wasPressedThisFrame) gallery.Back();
                 return;
             }
             if (credits != null && credits.IsOpen)
@@ -563,6 +568,59 @@ namespace ApexRacing
                 chaseCamera.Snap();
                 if (paused) hud.SetPaused(true);
             });
+        }
+
+        private GalleryPanel gallery;
+
+        public void OpenGallery()
+        {
+            if (gallery == null)
+            {
+                gallery = new GalleryPanel(this);
+                document.rootVisualElement.Add(gallery);
+            }
+            gallery.Open();
+        }
+
+        public string PlaceName => Place == Area.City ? "Город" : Place == Area.Rally ? "Ралли" : Place == Area.Drift ? "Дрифт-трасса"
+            : Place == Area.Pass || Place == Area.Forest || Place == Area.Country ? CourseIn(Place).title : "Полигон";
+
+        // Сохранённый повтор: переезжаем на то место, пересаживаемся в те же машины, а после выхода всё возвращаем.
+        public void WatchSaved(ReplayFile file)
+        {
+            ReplayFile.Head head = file.head;
+            if (replay.IsOpen) replay.Close();
+            gallery.Hide();
+            menu.Close(true);
+            CarInfo mine = Info;
+            CarSetup own = Setup;
+            Area back = Place;
+            race.Stop();
+            GoTo((Area)head.area);
+            foreach (ReplayFile.Who who in head.cars)
+            {
+                CarInfo info = CarLibrary.Find(who.car);
+                var look = JsonUtility.FromJson<CarLook>(who.look);
+                if (who.slot == 0)
+                {
+                    CarSetup setup = JsonUtility.FromJson<CarSetup>(who.setup);
+                    setup.look = look;
+                    Seat(info, setup);
+                }
+                else race.ShowSaved(who.slot - 1, info, look);
+            }
+            race.ShowScene((RaceKind)head.race, head.dragLength);
+            dayTime.Choose(head.day, false);
+            bool opened = replay.OpenSaved(file, () =>
+            {
+                race.Stop();
+                Seat(mine, own);
+                GoTo(back);
+                dayTime.Choose(GameOptions.DayPart, false);
+                OpenMenu();
+                OpenGallery();
+            });
+            if (!opened) OpenMenu();
         }
 
         public void OpenCredits()

@@ -183,6 +183,7 @@ namespace ApexRacing
                 new Mode { title = "Одиночная игра", about = "Гонки, ралли, драг, дрифт и свободная езда на любой машине", go = () => ShowList(single, 0) },
                 new Mode { title = "Мультиплеер", about = "Твои рекорды. Позже можно будет ездить по карте со всеми", go = session.OpenOnline },
                 new Mode { title = "Тюнинг", about = "Мотор, коробка, подвеска, шины и внешний вид. Испытания считаются сразу", go = session.OpenTuning },
+                new Mode { title = "Галерея", about = "Твои снимки, видео и сохранённые повторы", go = session.OpenGallery },
                 new Mode { title = "Настройки", about = "Графика, управление, клавиши и звук", go = session.OpenOptions },
                 new Mode { title = "Авторы", about = "Чьи машины и звуки в игре", go = session.OpenCredits },
                 new Mode { title = "Выйти", about = "Всё уже сохранено", go = Application.Quit }

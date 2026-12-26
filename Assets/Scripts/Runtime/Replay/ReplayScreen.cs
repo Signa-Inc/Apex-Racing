@@ -13,10 +13,19 @@ namespace ApexRacing
         private readonly Label now, whole, speed, camera, car, hidden;
         private readonly Button play;
         private float hintLeft;
+        private readonly GameSession session;
+        private readonly VisualElement choice, recording;
+        private readonly Button save;
+        private readonly Label recorded, note;
+        private readonly Button stop;
+        private float noteLeft;
+
+        public bool Choosing => choice.style.display == DisplayStyle.Flex;
 
         public ReplayScreen(Replay replay, GameSession session)
         {
             this.replay = replay;
+            this.session = session;
             name = "replay";
             pickingMode = PickingMode.Ignore;
             style.position = Position.Absolute;
@@ -64,11 +73,121 @@ namespace ApexRacing
             var space = new VisualElement();
             space.style.flexGrow = 1f;
             row.Add(space);
+            save = Key(row, "Сохранить", () => ShowChoice(true), "btn--main");
+            save.name = "replay-save";
             Key(row, "Фото (P)", replay.OpenPhoto);
             Key(row, "Скрыть (H)", ToggleBar);
             Key(row, "Выйти (Esc)", replay.Close).style.marginRight = 0f;
 
+            // Идёт запись видео: маленькая плашка сверху, в само видео она не попадает.
+            recording = Card();
+            recording.style.backgroundColor = SolidPanel;
+            recording.style.flexDirection = FlexDirection.Row;
+            recording.style.alignItems = Align.Center;
+            Padding(recording, 18f, 10f);
+            Place(recording, left: 36f, top: 32f);
+            recorded = Text("", 20f, Paper);
+            recorded.style.marginRight = 18f;
+            recording.Add(recorded);
+            stop = Key(recording, "Стоп и сохранить", () => replay.Video.Finish(), "btn--main");
+            stop.name = "video-stop";
+            Key(recording, "Отмена", () => replay.Video.Cancel()).style.marginRight = 0f;
+            recording.style.display = DisplayStyle.None;
+            Add(recording);
+
+            note = Text("", 20f, Paper);
+            Padding(note, 16f, 10f);
+            Round(note, 3f);
+            note.style.backgroundColor = SolidPanel;
+            note.style.whiteSpace = WhiteSpace.Normal;
+            note.style.maxWidth = Length.Percent(80f);
+            Place(note, left: 36f, top: 32f);
+            note.style.display = DisplayStyle.None;
+            Add(note);
+
+            // Три способа сохранить.
+            choice = new VisualElement { name = "replay-choice" };
+            Place(choice, 0f, 0f, 0f, 0f);
+            choice.style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 0.9f);
+            choice.style.justifyContent = Justify.Center;
+            choice.style.alignItems = Align.Center;
+            var box = new VisualElement();
+            box.style.width = 860f;
+            box.style.maxWidth = Length.Percent(90f);
+            choice.Add(box);
+            Label title = Big("Сохранить повтор", 64f, Paper);
+            title.style.whiteSpace = WhiteSpace.Normal;
+            box.Add(title);
+            Way(box, "save-video", "Видео с этой камеры", "Весь повтор от начала до конца запишется в MP4 с той камерой и машиной, что выбраны сейчас", () => StartVideo(false));
+            Way(box, "save-live", "Видео, камеру меняю сам", "Повтор пойдёт сначала: переключай камеры (C), машины (V) и скорость, всё это попадёт в видео", () => StartVideo(true));
+            Way(box, "save-game", "Сохранить в игре", "Останется в «Галерее», смотреть можно с любой камеры", SaveInGame);
+            var back = MakeButton("Отмена", () => ShowChoice(false));
+            back.name = "save-cancel";
+            back.focusable = false;
+            back.style.marginTop = 18f;
+            back.style.alignSelf = Align.FlexStart;
+            box.Add(back);
+            choice.style.display = DisplayStyle.None;
+            Add(choice);
+
             schedule.Execute(Refresh).Every(50);
+        }
+
+        private static void Way(VisualElement box, string name, string title, string about, System.Action action)
+        {
+            Button button = MakeButton(title, action, "btn--main");
+            button.name = name;
+            button.focusable = false;
+            button.style.marginTop = 18f;
+            button.style.alignSelf = Align.FlexStart;
+            box.Add(button);
+            Label text = Text(about, 19f, Soft);
+            text.style.whiteSpace = WhiteSpace.Normal;
+            text.style.marginTop = 6f;
+            box.Add(text);
+        }
+
+        public void ShowChoice(bool on)
+        {
+            if (on) replay.Play(false);
+            choice.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void StartVideo(bool live)
+        {
+            ShowChoice(false);
+            if (!replay.Video.Begin(live, Done)) return;
+            bar.style.display = live ? DisplayStyle.Flex : DisplayStyle.None;
+            note.style.display = DisplayStyle.None;
+            noteLeft = 0f;
+        }
+
+        private void Done(string message)
+        {
+            bar.style.display = DisplayStyle.Flex;
+            recording.style.display = DisplayStyle.None;
+            replay.Play(false);
+            Say(message);
+        }
+
+        private void SaveInGame()
+        {
+            ShowChoice(false);
+            try
+            {
+                string path = System.IO.Path.Combine(GalleryFiles.Replays, GalleryFiles.NewName() + ".apexreplay");
+                replay.Snapshot().Save(path);
+                GalleryFiles.SaveThumb(path, session.chaseCamera.GetComponent<Camera>());
+                Say("Повтор сохранён. Он в «Галерее»");
+            }
+            catch (System.Exception problem) { Say("Повтор не сохранился: " + problem.Message); }
+        }
+
+        private void Say(string message)
+        {
+            note.text = message;
+            note.style.display = DisplayStyle.Flex;
+            noteLeft = 5f;
         }
 
         public void Open()
@@ -77,6 +196,8 @@ namespace ApexRacing
             hintLeft = 0f;
             carBox.style.display = replay.CarCount > 1 ? DisplayStyle.Flex : DisplayStyle.None;
             style.display = DisplayStyle.Flex;
+            choice.style.display = recording.style.display = note.style.display = DisplayStyle.None;
+            noteLeft = 0f;
             BringToFront();
             Refresh();
         }
@@ -96,6 +217,17 @@ namespace ApexRacing
             if (!replay.IsOpen) return;
             hintLeft -= 0.05f;
             hidden.style.display = hintLeft > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+            bool record = replay.Recording;
+            recording.style.display = record ? DisplayStyle.Flex : DisplayStyle.None;
+            save.SetEnabled(!record);                       // пока пишется видео, второй раз не сохраняем
+            note.style.top = record ? 120f : 32f;           // сообщение не должно ложиться на панель записи
+            if (record)
+            {
+                stop.style.display = DisplayStyle.Flex;
+                recorded.text = $"● Запись видео {Clock(replay.Video.Seconds)}" + (replay.Video.Live ? "" : $" из {Clock(replay.Length)}");
+            }
+            noteLeft -= 0.05f;
+            if (noteLeft <= 0f) note.style.display = DisplayStyle.None;
             line.highValue = Mathf.Max(0.1f, replay.Length);
             line.SetValueWithoutNotify(replay.At);
             now.text = Clock(replay.At);

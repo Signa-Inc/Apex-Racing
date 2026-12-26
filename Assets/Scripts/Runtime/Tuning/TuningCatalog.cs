@@ -184,9 +184,9 @@ namespace ApexRacing
                 "Больше сзади — лучше старт. Больше спереди — спокойнее в поворотах.").shift = stock => stock.body.frontWeight * 100f - 55f;
 
             Group("Помощники");
-            Toggle("abs", "ABS", s => s.assists.abs, (s, v) => s.assists.abs = v, "Не даёт колёсам заблокироваться при торможении. Клавиша 1.");
-            Toggle("traction", "Контроль тяги", s => s.assists.tractionControl, (s, v) => s.assists.tractionControl = v, "Убирает газ, когда колёса буксуют. Для дрифта выключи. Клавиша 2.");
-            Toggle("stability", "Контроль заноса", s => s.assists.stability, (s, v) => s.assists.stability = v, "Подтормаживает колесо, чтобы машину не развернуло. Для дрифта выключи. Клавиша 3.");
+            Toggle("abs", "ABS", s => s.assists.abs, (s, v) => s.assists.abs = v, "Не даёт колёсам заблокироваться при торможении.");
+            Toggle("traction", "Контроль тяги", s => s.assists.tractionControl, (s, v) => s.assists.tractionControl = v, "Убирает газ, когда колёса буксуют. Для дрифта выключи.");
+            Toggle("stability", "Контроль заноса", s => s.assists.stability, (s, v) => s.assists.stability = v, "Подтормаживает колесо, чтобы машину не развернуло. Для дрифта выключи.");
             Toggle("launchControl", "Launch control", s => s.assists.launchControl, (s, v) => s.assists.launchControl = v, "Держи W и Пробел на месте, потом отпусти Пробел. Клавиша 4.");
             Add("counter", "Помощь в заносе", "%", 0, 100, 5, s => s.assists.counterSteer * 100f, (s, v) => s.assists.counterSteer = v / 100f,
                 "Насколько сильно руль сам поворачивается в сторону заноса.");

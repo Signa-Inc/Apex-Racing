@@ -15,7 +15,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = "s15", number = 15, title = "Hayato Sylph 15", facts = "Задний привод, турбо 2.0", build = SilviaS15, presets = _ => SetupLibrary.Presets,
-                eye = new Vector3(0.362f, 1.03f, -0.3f), look = () => new CarLook { paint = new Color(0.02f, 0.13f, 0.65f), livery = 0 }
+                liveries = CarLook.Liveries, eye = new Vector3(0.362f, 1.03f, -0.3f)
             },
             new CarInfo
             {
@@ -32,7 +32,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = "r34", number = 34, title = "Hayato Horizon R4", facts = "Полный привод, битурбо 2.6", build = SkylineR34, presets = SetupLibrary.ForSkyline,
-                eye = new Vector3(0.36f, 1.08f, -0.28f),
+                liveries = new[] { "Один цвет", "Полосы" }, eye = new Vector3(0.36f, 1.08f, -0.28f),
                 look = () => new CarLook { paint = new Color(0.42f, 0.44f, 0.47f), second = new Color(0.004f, 0.045f, 0.28f), rims = new Color(0.75f, 0.75f, 0.76f) }
             },
             new CarInfo
@@ -74,7 +74,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = "p911", number = 91, title = "Falkner Neun 4S", facts = "Полный привод, мотор сзади, 3.8", build = Porsche911, presets = SetupLibrary.ForPorsche,
-                eye = new Vector3(-0.36f, 1.05f, -0.22f), hood = new Vector3(0f, 1.12f, 0.95f),
+                hood = new Vector3(0f, 1.12f, 0.95f),
                 look = () => new CarLook { paint = new Color(0.85f, 0.58f, 0.02f), livery = 0, rims = new Color(0.36f, 0.37f, 0.39f), calipers = new Color(0.55f, 0.03f, 0.02f) }
             },
             new CarInfo
@@ -98,7 +98,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = RallyCar, number = 47, title = "Ringwald Quadra S1", facts = "Легенда группы B: полный привод, турбо 2.1", build = AudiS1, presets = SetupLibrary.ForAudi,
-                eye = new Vector3(-0.36f, 1.12f, -0.22f), hood = new Vector3(0f, 1.06f, 0.62f),
+                hood = new Vector3(0f, 1.06f, 0.62f),
                 look = () => new CarLook { paint = new Color(0.86f, 0.86f, 0.85f), livery = 0, finish = 0, rims = new Color(0.85f, 0.85f, 0.85f) }
             },
             new CarInfo

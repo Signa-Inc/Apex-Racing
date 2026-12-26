@@ -1,35 +1,79 @@
 {
  "id": "GT3",
- "wheelRadius": 0.3460000157356262,
- "tireWidth": 0.27799999713897705,
+ "wheelRadius": 0.3454397701113981,
+ "tireWidth": 0.2779667537575644,
  "wheelbase": 2.457,
- "frontTrack": 1.5780000686645508,
- "rearTrack": 1.5500000715255737,
+ "frontTrack": 1.5806803703308105,
+ "rearTrack": 1.5460501909255981,
  "steering": {
-  "x": -0.3623460867269147,
-  "y": 0.7252197801823608,
-  "z": 0.2775722120199228
+  "x": -0.34069508024426565,
+  "y": 0.774171444594646,
+  "z": 0.23108715361495438
  },
  "steeringAxis": {
-  "x": 0.01641827098227922,
-  "y": 0.2603490473868024,
-  "z": -0.9653749602629736
+  "x": 3.7043097964675046e-05,
+  "y": 0.28573335710622383,
+  "z": -0.9583091605868204
  },
  "low": {
-  "x": -1.0152851343154907,
-  "y": 0.11600000411272049,
-  "z": -2.2985000610351562
+  "x": -1.0154268741607666,
+  "y": 0.09381925314664841,
+  "z": -2.3030776977539062
  },
  "high": {
-  "x": 1.0152851343154907,
-  "y": 1.28525972366333,
-  "z": 2.2745001316070557
+  "x": 1.0154268741607666,
+  "y": 1.2890435457229614,
+  "z": 2.275372266769409
  },
  "seatSide": -1,
- "materials": [],
- "lamp": {
-  "x": 0.678899347782135,
-  "y": 0.6482999920845032,
-  "z": 2.185500144958496
- }
+ "materials": [
+  {
+   "name": "Tex1GT3_2022BadgeA_Material",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex1GT3_2022BadgeA_Material_diff",
+   "cut": false
+  },
+  {
+   "name": "TexT3_2022Coloured_Material",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "TexT3_2022Coloured_Material_diff",
+   "cut": false
+  },
+  {
+   "name": "Tex3_2022InteriorA_Material",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex3_2022InteriorA_Material_diff",
+   "cut": false
+  },
+  {
+   "name": "Tex1A_3D_3DWheel1A_Material",
+   "color": [
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "smoothness": 0.4,
+   "texture": "Tex1A_3D_3DWheel1A_Material_diff",
+   "cut": false
+  }
+ ]
 }
