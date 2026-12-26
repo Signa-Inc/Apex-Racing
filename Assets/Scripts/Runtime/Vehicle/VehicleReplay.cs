@@ -8,6 +8,9 @@ namespace ApexRacing
     {
         public bool Puppet { get; private set; }
 
+        private CarVisual visual;
+        private CarVisual Visual => visual != null ? visual : visual = GetComponent<CarVisual>();
+
         public void SetPuppet(bool on)
         {
             Puppet = on;
@@ -23,7 +26,8 @@ namespace ApexRacing
                 on = gameObject.activeSelf,
                 position = Body.position, rotation = Body.rotation, velocity = Body.linearVelocity, angular = Body.angularVelocity,
                 throttle = throttle, brake = brake, handbrake = handbrake,
-                rpm = Powertrain.Rpm, boost = Powertrain.Boost, torque = Powertrain.EngineTorque, gear = Powertrain.Gear, nitro = Powertrain.NitroActive
+                rpm = Powertrain.Rpm, boost = Powertrain.Boost, torque = Powertrain.EngineTorque, gear = Powertrain.Gear, nitro = Powertrain.NitroActive,
+                discHeat = Visual != null ? Visual.DiscHeat : 0f
             };
             for (int i = 0; i < 4; i++)
             {
@@ -50,6 +54,7 @@ namespace ApexRacing
             throttle = Mathf.Lerp(a.throttle, b.throttle, part);
             brake = Mathf.Lerp(a.brake, b.brake, part);
             handbrake = a.handbrake;
+            if (Visual != null) Visual.DiscHeat = Mathf.Lerp(a.discHeat, b.discHeat, part);
             Powertrain.Show(Mathf.Lerp(a.rpm, b.rpm, part), Mathf.Lerp(a.boost, b.boost, part), Mathf.Lerp(a.torque, b.torque, part), a.gear, a.nitro);
             for (int i = 0; i < 4; i++)
             {
@@ -67,6 +72,7 @@ namespace ApexRacing
             throttle = frame.throttle;
             brake = frame.brake;
             handbrake = frame.handbrake;
+            if (Visual != null) Visual.DiscHeat = frame.discHeat;
             Powertrain.Show(frame.rpm, frame.boost, frame.torque, frame.gear, frame.nitro);
             for (int i = 0; i < 4; i++)
             {

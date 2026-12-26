@@ -14,7 +14,7 @@ namespace ApexRacing
         public bool on;
         public Vector3 position, velocity, angular;
         public Quaternion rotation;
-        public float throttle, brake, handbrake, rpm, boost, torque;
+        public float throttle, brake, handbrake, rpm, boost, torque, discHeat;
         public int gear;
         public bool nitro;
         public WheelFrame w0, w1, w2, w3;

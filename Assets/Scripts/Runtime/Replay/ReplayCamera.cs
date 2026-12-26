@@ -12,7 +12,7 @@ namespace ApexRacing
 
         private readonly Replay replay;
         private Vector3 spot;                 // где стоит оператор
-        private float started, blocked, zoom = 40f, orbit;
+        private float started, blocked, zoom = 40f, orbit, reach = 6.4f;
         private bool looking;                 // место уже выбрано
         private Quaternion aim;
 
@@ -60,7 +60,9 @@ namespace ApexRacing
             float distance = Vector3.Distance(spot, target);
             blocked = looking && !Sees(spot, target) ? blocked + Time.deltaTime : 0f;
             bool leaving = distance > 42f && Vector3.Dot(Car.Body.linearVelocity, target - spot) > 0f;
-            bool cut = !looking || blocked > 0.35f || replay.At - started > 9f || leaving || distance > 160f;
+            // План держится хотя бы секунду: иначе на большой скорости камера металась бы каждый кадр.
+            bool old = replay.At - started > 1f;
+            bool cut = !looking || old && (blocked > 0.35f || replay.At - started > 9f || leaving || distance > 160f);
             if (cut)
             {
                 FindSpot();
@@ -91,7 +93,8 @@ namespace ApexRacing
             // Перебираем места вдоль будущего пути и берём то, откуда машину видно дольше всего.
             for (int attempt = 0; attempt < 24; attempt++)
             {
-                float ahead = Random.Range(1.2f, 3.2f);
+                // Не дальше ста метров вперёд: на скорости это меньше секунды пути.
+                float ahead = Mathf.Min(Random.Range(1.2f, 3.2f), 100f / Mathf.Max(1f, Car.Body.linearVelocity.magnitude));
                 Vector3 there = replay.PositionAt(replay.At + ahead, out Vector3 velocity);
                 velocity.y = 0f;
                 Vector3 way = velocity.magnitude > 1.5f ? velocity.normalized : Quaternion.Euler(0f, Random.Range(0f, 360f), 0f) * Vector3.forward;
@@ -126,6 +129,9 @@ namespace ApexRacing
             Vector3 back = Quaternion.Euler(height, Car.transform.eulerAngles.y + orbit, 0f) * Vector3.back;
             float distance = 6.4f;
             if (Physics.SphereCast(middle, 0.3f, back, out RaycastHit hit, distance, 1, QueryTriggerInteraction.Ignore)) distance = Mathf.Max(2.6f, hit.distance);
+            // К препятствию камера подходит быстро, а отходит плавно: мимо столбов не скачет.
+            reach = Mathf.Lerp(reach, distance, 1f - Mathf.Exp(-dt * (distance < reach ? 20f : 3f)));
+            distance = reach;
             view.transform.SetPositionAndRotation(middle + back * distance, Quaternion.LookRotation(-back));
             view.fieldOfView = 44f;
         }

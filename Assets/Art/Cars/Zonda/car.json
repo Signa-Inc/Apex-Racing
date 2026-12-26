@@ -1,115 +1,89 @@
 {
  "id": "Zonda",
- "wheelRadius": 0.3259058002315697,
- "tireWidth": 0.28727583141209617,
+ "wheelRadius": 0.296999990940094,
+ "tireWidth": 0.23500001430511475,
  "wheelbase": 2.73,
- "frontTrack": 1.651511311531067,
- "rearTrack": 1.6251918077468872,
+ "frontTrack": 1.4950000047683716,
+ "rearTrack": 1.4869999885559082,
  "steering": {
-  "x": -0.28698074943643714,
-  "y": 0.6571155430215802,
-  "z": 0.640257978418976
+  "x": -0.2916170952067648,
+  "y": 0.5455475943722856,
+  "z": 0.8188174992437691
  },
  "steeringAxis": {
-  "x": -0.0009166163507917864,
-  "y": 0.3671292127687251,
-  "z": -0.9301695011911976
+  "x": 0.0011241208736902165,
+  "y": 0.47160278289804614,
+  "z": -0.8818103829707834
  },
  "low": {
-  "x": -1.0195590257644653,
-  "y": 0.0706527829170227,
-  "z": -2.3268063068389893
+  "x": -0.9909683465957642,
+  "y": 0.1210000291466713,
+  "z": -2.2149999141693115
  },
  "high": {
-  "x": 1.019981861114502,
-  "y": 1.1561360359191895,
-  "z": 2.4901235103607178
+  "x": 0.9909683465957642,
+  "y": 1.0678049325942993,
+  "z": 2.2991740703582764
  },
  "seatSide": -1,
  "materials": [
   {
-   "name": "Tex013_Wheel1A_3D_3DWheel1A",
+   "name": "Metal",
    "color": [
-    1,
-    1,
-    1
+    0.3199999928474426,
+    0.33000001311302185,
+    0.3499999940395355
    ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Tex013_Wheel1A_3D_3DWheel1A_diff",
+   "metallic": 0.800000011920929,
+   "smoothness": 0.6200000047683716,
+   "texture": "",
    "cut": false
   },
   {
-   "name": "Texucion_2013CalliperBadgeA",
+   "name": "Pipe",
    "color": [
-    1,
-    1,
-    1
+    0.25,
+    0.25,
+    0.25999999046325684
    ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texucion_2013CalliperBadgeA_diff",
-   "cut": true
-  },
-  {
-   "name": "Paint",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.6,
-   "texture": "Paint_diff",
+   "metallic": 0.8999999761581421,
+   "smoothness": 0.6500000059604645,
+   "texture": "",
    "cut": false
   },
   {
-   "name": "TexndaRevolucion_2013BadgeA",
+   "name": "Plate",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.550000011920929,
+    0.5299999713897705
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexndaRevolucion_2013BadgeA_diff",
-   "cut": true
-  },
-  {
-   "name": "TexRevolucion_2013InteriorA",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexRevolucion_2013InteriorA_diff",
-   "cut": true
-  },
-  {
-   "name": "TexaRevolucion_2013Coloured",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexaRevolucion_2013Coloured_diff",
+   "smoothness": 0.5,
+   "texture": "",
    "cut": false
   },
   {
-   "name": "TexRevolucion_2013TexturedA",
+   "name": "Red",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.019999999552965164,
+    0.012000000104308128
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexRevolucion_2013TexturedA_diff",
+   "smoothness": 0.8499999940395355,
+   "texture": "",
    "cut": false
   }
- ]
+ ],
+ "lamp": {
+  "x": 0.7018919885158539,
+  "y": 0.4845179170370102,
+  "z": 1.8763186931610107
+ },
+ "exhaust": {
+  "x": -0.0,
+  "y": 0.3930000215768814,
+  "z": -2.135073184967041
+ }
 }

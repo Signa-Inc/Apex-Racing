@@ -179,6 +179,7 @@ namespace ApexRacing
             Body.rotation = rotation;
             Body.linearVelocity = Vector3.zero;
             Body.angularVelocity = Vector3.zero;
+            if (!Puppet && Visual != null) Visual.DiscHeat = 0f;      // на новом месте тормоза холодные
             Powertrain.Reset();
             AutoGearbox.Reset();
             Assists.Reset();

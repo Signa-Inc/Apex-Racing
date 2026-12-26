@@ -1,139 +1,60 @@
 {
  "id": "M5F90",
- "wheelRadius": 0.3485566844877931,
- "tireWidth": 0.30248521114768506,
+ "wheelRadius": 0.3580000400543213,
+ "tireWidth": 0.2639999985694885,
  "wheelbase": 2.982,
- "frontTrack": 1.6150351762771606,
- "rearTrack": 1.5829120874404907,
+ "frontTrack": 1.5439999103546143,
+ "rearTrack": 1.5439999103546143,
  "steering": {
-  "x": -0.3976059902487909,
-  "y": 0.8947515385445441,
-  "z": 0.29409318942125234
+  "x": -0.37736687187121304,
+  "y": 0.9004897776762962,
+  "z": 0.38181437987981826
  },
  "steeringAxis": {
-  "x": -0.03705720133632542,
-  "y": 0.46538305016872167,
-  "z": -0.88433329714807
+  "x": -0.0001409329555743957,
+  "y": 0.3935768627904931,
+  "z": -0.9192917019172397
  },
  "low": {
-  "x": -1.066745638847351,
-  "y": 0.13054299354553223,
-  "z": -2.6178979873657227
+  "x": -1.0846859216690063,
+  "y": 0.16200003027915955,
+  "z": -2.575976848602295
  },
  "high": {
-  "x": 1.0647766590118408,
-  "y": 1.484719157218933,
-  "z": 2.3951406478881836
+  "x": 1.0846859216690063,
+  "y": 1.4638160467147827,
+  "z": 2.358621120452881
  },
  "seatSide": -1,
  "materials": [
   {
-   "name": "Texbmwlogo",
+   "name": "Plate",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.550000011920929,
+    0.5299999713897705
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texbmwlogo_diff",
-   "cut": false
-  },
-  {
-   "name": "Flat000",
-   "color": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.35,
+   "smoothness": 0.5,
    "texture": "",
    "cut": false
   },
   {
-   "name": "Texlogo_bmw_m_001",
+   "name": "Red",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.019999999552965164,
+    0.012000000104308128
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texlogo_bmw_m_001_diff",
-   "cut": true
-  },
-  {
-   "name": "Texmaterial_55",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texmaterial_55_diff",
-   "cut": false
-  },
-  {
-   "name": "Tex0rewrewrwe",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Tex0rewrewrwe_diff",
-   "cut": false
-  },
-  {
-   "name": "Tex2__Default",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Tex2__Default_diff",
-   "cut": false
-  },
-  {
-   "name": "Texhpdisplay2_001",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texhpdisplay2_001_diff",
-   "cut": false
-  },
-  {
-   "name": "Texspeakers__spec__0",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texspeakers__spec__0_diff",
-   "cut": false
-  },
-  {
-   "name": "Texactext_001",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texactext_001_diff",
+   "smoothness": 0.8499999940395355,
+   "texture": "",
    "cut": false
   }
- ]
+ ],
+ "lamp": {
+  "x": 0.6737716794013977,
+  "y": 0.6333103179931641,
+  "z": 2.2375688552856445
+ }
 }

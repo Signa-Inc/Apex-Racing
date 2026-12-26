@@ -219,7 +219,6 @@ namespace ApexRacing
             Checkpoints gates = GateFlags.Current(race);
             if (gates != null)
             {
-                gates.Taken += _ => sounds.PlayOneShot(tickSound, 0.35f);
                 gates.Skipped += _ => sounds.PlayOneShot(foulSound, 0.6f);
             }
             if (race.Contest != null)

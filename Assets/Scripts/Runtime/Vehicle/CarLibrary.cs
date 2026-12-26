@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using UnityEngine;
 
@@ -15,7 +15,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = "s15", number = 15, title = "Hayato Sylph 15", facts = "Задний привод, турбо 2.0", build = SilviaS15, presets = _ => SetupLibrary.Presets,
-                liveries = CarLook.Liveries, eye = new Vector3(0.362f, 1.03f, -0.3f)
+                eye = new Vector3(0.362f, 1.03f, -0.3f), look = () => new CarLook { paint = new Color(0.02f, 0.13f, 0.65f), livery = 0 }
             },
             new CarInfo
             {
@@ -32,7 +32,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = "r34", number = 34, title = "Hayato Horizon R4", facts = "Полный привод, битурбо 2.6", build = SkylineR34, presets = SetupLibrary.ForSkyline,
-                liveries = new[] { "Один цвет", "Полосы" }, eye = new Vector3(0.36f, 1.08f, -0.28f),
+                eye = new Vector3(0.36f, 1.08f, -0.28f),
                 look = () => new CarLook { paint = new Color(0.42f, 0.44f, 0.47f), second = new Color(0.004f, 0.045f, 0.28f), rims = new Color(0.75f, 0.75f, 0.76f) }
             },
             new CarInfo
@@ -45,7 +45,7 @@ namespace ApexRacing
             {
                 id = "r35", number = 35, title = "Hayato Raijin R5", facts = "Полный привод, битурбо V6 3.8", build = GtrR35, presets = SetupLibrary.ForAllWheel,
                 eye = new Vector3(-0.37f, 1.09f, -0.3f), hood = new Vector3(0f, 1.14f, 0.9f),
-                look = () => new CarLook { paint = new Color(0.1f, 0.018f, 0.26f), livery = 0, rims = new Color(0.72f, 0.73f, 0.75f), calipers = new Color(0.85f, 0.5f, 0.01f) }
+                look = () => new CarLook { paint = new Color(0.1f, 0.018f, 0.26f), livery = 0, rims = new Color(0.72f, 0.73f, 0.75f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
@@ -74,20 +74,20 @@ namespace ApexRacing
             new CarInfo
             {
                 id = "p911", number = 91, title = "Falkner Neun 4S", facts = "Полный привод, мотор сзади, 3.8", build = Porsche911, presets = SetupLibrary.ForPorsche,
-                hood = new Vector3(0f, 1.12f, 0.95f),
+                eye = new Vector3(-0.36f, 1.05f, -0.22f), hood = new Vector3(0f, 1.12f, 0.95f),
                 look = () => new CarLook { paint = new Color(0.85f, 0.58f, 0.02f), livery = 0, rims = new Color(0.36f, 0.37f, 0.39f), calipers = new Color(0.55f, 0.03f, 0.02f) }
             },
             new CarInfo
             {
                 id = "gt3", number = 99, title = "Falkner Neun RS", facts = "Задний привод, атмосферный 4.0 до 9000", build = Porsche992GT3, presets = SetupLibrary.ForRearWheel,
                 eye = new Vector3(-0.34f, 1.0f, -0.27f), hood = new Vector3(0f, 1.1f, 0.95f),
-                look = () => new CarLook { paint = new Color(0.0f, 0.17f, 0.68f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.8f, 0.55f, 0.01f) }
+                look = () => new CarLook { paint = new Color(0.0f, 0.17f, 0.68f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
                 id = "turbos", number = 92, title = "Falkner Neun Turbo", facts = "Полный привод, битурбо 3.7, 650 сил", build = Porsche992TurboS, presets = SetupLibrary.ForAllWheel,
                 eye = new Vector3(-0.34f, 1.02f, -0.27f), hood = new Vector3(0f, 1.12f, 0.95f),
-                look = () => new CarLook { paint = new Color(0.02f, 0.26f, 0.42f), livery = 0, rims = new Color(0.45f, 0.45f, 0.47f), calipers = new Color(0.8f, 0.55f, 0.01f) }
+                look = () => new CarLook { paint = new Color(0.02f, 0.26f, 0.42f), livery = 0, rims = new Color(0.45f, 0.45f, 0.47f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
@@ -98,7 +98,7 @@ namespace ApexRacing
             new CarInfo
             {
                 id = RallyCar, number = 47, title = "Ringwald Quadra S1", facts = "Легенда группы B: полный привод, турбо 2.1", build = AudiS1, presets = SetupLibrary.ForAudi,
-                hood = new Vector3(0f, 1.06f, 0.62f),
+                eye = new Vector3(-0.36f, 1.12f, -0.22f), hood = new Vector3(0f, 1.06f, 0.62f),
                 look = () => new CarLook { paint = new Color(0.86f, 0.86f, 0.85f), livery = 0, finish = 0, rims = new Color(0.85f, 0.85f, 0.85f) }
             },
             new CarInfo
@@ -111,25 +111,25 @@ namespace ApexRacing
             {
                 id = "laferrari", hyper = true, number = 63, title = "Cavallari Regina", facts = "Задний привод, гибрид V12 6.3", build = LaFerrari, presets = SetupLibrary.ForLaFerrari,
                 eye = new Vector3(-0.325f, 0.87f, 0.02f), hood = new Vector3(0f, 0.95f, 1.3f),
-                look = () => new CarLook { paint = new Color(0.6f, 0.008f, 0.006f), livery = 0, rims = new Color(0.7f, 0.7f, 0.72f), calipers = new Color(0.85f, 0.5f, 0.01f) }
+                look = () => new CarLook { paint = new Color(0.6f, 0.008f, 0.006f), livery = 0, rims = new Color(0.7f, 0.7f, 0.72f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
                 id = "revuelto", hyper = true, number = 65, title = "Torrente Furioso", facts = "Полный привод, гибрид V12 6.5", build = Revuelto, presets = SetupLibrary.ForRevuelto,
                 eye = new Vector3(-0.42f, 0.9f, 0.02f), hood = new Vector3(0f, 0.95f, 1.3f),
-                look = () => new CarLook { paint = new Color(0.85f, 0.2f, 0.008f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.85f, 0.2f, 0.008f) }
+                look = () => new CarLook { paint = new Color(0.85f, 0.2f, 0.008f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
                 id = "gemera", hyper = true, number = 8, title = "Nordhelm Gemini", facts = "Полный привод, гибрид V8 5.0 битурбо", build = Gemera, presets = SetupLibrary.ForGemera,
                 eye = new Vector3(-0.385f, 1f, 0.3f), hood = new Vector3(0f, 0.97f, 1.35f),
-                look = () => new CarLook { paint = new Color(0.22f, 0.25f, 0.29f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.85f, 0.5f, 0.01f) }
+                look = () => new CarLook { paint = new Color(0.22f, 0.25f, 0.29f), livery = 0, rims = new Color(0.1f, 0.1f, 0.105f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
                 id = "p1", hyper = true, number = 1, title = "Kestrel K1", facts = "Задний привод, гибрид V8 3.8 битурбо", build = McLarenP1, presets = SetupLibrary.ForMcLarenP1,
                 eye = new Vector3(-0.32f, 0.93f, 0.1f), hood = new Vector3(0f, 0.97f, 1.35f),
-                look = () => new CarLook { paint = new Color(0.85f, 0.3f, 0.01f), livery = 0, rims = new Color(0.2f, 0.2f, 0.21f), calipers = new Color(0.85f, 0.3f, 0.01f) }
+                look = () => new CarLook { paint = new Color(0.85f, 0.3f, 0.01f), livery = 0, rims = new Color(0.2f, 0.2f, 0.21f), calipers = new Color(0.07f, 0.07f, 0.08f) }
             },
             new CarInfo
             {
@@ -139,27 +139,7 @@ namespace ApexRacing
             }
         };
 
-        // Модели, сделанные заново: стоят в ряду сразу после прежних, чтобы их можно было сравнить. Соперники на них не ездят.
-        private static readonly CarInfo[] Twins =
-        {
-            Twin("f40", "f40new", 41, "Cavallari F4 Corsa, новая"),
-            Twin("gt3", "gt3new", 98, "Falkner Neun RS, новая")
-        };
-
-        // Все машины, которые выбирает игрок.
-        public static readonly CarInfo[] Shown = All.SelectMany(car => new[] { car }.Concat(Twins.Where(t => t.twin == car.id))).ToArray();
-
-        private static CarInfo Twin(string from, string id, int number, string title)
-        {
-            CarInfo car = Array.Find(All, c => c.id == from);
-            return new CarInfo
-            {
-                id = id, twin = from, number = number, title = title, facts = "Сделана заново в Blender, едет так же, как прежняя",
-                hyper = car.hyper, liveries = car.liveries, eye = car.eye, hood = car.hood, build = car.build, look = car.look, presets = car.presets
-            };
-        }
-
-        public static CarInfo Find(string id) => Array.Find(Shown, car => car.id == id) ?? All[0];
+        public static CarInfo Find(string id) => Array.Find(All, car => car.id == id) ?? All[0];
 
         // Nissan Silvia S15 Spec-R, заводская.
         // Из каталогов: 250 л.с. / 6400, 275 Н·м / 4800, база 2525 мм, колея 1470/1460 мм,

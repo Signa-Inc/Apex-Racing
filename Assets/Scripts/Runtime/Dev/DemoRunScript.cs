@@ -161,6 +161,33 @@ namespace ApexRacing
                         }
                         Debug.Log($"[SCRIPT] рекорд {session.race.Trial.Record?.time:0.00}, призрак {(session.race.ghost.gameObject.activeSelf ? $"виден в {Vector3.Distance(session.race.ghost.transform.position, session.car.transform.position):0} м" : "скрыт")}, отставание {session.race.Trial.Difference:0.00}");
                         break;
+                    case "jitter":          // jitter 4 — по столько секунд на каждую камеру повтора: прыжки камеры больше 3 м за кадр
+                        for (int view = 0; view < ReplayCamera.Names.Length; view++)
+                        {
+                            session.replay.Shots.Choose(view);
+                            session.replay.Seek(words.Length > 2 ? Number(2) : 0f);
+                            session.replay.Play(true);
+                            Transform eye = session.chaseCamera.transform;
+                            yield return null;
+                            yield return null;
+                            Vector3 held = eye.position - session.replay.Watched.transform.position, was = eye.position;
+                            int jumps = 0, frames = 0;
+                            float worst = 0f, fast = 0f;
+                            for (float until = Time.realtimeSinceStartup + Number(1); Time.realtimeSinceStartup < until;)
+                            {
+                                yield return null;
+                                frames++;
+                                Vector3 near = eye.position - session.replay.Watched.transform.position;
+                                float moved = view == 0 ? Vector3.Distance(eye.position, was) : Vector3.Distance(near, held);
+                                if (moved > 3f) jumps++; else worst = Mathf.Max(worst, moved);
+                                fast = Mathf.Max(fast, session.replay.Watched.Body.linearVelocity.magnitude * 3.6f);
+                                held = near;
+                                was = eye.position;
+                            }
+                            Debug.Log($"[JITTER] {ReplayCamera.Names[view]}: кадров {frames}, прыжков {jumps}, наибольший сдвиг за кадр {worst:0.00} м, скорость до {fast:0} км/ч");
+                        }
+                        break;
+                    case "car": session.ChooseCar(CarLibrary.Find(words[1])); yield return new WaitForSecondsRealtime(0.5f); break;      // car chiron
                     case "dragfilm": yield return DragFilm(words); break;
                     case "length": session.race.DragLength.Value = (int)Number(1); break;
                     case "shot": yield return Shot(ui, words[1]); break;

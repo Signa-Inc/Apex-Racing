@@ -319,10 +319,10 @@ namespace ApexRacing
             row.style.transitionDuration = new System.Collections.Generic.List<TimeValue> { new TimeValue(0.18f) };
             row.style.transitionTimingFunction = new System.Collections.Generic.List<EasingFunction> { EasingMode.EaseOut };
             window.Add(row);
-            numbers = new Plate[CarLibrary.Shown.Length];
+            numbers = new Plate[CarLibrary.All.Length];
             for (int i = 0; i < numbers.Length; i++)
             {
-                CarInfo one = CarLibrary.Shown[i];
+                CarInfo one = CarLibrary.All[i];
                 numbers[i] = new Plate(one.number.ToString(), 56f, 44f, 30f, numberFont);
                 var button = new Button { name = "car-" + one.id, tooltip = one.title, focusable = false };
                 foreach (string old in new System.Collections.Generic.List<string>(button.GetClasses())) button.RemoveFromClassList(old);
@@ -334,6 +334,7 @@ namespace ApexRacing
                 button.RegisterCallback<PointerDownEvent>(e =>
                 {
                     if (e.button != 0) return;
+                    pickedByMouse = true;                 // номер не должен убегать из-под мыши
                     session.ChooseCar(one);
                     Refresh();
                 }, TrickleDown.TrickleDown);
@@ -365,6 +366,7 @@ namespace ApexRacing
         private VisualElement window, tape;
         private Label place;
         private int firstShown, shown = MostShown;
+        private bool pickedByMouse;
         private float plateStep = 66f;
 
         private void Scroll(int first)
@@ -373,14 +375,15 @@ namespace ApexRacing
             tape.style.translate = new Translate(-firstShown * plateStep, 0f);
         }
 
-        // Выбранная машина держится посередине ленты.
-        // Если она и так видна не с краю, лента стоит на месте: номера не убегают из-под мыши.
+        // Выбранная машина держится посередине ленты: при листании стрелками та едет на один номер.
+        // После щелчка по номеру лента стоит на месте, пока выбранный не оказался с краю.
         private void ShowChosen()
         {
-            int index = System.Array.IndexOf(CarLibrary.Shown, session.Info);
+            int index = System.Array.IndexOf(CarLibrary.All, session.Info);
             bool left = firstShown > 0 && index < firstShown + 1, right = firstShown + shown < numbers.Length && index > firstShown + shown - 2;
-            if (left || right) Scroll(index - shown / 2);
+            if (!pickedByMouse || left || right) Scroll(index - shown / 2);
             else Scroll(firstShown);
+            pickedByMouse = false;
         }
 
         private static void PaintNumber(Plate plate, bool on)
@@ -502,8 +505,8 @@ namespace ApexRacing
             figures[0].text = $"{spec.engine.PeakPower(out _):0}";
             figures[1].text = $"{spec.engine.PeakTorque():0}";
             figures[2].text = $"{spec.body.mass:0}";
-            for (int i = 0; i < numbers.Length; i++) PaintNumber(numbers[i], CarLibrary.Shown[i] == session.Info);
-            place.text = $"{System.Array.IndexOf(CarLibrary.Shown, session.Info) + 1} из {numbers.Length}";
+            for (int i = 0; i < numbers.Length; i++) PaintNumber(numbers[i], CarLibrary.All[i] == session.Info);
+            place.text = $"{System.Array.IndexOf(CarLibrary.All, session.Info) + 1} из {numbers.Length}";
             ShowChosen();
             Choose(chosen);
         }

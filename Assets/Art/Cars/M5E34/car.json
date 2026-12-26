@@ -1,139 +1,72 @@
 {
  "id": "M5E34",
- "wheelRadius": 0.3238209173353369,
- "tireWidth": 0.3067709095727383,
+ "wheelRadius": 0.30799999833106995,
+ "tireWidth": 0.21199995279312134,
  "wheelbase": 2.761,
- "frontTrack": 1.4833815693855286,
- "rearTrack": 1.4833815693855286,
+ "frontTrack": 1.4019999504089355,
+ "rearTrack": 1.4019999504089355,
  "steering": {
-  "x": -0.35462231777464515,
-  "y": 0.8189812232754766,
-  "z": 0.281030619067632
+  "x": -0.3791973723645377,
+  "y": 0.7473467726245152,
+  "z": 0.4102628491328472
  },
  "steeringAxis": {
-  "x": 3.3341684132044e-07,
-  "y": 0.4327692131876878,
-  "z": -0.9015047465858393
+  "x": 0.004719329113791189,
+  "y": 0.4180149786299477,
+  "z": -0.9084278758237887
  },
  "low": {
-  "x": -0.9127460718154907,
-  "y": 0.07167137414216995,
-  "z": -2.494457960128784
+  "x": -0.9546305537223816,
+  "y": 0.1463460773229599,
+  "z": -2.4695186614990234
  },
  "high": {
-  "x": 0.9141376614570618,
-  "y": 1.3725042343139648,
-  "z": 2.2119898796081543
+  "x": 0.9546305537223816,
+  "y": 1.2939571142196655,
+  "z": 2.1712331771850586
  },
  "seatSide": -1,
  "materials": [
   {
-   "name": "TexLICENSE",
+   "name": "Pipe",
    "color": [
-    1,
-    1,
-    1
+    0.25,
+    0.25,
+    0.25999999046325684
    ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexLICENSE_diff",
-   "cut": false
-  },
-  {
-   "name": "Flat888",
-   "color": [
-    1.0,
-    1.0,
-    1.0
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.35,
+   "metallic": 0.8999999761581421,
+   "smoothness": 0.6500000059604645,
    "texture": "",
    "cut": false
   },
   {
-   "name": "Texemblem",
+   "name": "Plate",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.550000011920929,
+    0.5299999713897705
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texemblem_diff",
-   "cut": false
-  },
-  {
-   "name": "TAILTEX",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.6,
-   "texture": "TAILTEX_diff",
-   "cut": false
-  },
-  {
-   "name": "TexE34_M5_EMBLEM",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexE34_M5_EMBLEM_diff",
-   "cut": false
-  },
-  {
-   "name": "Flat111",
-   "color": [
-    0.125,
-    0.125,
-    0.125
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.35,
+   "smoothness": 0.5,
    "texture": "",
    "cut": false
   },
   {
-   "name": "TexF10_M5_FARI_F10",
+   "name": "Red",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.019999999552965164,
+    0.012000000104308128
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexF10_M5_FARI_F10_diff",
-   "cut": false
-  },
-  {
-   "name": "Texemblem22",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texemblem22_diff",
-   "cut": false
-  },
-  {
-   "name": "Texext_rim_logo",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texext_rim_logo_diff",
+   "smoothness": 0.8499999940395355,
+   "texture": "",
    "cut": false
   }
- ]
+ ],
+ "lamp": {
+  "x": 0.6191253662109375,
+  "y": 0.5191630721092224,
+  "z": 2.08591890335083
+ }
 }

@@ -1,127 +1,77 @@
 {
  "id": "Supra",
- "wheelRadius": 0.36145977985838484,
- "tireWidth": 0.35994999853854415,
+ "wheelRadius": 0.35499995946884155,
+ "tireWidth": 0.26099997758865356,
  "wheelbase": 2.55,
- "frontTrack": 1.4781972765922546,
- "rearTrack": 1.4781972765922546,
+ "frontTrack": 1.5209999084472656,
+ "rearTrack": 1.5369999408721924,
  "steering": {
-  "x": -0.3475722018346209,
-  "y": 0.801696188747834,
-  "z": 0.09706740233696691
+  "x": -0.35984161394890596,
+  "y": 0.7830626164773424,
+  "z": 0.33226891228416333
  },
  "steeringAxis": {
-  "x": -2.0222104921424225e-06,
-  "y": 0.330065533819333,
-  "z": -0.9439580199248638
+  "x": -0.00030340012341343063,
+  "y": 0.3901752797835396,
+  "z": -0.9207405492288269
  },
  "low": {
-  "x": -1.008270263671875,
-  "y": 0.1259942501783371,
-  "z": -2.296050548553467
+  "x": -0.9763576984405518,
+  "y": 0.15599995851516724,
+  "z": -2.2828528881073
  },
  "high": {
-  "x": 1.008270263671875,
-  "y": 1.285175085067749,
-  "z": 2.259634494781494
+  "x": 0.9763576984405518,
+  "y": 1.2769607305526733,
+  "z": 2.2779998779296875
  },
  "seatSide": -1,
  "materials": [
   {
-   "name": "Texesta80_carbon",
+   "name": "Pipe",
    "color": [
-    1,
-    1,
-    1
+    0.25,
+    0.25,
+    0.25999999046325684
    ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texesta80_carbon_diff",
-   "cut": false
-  },
-  {
-   "name": "Texsdd_mk4_gauges",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texsdd_mk4_gauges_diff",
-   "cut": false
-  },
-  {
-   "name": "Texesta80_mats",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texesta80_mats_diff",
-   "cut": false
-  },
-  {
-   "name": "Texsdd_mk4_symbols",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texsdd_mk4_symbols_diff",
-   "cut": true
-  },
-  {
-   "name": "Flat000",
-   "color": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.35,
+   "metallic": 0.8999999761581421,
+   "smoothness": 0.6500000059604645,
    "texture": "",
    "cut": false
   },
   {
-   "name": "Flat666",
+   "name": "Plate",
    "color": [
-    0.75,
-    0.75,
-    0.75
+    0.550000011920929,
+    0.550000011920929,
+    0.5299999713897705
    ],
    "metallic": 0.0,
-   "smoothness": 0.35,
+   "smoothness": 0.5,
    "texture": "",
    "cut": false
   },
   {
-   "name": "Texesta80_signal_R",
+   "name": "Red",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.019999999552965164,
+    0.012000000104308128
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texesta80_signal_R_diff",
-   "cut": false
-  },
-  {
-   "name": "Texsdd_mk4_symbols2",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "Texsdd_mk4_symbols2_diff",
+   "smoothness": 0.8499999940395355,
+   "texture": "",
    "cut": false
   }
- ]
+ ],
+ "lamp": {
+  "x": 0.5930337905883789,
+  "y": 0.6052750051021576,
+  "z": 2.0174448490142822
+ },
+ "exhaust": {
+  "x": -0.4413289427757263,
+  "y": 0.2789999544620514,
+  "z": -2.2746994495391846
+ }
 }

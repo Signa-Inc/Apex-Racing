@@ -55,7 +55,7 @@ CARS = {
                (r"Brake_Caliper", "Caliper"), (r"^Chrome", "Chrome"), (r"^Mirror", "Mirror"), (r"INT_Skin|INT_Velvet", "Leather"), (r"INT|[Cc]arbon|Black|Plastics|Mechanicals|Details|Grid", "Black")]),
     "Zonda": dict(file="pagani_zonda.glb", wheelbase=2.73, tire=r"Wheel1A", wheel=r"Wheel1A", caliper=r"CalliperBadge", no_wing=True, thin=0.6, drop=r"emiss", drop_box=((.45, -.65, .76), (.92, .1, 1.02)), seat_side=1, steering=None, steering_box=((.1, -.74, .51), (.47, -.57, .83)),
         kinds=[(r"LightA_", "LIGHTS"), (r"Grille", "Black"), (r"red_Interior", "Leather"), (r"Carbon1M", "Paint"), (r"Material00[456]", "Glass"), (r"Material001|Material002", "Chrome"), (r"Material003", "Black")]),
-    # Раллийная легенда. Детали заранее названы скриптом prepare_audi.py. finishes — краски ливреи: цвет, гладкость, металл.
+    # Раллийная легенда. Детали в исходной модели заранее названы. finishes — краски ливреи: цвет, гладкость, металл.
     "S1": dict(file="audi_s1.glb", wheelbase=2.204, tire=r"^Tyre", wheel=r"^Tyre|^Rim", caliper=r"^$", no_wing=True, drop=r"^$", seat_side=1, steering=None,
         kinds=[(r"^Paint", "Paint"), (r"^Tyre", "Tire"), (r"^Rim", "Rim"), (r"^Lamp", "Light"), (r"^Tail", "Taillight"), (r"^Coal", "Coal"), (r"^WindowDark", "WindowDark"), (r"^Metal", "Metal"), (r"^Yellow", "Yellow"),
                *[(f"^Decal{n}", f"Decal{n}") for n in ("White", "Red", "Maroon", "Gold", "Bright", "Orange", "Grey", "Blue")]],

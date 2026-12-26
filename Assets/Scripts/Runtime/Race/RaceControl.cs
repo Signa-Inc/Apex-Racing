@@ -293,7 +293,7 @@ namespace ApexRacing
             for (int i = 0; i < count; i++)
             {
                 // Первый соперник на такой же машине, дальше по очереди остальные.
-                CarInfo info = Order?.cars[i] ?? rank[(System.Array.IndexOf(rank, CarLibrary.Find(session.Info.Kin)) + i) % rank.Length];
+                CarInfo info = Order?.cars[i] ?? rank[(System.Array.IndexOf(rank, CarLibrary.Find(session.Info.id)) + i) % rank.Length];
                 cars.Add(Bring(i, info, MatchPace(Line, info, own, InRally, GameSession.GripBoost)));
             }
             // Первая глава сюжета едет по-старому: её сложность подобрана так.

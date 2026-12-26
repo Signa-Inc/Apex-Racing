@@ -1,6 +1,6 @@
 #!/bin/bash
 # Выпуск версии на GitHub: bash Tools/release.sh 5 описание.md
-# Код лежит в закрытом Apex-Racing, готовая игра — в открытом Apex-Racing-Releases: её может скачать любой.
+# Код и готовая игра лежат в открытом Signa-Inc/Apex-Racing: релизы может скачать любой.
 # До запуска: игра собрана в Builds/Windows, проверки пройдены, всё закоммичено.
 set -e
 cd "$(dirname "$0")/.."
@@ -25,4 +25,4 @@ with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as
         z.write(path, 'ApexRacing/Licenses/' + name)
 P
 git tag -f "v$version" && git push -f origin "v$version"
-"$gh" release create "v$version" "$zip" --repo Signa-Inc/Apex-Racing-Releases --target main --title "Версия $version" --notes-file "$notes"
+"$gh" release create "v$version" "$zip" --repo Signa-Inc/Apex-Racing --verify-tag --title "Версия $version" --notes-file "$notes"

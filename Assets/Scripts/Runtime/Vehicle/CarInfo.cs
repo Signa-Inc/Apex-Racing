@@ -7,8 +7,6 @@ namespace ApexRacing
     public class CarInfo
     {
         public string id, title, facts;
-        public string twin;                       // та же машина с другой моделью: чья физика, мотор и звук
-        public string Kin => twin ?? id;
         public bool hyper;                        // в гонке встречается только с такими же
         public int number;                        // гоночный номер на табличке
         public string[] liveries;                  // null — у модели нет рисунка для наклеек

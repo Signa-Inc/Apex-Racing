@@ -1,127 +1,77 @@
 {
  "id": "R34",
- "wheelRadius": 0.3266425102924325,
- "tireWidth": 0.2980632238390553,
+ "wheelRadius": 0.32499998807907104,
+ "tireWidth": 0.2590000033378601,
  "wheelbase": 2.665,
- "frontTrack": 1.47348153591156,
- "rearTrack": 1.4834499955177307,
+ "frontTrack": 1.4830000400543213,
+ "rearTrack": 1.4950000047683716,
  "steering": {
-  "x": 0.35863244607079875,
-  "y": 0.8356477076527233,
-  "z": 0.2876331919881842
+  "x": 0.3593433007588864,
+  "y": 0.8420262350798949,
+  "z": 0.4421018149888488
  },
  "steeringAxis": {
-  "x": -0.007871710342779014,
-  "y": 0.38574995203950313,
-  "z": -0.9225697863456191
+  "x": -0.00026060344860475207,
+  "y": 0.39179885920115065,
+  "z": -0.9200508605585451
  },
  "low": {
-  "x": -0.9490261673927307,
-  "y": 0.1406780630350113,
-  "z": -2.3134477138519287
+  "x": -0.9580579400062561,
+  "y": 0.1640000194311142,
+  "z": -2.320500135421753
  },
  "high": {
-  "x": 0.9490261673927307,
-  "y": 1.3397091627120972,
-  "z": 2.306077480316162
+  "x": 0.9580579400062561,
+  "y": 1.33781099319458,
+  "z": 2.3266990184783936
  },
  "seatSide": 1,
  "materials": [
   {
-   "name": "TexBadgeA",
+   "name": "Pipe",
    "color": [
-    1,
-    1,
-    1
+    0.25,
+    0.25,
+    0.25999999046325684
    ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexBadgeA_diff",
-   "cut": true
-  },
-  {
-   "name": "Flat000",
-   "color": [
-    0.0,
-    0.0,
-    0.0
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.35,
+   "metallic": 0.8999999761581421,
+   "smoothness": 0.6500000059604645,
    "texture": "",
    "cut": false
   },
   {
-   "name": "TexColoured",
+   "name": "Plate",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.550000011920929,
+    0.5299999713897705
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexColoured_diff",
-   "cut": false
-  },
-  {
-   "name": "Flat111",
-   "color": [
-    0.125,
-    0.125,
-    0.125
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.35,
+   "smoothness": 0.5,
    "texture": "",
    "cut": false
   },
   {
-   "name": "TexInteriorA",
+   "name": "Red",
    "color": [
-    1,
-    1,
-    1
+    0.550000011920929,
+    0.019999999552965164,
+    0.012000000104308128
    ],
    "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexInteriorA_diff",
-   "cut": false
-  },
-  {
-   "name": "TexManufacturerPlateA",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexManufacturerPlateA_diff",
-   "cut": false
-  },
-  {
-   "name": "Paint",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.6,
-   "texture": "Paint_diff",
-   "cut": false
-  },
-  {
-   "name": "TexTexturedA",
-   "color": [
-    1,
-    1,
-    1
-   ],
-   "metallic": 0.0,
-   "smoothness": 0.4,
-   "texture": "TexTexturedA_diff",
+   "smoothness": 0.8499999940395355,
+   "texture": "",
    "cut": false
   }
- ]
+ ],
+ "lamp": {
+  "x": 0.5507840812206268,
+  "y": 0.6423431634902954,
+  "z": 2.171577215194702
+ },
+ "exhaust": {
+  "x": -0.4556955397129059,
+  "y": 0.28300002217292786,
+  "z": -2.2962400913238525
+ }
 }

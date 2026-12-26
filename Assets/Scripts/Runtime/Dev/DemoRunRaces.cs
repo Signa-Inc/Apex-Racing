@@ -58,7 +58,7 @@ namespace ApexRacing
             var stand = session.car.gameObject.AddComponent<AutoPilot>();
             stand.path = session.path;
             stand.enabled = false;
-            foreach (CarInfo info in CarLibrary.Shown)
+            foreach (CarInfo info in CarLibrary.All)
             {
                 session.OpenMenu();
                 yield return new WaitForSecondsRealtime(0.2f);

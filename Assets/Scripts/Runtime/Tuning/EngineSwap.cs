@@ -42,12 +42,12 @@ namespace ApexRacing
         public static readonly Donor[] ByPower = All.OrderBy(d => d.Power).ToArray();
 
         public static Donor Find(int number) => Array.Find(All, d => d.number == number);
-        public static Donor OwnOf(CarInfo info) => Array.Find(All, d => d.car == info.Kin);
+        public static Donor OwnOf(CarInfo info) => Array.Find(All, d => d.car == info.id);
         private static Donor OwnOf(CarSpec stock) => Array.Find(All, d => d.Info.Stock.displayName == stock.displayName);
 
         // Свой мотор машины и «мотора нет» — одно и то же.
-        public static int Clean(CarInfo info, int number) => Find(number) == null || Find(number).car == info.Kin ? 0 : number;
-        public static string Voice(CarInfo info, int number) => Find(number)?.car ?? info.Kin;
+        public static int Clean(CarInfo info, int number) => Find(number) == null || Find(number).car == info.id ? 0 : number;
+        public static string Voice(CarInfo info, int number) => Find(number)?.car ?? info.id;
 
         private static readonly Dictionary<(string, int), CarSpec> ready = new Dictionary<(string, int), CarSpec>();
 

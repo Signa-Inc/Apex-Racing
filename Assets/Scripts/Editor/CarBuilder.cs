@@ -28,7 +28,7 @@ namespace ApexRacing.EditorTools
             }
 
             public float wheelRadius, tireWidth, wheelbase, frontTrack, rearTrack;
-            public Vector3 steering, steeringAxis, low, high;
+            public Vector3 steering, steeringAxis, low, high, lamp, exhaust;      // lamp и exhaust есть у машин из convert_new.py
             public Finish[] materials;
         }
 
@@ -43,6 +43,7 @@ namespace ApexRacing.EditorTools
 
         private static readonly Shape[] Shapes =
         {
+            new Shape { id = "s15", folder = "S15", lamp = new Vector3(0.62f, 0.66f, 2.12f), exhaust = new Vector3(-0.39f, 0.27f, -2.27f) },
             new Shape { id = "r34", folder = "R34", lamp = new Vector3(0.6f, 0.66f, 2.1f), exhaust = new Vector3(-0.41f, 0.35f, -2.32f) },
             new Shape { id = "supra", folder = "Supra", lamp = new Vector3(0.55f, 0.62f, 2.05f), exhaust = new Vector3(-0.55f, 0.29f, -2.2f), leather = new Color(0.3f, 0.2f, 0.13f) },
             new Shape { id = "m5e34", folder = "M5E34", lamp = new Vector3(0.56f, 0.56f, 2.12f), exhaust = new Vector3(-0.58f, 0.28f, -2.28f) },
@@ -57,8 +58,6 @@ namespace ApexRacing.EditorTools
             new Shape { id = "gt3", folder = "GT3", lamp = new Vector3(0.72f, 0.7f, 1.75f), exhaust = new Vector3(-0.08f, 0.28f, -2.25f), twin = true },
             new Shape { id = "turbos", folder = "TurboS", lamp = new Vector3(0.7f, 0.72f, 1.72f), exhaust = new Vector3(-0.5f, 0.31f, -2.27f), twin = true, leather = new Color(0.34f, 0.12f, 0.045f) },
             new Shape { id = "f40", folder = "F40", lamp = new Vector3(0.68f, 0.62f, 1.95f), exhaust = new Vector3(0f, 0.28f, -2.12f), leather = new Color(0.4f, 0.02f, 0.012f) },
-            new Shape { id = "f40new", folder = "F40New", lamp = new Vector3(0.68f, 0.62f, 1.95f), exhaust = new Vector3(0f, 0.28f, -2.12f), leather = new Color(0.4f, 0.02f, 0.012f) },
-            new Shape { id = "gt3new", folder = "GT3New", lamp = new Vector3(0.72f, 0.7f, 1.75f), exhaust = new Vector3(-0.08f, 0.28f, -2.25f), twin = true },
             new Shape { id = "chiron", folder = "Chiron", lamp = new Vector3(0.72f, 0.62f, 1.95f), exhaust = new Vector3(-0.12f, 0.345f, -2.17f), twin = true, leather = new Color(0.03f, 0.06f, 0.14f) },
             new Shape { id = "laferrari", folder = "LaFerrari", lamp = new Vector3(0.75f, 0.62f, 1.75f), exhaust = new Vector3(-0.75f, 0.34f, -2.08f), twin = true, leather = new Color(0.05f, 0.05f, 0.052f) },
             new Shape { id = "revuelto", folder = "Revuelto", lamp = new Vector3(0.8f, 0.55f, 1.9f), exhaust = new Vector3(-0.19f, 0.82f, -2.23f), twin = true },
@@ -90,29 +89,14 @@ namespace ApexRacing.EditorTools
             if (!rival) car.GetComponent<CarAudio>().hornSound = Sound("Loops/horn");
             car.AddComponent<CarEffects>().Set(ProvingGroundBuilder.Additive("GlowAdd", "Assets/Art/Effects/Glow.png"), ProvingGroundBuilder.GetMaterial("Chips", "Universal Render Pipeline/Particles/Simple Lit"));
 
-            var models = new List<CarModel> { BuildSilvia(car.transform, rival) };
+            var models = new List<CarModel>();
             foreach (Shape shape in Shapes)
-                if (!rival || CarLibrary.Find(shape.id).twin == null) models.Add(BuildModel(shape, car.transform, rival));
+                models.Add(BuildModel(shape, car.transform, rival));
             visual.models = models.ToArray();
             for (int i = 1; i < models.Count; i++) models[i].gameObject.SetActive(false);
             foreach (Transform part in car.GetComponentsInChildren<Transform>(true))
                 if (part != car.transform) part.gameObject.layer = ProvingGroundBuilder.CarLayer; // гараж показывает только себя и машину
             return vehicle;
-        }
-
-        private static CarModel BuildSilvia(Transform car, bool rival)
-        {
-            var facts = new ModelFacts
-            {
-                wheelRadius = 0.316f, tireWidth = 0.235f,
-                // Место и наклон руля напечатал Tools/Blender/convert_s15.py.
-                steering = new Vector3(0.3617f, 0.7597f, 0.2115f), steeringAxis = new Vector3(0f, 0.3058f, -0.9521f)
-            };
-            var shape = new Shape { id = "s15", folder = "S15", lamp = new Vector3(0.62f, 0.66f, 2.12f), exhaust = new Vector3(-0.39f, 0.27f, -2.27f) };
-            CarModel model = Assemble(shape, facts, SilviaMaterials(), car, rival, out Transform shell);
-            AddCollider(shell.gameObject, new Vector3(0f, 0.55f, 0f), new Vector3(1.66f, 0.6f, 4.38f));
-            AddCollider(shell.gameObject, new Vector3(0f, 1.02f, -0.4f), new Vector3(1.2f, 0.44f, 1.7f));
-            return model;
         }
 
         private static CarModel BuildModel(Shape shape, Transform car, bool rival)
@@ -287,7 +271,7 @@ namespace ApexRacing.EditorTools
             shell = new GameObject("Shell").transform;
             shell.SetParent(model.transform, false);
             shell.localPosition = Vector3.up * (front.tire.radius - facts.wheelRadius);
-            model.exhaust = shape.exhaust + shell.localPosition;
+            model.exhaust = (facts.exhaust != Vector3.zero ? facts.exhaust : shape.exhaust) + shell.localPosition;
             model.twinExhaust = shape.twin;
 
             AddPart(source, "Body", shell, materials);
@@ -302,9 +286,8 @@ namespace ApexRacing.EditorTools
                 model.steeringAxis = facts.steeringAxis;
                 AddPart(source, "Steering", model.steering, materials);
             }
-            model.liveryMask = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Folder}/{shape.folder}/Textures/Paint_mask.png");
-            Vector3 left = Vector3.Scale(shape.lamp, new Vector3(-1f, 1f, 1f));
-            model.headlights = new[] { Headlight(shell, left, true), Headlight(shell, shape.lamp, false) };
+            Vector3 lamp = facts.lamp != Vector3.zero ? facts.lamp : shape.lamp;
+            model.headlights = new[] { Headlight(shell, Vector3.Scale(lamp, new Vector3(-1f, 1f, 1f)), true), Headlight(shell, lamp, false) };
 
             string[] names = { "Front Left", "Front Right", "Rear Left", "Rear Right" };
             model.hubs = new Transform[4];
@@ -469,7 +452,7 @@ namespace ApexRacing.EditorTools
 
         public static void ConfigureModel()
         {
-            foreach (string modelPath in new[] { "S15" }.Concat(Shapes.Concat(TrafficShapes).Select(s => s.folder)).SelectMany(f => new[] { $"{Folder}/{f}/{f}.fbx", $"{Folder}/{f}/{f}_far.fbx" }))
+            foreach (string modelPath in Shapes.Concat(TrafficShapes).Select(s => s.folder).SelectMany(f => new[] { $"{Folder}/{f}/{f}.fbx", $"{Folder}/{f}/{f}_far.fbx" }))
             {
                 var importer = (ModelImporter)AssetImporter.GetAtPath(modelPath);
                 if (!importer.importAnimation && !importer.importCameras) continue;
@@ -479,7 +462,7 @@ namespace ApexRacing.EditorTools
                 importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
                 importer.SaveAndReimport();
             }
-            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { "S15" }.Concat(Shapes.Concat(TrafficShapes).Select(s => s.folder)).Select(f => $"{Folder}/{f}/Textures").Where(AssetDatabase.IsValidFolder).ToArray()))
+            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", Shapes.Concat(TrafficShapes).Select(s => s.folder).Select(f => $"{Folder}/{f}/Textures").Where(AssetDatabase.IsValidFolder).ToArray()))
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var texture = (TextureImporter)AssetImporter.GetAtPath(path);

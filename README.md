@@ -8,15 +8,15 @@
 ![Город](Docs/v6_city.png)
 ![Деревня](Docs/v7_village.png)
 ![Карта](Docs/v7_map.png)
-![Меню](Docs/v10_menu.png)
-![Porsche 911 Turbo S](Docs/v10_porsche.png)
+![Ferrari F40 в гараже](Docs/v13_f40.png)
+![Porsche 911 Turbo S](Docs/v13_porsche.png)
 ![Настройка](Docs/v3_garage.png)
 ![Лесное кольцо](Docs/v6_forest.png)
 ![Город ночью](Docs/v4_city_night.png)
 
 ## Скачать
 
-Готовая игра для Windows лежит в открытом репозитории [Apex-Racing-Releases](https://github.com/Signa-Inc/Apex-Racing-Releases/releases/latest): распаковать архив и запустить `ApexRacing.exe`.
+Готовая игра для Windows лежит в [релизах](https://github.com/Signa-Inc/Apex-Racing/releases/latest): распаковать архив и запустить `ApexRacing.exe`. Там же все прошлые версии.
 
 ## Открыть проект
 

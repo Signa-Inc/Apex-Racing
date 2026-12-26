@@ -21,7 +21,7 @@ namespace ApexRacing
         // Из салона тонировку не показываем: иначе ночью ничего не видно.
         public static bool Frozen { get; set; }                // время стоит ради снимка или повтора: стоп-сигналы должны гореть
         public bool InsideView { get; set; }
-        public float DiscHeat { get; private set; }            // 0..1, раскалённость передних дисков
+        public float DiscHeat { get; set; }                    // 0..1, раскалённость передних дисков
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
@@ -280,9 +280,11 @@ namespace ApexRacing
         // Долгое торможение раскаляет диски: сквозь спицы видно красное свечение.
         private void UpdateDiscs(float dt)
         {
+            // В повторе нагрев берётся из записи.
             float work = vehicle.brake * vehicle.Body.linearVelocity.magnitude / 55f;
-            DiscHeat = Mathf.Clamp01(DiscHeat + (work * 0.55f - DiscHeat * 0.22f) * dt);
-            float glow = Mathf.InverseLerp(0.3f, 1f, DiscHeat);
+            if (!vehicle.Puppet) DiscHeat = Mathf.Clamp01(DiscHeat + (work * 0.4f - DiscHeat * 0.22f) * dt);
+            // Светятся только после долгого торможения с большой скорости.
+            float glow = Mathf.InverseLerp(0.5f, 1f, DiscHeat);
             Tone("CarDisc", EmissionId, new Color(4.5f, 0.75f, 0.1f) * (glow * glow));
         }
 
