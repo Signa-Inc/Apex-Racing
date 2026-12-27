@@ -296,7 +296,7 @@ namespace ApexRacing
             stand.enabled = false;
             Press();
             yield return null;
-            yield return Hold(0.1f, Controls.Find(Act.Return).Key);
+            yield return Hold(2f, Controls.Find(Act.Return).Key);
             yield return new WaitForSeconds(0.3f);
             Vector3 to = gate.place - car.transform.position;
             Check("R ставит машину перед воротами", Vector3.Dot(to, gate.along) > 5f && to.magnitude < 45f, to.magnitude);

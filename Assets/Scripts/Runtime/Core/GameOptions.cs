@@ -70,6 +70,8 @@ namespace ApexRacing
         public static int Mirror { get; private set; } = 2;     // отражения домов на кузове: 0 — нет, 1 — изредка, 2 — всё время
         private static bool blurOn, blurHeld;
         public static bool ShowMap { get; private set; } = true;
+        public static bool DragCamera { get; private set; } = true;     // в драге камера следит за соперником
+        public static bool PhotoFinish { get; private set; } = true;    // плотный финиш крупно и в замедлении
         public static bool ShowTiming { get; private set; }     // замер разгона слева вверху
         public static int DriftPoints { get; private set; } = 1; // 0 — никогда, 1 — на дрифт-трассе и с конфигом для дрифта, 2 — всегда
         public static int AssistIcons { get; private set; } = 2; // 0 — нет, 1 — только когда помогают, 2 — всегда
@@ -101,6 +103,11 @@ namespace ApexRacing
                 names = new[] { "Нет", "Да" }, apply = i => Ghosts = i == 1 },
             new GameOption { id = "traffic", group = Game, title = "Машины в городе", hint = "Сколько машин ездит вокруг. Нагружает и процессор, и видеокарту",
                 names = new[] { "Нет", "Мало", "Обычно", "Много" }, standard = 2, apply = i => { TrafficCount = new[] { 0, 12, 28, 72 }[i]; TrafficReach = new[] { 230f, 230f, 210f, 175f }[i]; } },
+
+            new GameOption { id = "dragCamera", group = Game, title = "Камера в драге", hint = "Пока соперник рядом, камера отходит вбок так, чтобы видеть обе машины",
+                names = new[] { "Обычная", "За соперником" }, standard = 1, apply = i => DragCamera = i == 1 },
+            new GameOption { id = "photoFinish", group = Game, title = "Фотофиниш в драге", hint = "Если машины идут вплотную, финиш показан крупно и в замедлении",
+                names = new[] { "Нет", "Есть" }, standard = 1, apply = i => PhotoFinish = i == 1 },
 
             new GameOption { id = "start", group = Control, title = "Старт без пробуксовки", hint = "Есть — машина сама дозирует газ на старте. Нет — колёса срываются с места, дымят и теряют время",
                 names = new[] { "Нет", "Есть" }, standard = 1, apply = i => StartHelp = i == 1 },

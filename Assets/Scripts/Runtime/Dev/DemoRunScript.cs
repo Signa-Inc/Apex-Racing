@@ -189,6 +189,7 @@ namespace ApexRacing
                         break;
                     case "car": session.ChooseCar(CarLibrary.Find(words[1])); yield return new WaitForSecondsRealtime(0.5f); break;      // car chiron
                     case "dragfilm": yield return DragFilm(words); break;
+                    case "loadfilm": yield return LoadFilm(words); break;      // заезд для экрана загрузки
                     case "length": session.race.DragLength.Value = (int)Number(1); break;
                     case "orbit":           // orbit имя кадров радиус высота: кадры вокруг машины без интерфейса
                     {

@@ -55,7 +55,7 @@ namespace ApexRacing
                 indices[t] = v; indices[t + 1] = v + 2; indices[t + 2] = v + 1;
                 indices[t + 3] = v + 1; indices[t + 4] = v + 2; indices[t + 5] = v + 3;
             }
-            mesh.indexFormat = IndexFormat.UInt32;
+            mesh.indexFormat = IndexFormat.UInt16;
             mesh.SetIndices(indices, MeshTopology.Triangles, 0, false);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 5000f);
 
@@ -64,11 +64,18 @@ namespace ApexRacing
             var look = holder.GetComponent<MeshRenderer>();
             look.sharedMaterial = material;
             look.shadowCastingMode = ShadowCastingMode.Off;
+            look.enabled = false;
         }
 
         private void FixedUpdate()
         {
+            int before = SegmentCount;
             for (int i = 0; i < 4; i++) Follow(vehicle.Wheels[i], ref trails[i]);
+            if (before == SegmentCount || before >= Capacity) return;
+            var range = mesh.GetSubMesh(0);
+            range.indexCount = Mathf.Min(Capacity, SegmentCount) * 6;
+            mesh.SetSubMesh(0, range, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices);
+            if (before == 0) holder.GetComponent<MeshRenderer>().enabled = true;
         }
 
         private void Follow(Wheel wheel, ref Trail trail)

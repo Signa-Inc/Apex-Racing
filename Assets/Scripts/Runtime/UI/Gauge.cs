@@ -18,6 +18,17 @@ namespace ApexRacing
 
         public void Set(float newRpm, float newMax, float newRed, float newBoost)
         {
+            if (maxRpm == newMax && redRpm == newRed &&
+                (boost == newBoost || (boost < 0.02f && newBoost < 0.02f)))
+            {
+                int i = 0;
+                for (; i < Ticks; i++)
+                {
+                    float threshold = (i + 0.5f) / Ticks * newMax;
+                    if ((threshold <= rpm) != (threshold <= newRpm)) break;
+                }
+                if (i == Ticks) return;
+            }
             rpm = newRpm;
             maxRpm = newMax;
             redRpm = newRed;

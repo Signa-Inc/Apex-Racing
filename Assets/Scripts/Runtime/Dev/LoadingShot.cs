@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 
 namespace ApexRacing
 {
-    // Снимки экрана загрузки без окна: ApexRacing.exe -batchmode -loadingshot папка
+    // Снимки экрана загрузки без окна: FullLock.exe -batchmode -loadingshot папка
     public static class LoadingShot
     {
         private static readonly int At = Array.IndexOf(Environment.GetCommandLineArgs(), "-loadingshot");

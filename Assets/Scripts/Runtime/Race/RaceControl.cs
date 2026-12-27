@@ -156,6 +156,8 @@ namespace ApexRacing
         private void StartDrag(bool afterFoul, bool keep = false)
         {
             Prepare(RaceKind.Drag);
+            GameObject lens = session.chaseCamera.gameObject;
+            if (!lens.TryGetComponent(out DragCamera _)) lens.AddComponent<DragCamera>().session = session;
             int length = Order != null ? 0 : DragLength.Value;      // в сюжете все прямые по четверти мили
             for (int i = 0; i < dragFinishes.Length; i++) dragFinishes[i].SetActive(i == length);
             fouls = afterFoul ? fouls + 1 : 0;

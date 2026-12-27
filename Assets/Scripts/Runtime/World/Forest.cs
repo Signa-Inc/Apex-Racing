@@ -19,8 +19,7 @@ namespace ApexRacing
         public Palette[] palettes = new Palette[0];
         public int leafyFrom = 3, leafyTo = 5;   // какие виды деревьев лиственные
 
-        private readonly List<LODGroup> trees = new List<LODGroup>();
-        public int Count => trees.Count;
+        public int Count { get; private set; }
 
         private void Awake()
         {
@@ -48,7 +47,7 @@ namespace ApexRacing
                 int shade = colors > 1 && Leafy(tree.prototypeIndex) ? PaletteAt(place) : 0;
                 GameObject item = Instantiate(samples[tree.prototypeIndex, shade], place, Quaternion.Euler(0f, tree.rotation * Mathf.Rad2Deg, 0f), transform);
                 item.transform.localScale = new Vector3(tree.widthScale, tree.heightScale, tree.widthScale);
-                trees.Add(item.GetComponent<LODGroup>());
+                Count++;
             }
             Destroy(store);
             terrain.treeDistance = 0f;                 // картинку деревьев земля больше не рисует

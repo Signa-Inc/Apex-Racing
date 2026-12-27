@@ -167,7 +167,7 @@ namespace ApexRacing
             topBar.style.alignItems = Align.Center;
             topBar.style.flexWrap = Wrap.Wrap;
             screen.Add(topBar);
-            Label title = Big("Apex Racing", 40f, Paper);
+            Label title = Big("Full Lock", 40f, Paper);
             title.style.marginRight = 32f;
             topBar.Add(title);
         }

@@ -261,7 +261,7 @@ namespace ApexRacing
             }
             turnLabel.style.display = (turn || ShowMissed()) && bigLeft <= 0f ? DisplayStyle.Flex : DisplayStyle.None;
             info.style.visibility = active && !race.ShowResults ? Visibility.Visible : Visibility.Hidden;
-            results.style.visibility = race.ShowResults && !session.hud.Paused ? Visibility.Visible : Visibility.Hidden;
+            results.style.visibility = race.ShowResults && !session.hud.Paused && !(session.chaseCamera.TryGetComponent(out DragCamera shot) && shot.Showing) ? Visibility.Visible : Visibility.Hidden;
             if (!active) return;
             if (race.ShowResults && !told) FillStory();
             told = race.ShowResults;
@@ -351,7 +351,7 @@ namespace ApexRacing
             if (gates == null || !gates.Missed) return false;
             Vector3 to = gates.Target.place - session.car.transform.position;
             to.y = 0f;
-            turnLabel.text = $"Контрольная точка пропущена\n<size=26>Вернись к красным флагам: {to.magnitude:0} м, или нажми {Controls.Name(Controls.Find(Act.Return).Key)}</size>";
+            turnLabel.text = $"Контрольная точка пропущена\n<size=26>Вернись к красным флагам: {to.magnitude:0} м, или держи {Controls.Name(Controls.Find(Act.Return).Key)}</size>";
             turnLabel.style.color = Paper;
             Back(true);
             return true;
@@ -364,11 +364,21 @@ namespace ApexRacing
             turnLabel.style.paddingTop = turnLabel.style.paddingBottom = on ? 12f : 0f;
         }
 
+        private (int place, int count, int lap, int laps) lastHead;
+        private string positionText, lapText;
+
         private int ShowCircuit(int row)
         {
             CircuitRace circuit = race.Circuit;
             CircuitRace.Racer player = circuit.Player;
-            Head(player.place.ToString(), $"из {circuit.racers.Count}   круг {Mathf.Clamp(player.laps.Lap, 1, circuit.Laps)} из {circuit.Laps}");
+            var key = (player.place, circuit.racers.Count, Mathf.Clamp(player.laps.Lap, 1, circuit.Laps), circuit.Laps);
+            if (lastHead != key || lapText == null)
+            {
+                lastHead = key;
+                positionText = player.place.ToString();
+                lapText = $"из {lastHead.count}   круг {lastHead.lap} из {lastHead.laps}";
+            }
+            Head(positionText, lapText);
             row = Line(row, "Время круга", player.laps.Lap == 0 ? "до линии" : Time(player.laps.LapTime));
             row = Line(row, "Лучший", Time(player.laps.BestLap));
             ShowTower(circuit);

@@ -61,7 +61,11 @@ namespace ApexRacing
             foreach (Light lamp in neon) CarLights.Aim(lamp, CarLights.World | CarLights.Cars);
         }
 
-        // Своя копия каждого материала: перекраска не портит файлы проекта, а четыре колеса красятся вместе.
+        private static readonly HashSet<string> Mutable = new HashSet<string>
+        {
+            "CarPaint", "CarRim", "CarCaliper", "CarHeadlight", "Taillight", "CarGlassRed", "CarGlass", "CarDisc"
+        };
+        private readonly Dictionary<(string, int), Color> tones = new Dictionary<(string, int), Color>();
         private void CopyMaterials()
         {
             foreach (Renderer part in GetComponentsInChildren<Renderer>(true))
@@ -70,6 +74,8 @@ namespace ApexRacing
                 for (int i = 0; i < slots.Length; i++)
                 {
                     string key = slots[i].name;
+                    int space = key.IndexOf(' ');
+                    if (!Mutable.Contains(space < 0 ? key : key.Substring(0, space))) continue;
                     if (!materials.TryGetValue(key, out Material copy))
                         materials[key] = copy = new Material(slots[i]) { name = key };
                     slots[i] = copy;
@@ -174,6 +180,9 @@ namespace ApexRacing
         // Красит материал и его варианты: у разных моделей они называются «Taillight», «Taillight Plain» и так далее.
         private void Tone(string material, int property, Color color)
         {
+            var key = (material, property);
+            if (tones.TryGetValue(key, out Color previous) && previous.Equals(color)) return;
+            tones[key] = color;
             if (!variants.TryGetValue(material, out List<Material> found))
             {
                 variants[material] = found = new List<Material>();

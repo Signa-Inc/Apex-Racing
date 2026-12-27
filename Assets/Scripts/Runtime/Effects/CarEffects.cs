@@ -105,11 +105,16 @@ namespace ApexRacing
                 flashPower = Mathf.Max(flashPower, 4f);
             }
             flashPower = Mathf.MoveTowards(flashPower, 0f, dt * 70f);
+            if (flashPower <= 0.05f)
+            {
+                if (flash.enabled) flash.enabled = false;
+                return;
+            }
             // Вспышка без теней прошла бы сквозь кузов в салон, поэтому из салона её света не видно.
             Camera view = Camera.main;
             Vector3 eye = view != null ? transform.InverseTransformPoint(view.transform.position) : Vector3.back * 5f;
             bool inside = Mathf.Abs(eye.x) < 1f && eye.z > -1.5f && eye.z < 2f && eye.y < 1.6f;
-            flash.enabled = flashPower > 0.05f && !inside;
+            flash.enabled = !inside;
             flash.intensity = flashPower;
             flash.transform.localPosition = Vector3.Scale(visual.Model.exhaust, new Vector3(visual.Model.twinExhaust ? 0f : 1f, 1f, 1f)) + new Vector3(0f, 0.05f, -0.25f);
         }

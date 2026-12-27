@@ -103,15 +103,32 @@ namespace ApexRacing
 
         // Аркада: завалилась набок или на крышу — сама переваливается на колёса.
         private float lying;
+        private const float Wait = 0.5f;          // с покоя, прежде чем переворачивать
+        private readonly RaycastHit[] under = new RaycastHit[8];
+
+        // Лежит, а не летит: почти не движется и под ней в паре метров есть опора.
+        private bool Lies(Rigidbody body)
+        {
+            if (body.linearVelocity.sqrMagnitude > 5f * 5f) return false;
+            int count = gameObject.scene.GetPhysicsScene().Raycast(body.worldCenterOfMass, Vector3.down, under, 1.8f, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+                if (under[i].rigidbody != body) return true;
+            return false;
+        }
 
         private void StandUp(float dt)
         {
             Rigidbody body = vehicle.Body;
             Vector3 up = body.rotation * Vector3.up, ahead = body.rotation * Vector3.forward;
             float tilt = Vector3.Angle(up, Vector3.up);
+            if (lying < 0f) { lying = Mathf.Min(0f, lying + dt); return; }
             // Начали поднимать — доводим почти до ровного, иначе она застывает на полпути.
-            lying = tilt > (lying > 0.25f ? 12f : 38f) && vehicle.GroundedWheels < 3 ? lying + dt : 0f;
-            if (lying < 0.25f) return;
+            // Начать можно, только когда машина лежит спокойно: не летит, не катится и не крутится.
+            bool calm = lying >= Wait || body.angularVelocity.sqrMagnitude < 1.5f * 1.5f;
+            lying = tilt > (lying > Wait ? 12f : 38f) && vehicle.GroundedWheels < 3 && calm && Lies(body) ? lying + dt : 0f;
+            if (lying < Wait) return;
+            // Не вышло за три секунды — передышка, чтобы не дёргаться без конца.
+            if (lying > Wait + 3f) { lying = -1.5f; return; }
             Vector3 axis = Vector3.Cross(up, Vector3.up);
             axis = axis.sqrMagnitude > 0.03f ? axis.normalized : ahead;
             // Ведём скоростью, а не силой: силу съедает трение кузова об асфальт, и машина застывает на ребре.

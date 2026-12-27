@@ -245,18 +245,19 @@ namespace ApexRacing
             gap = 99f;
             gapSpeed = 0f;
             float reach = 7f + speed * speed / 6f, nose = length * 0.5f;
+            Vector3 position = transform.position, forward = transform.forward;
             foreach (Traffic.Body other in traffic.bodies)
             {
-                if (other.owner == this || (other.position - transform.position).sqrMagnitude > (reach + 14f) * (reach + 14f)) continue;
+                if (other.owner == this || (other.position - position).sqrMagnitude > (reach + 14f) * (reach + 14f)) continue;
+                Quaternion inverse = Quaternion.Inverse(other.rotation);
+                float behind = other.owner == null && Vector3.Dot(other.rotation * Vector3.forward, forward) > 0.5f ? 2.8f : 0f;
                 for (float d = nose; d < reach + nose; d += 1.4f)
                 {
-                    Vector3 local = Quaternion.Inverse(other.rotation) * (PathAt(s + d) - other.position);
-                    // За игроком держатся дальше: сразу позади него висит камера.
-                    float behind = other.owner == null && Vector3.Dot(other.rotation * Vector3.forward, transform.forward) > 0.5f ? 2.8f : 0f;
+                    Vector3 local = inverse * (PathAt(s + d) - other.position);
                     if (Mathf.Abs(local.x) > other.half.x + 1.05f || local.z > other.half.y + 0.3f || local.z < -other.half.y - 0.3f - behind) continue;
                     if (d - nose >= gap) break;
                     gap = d - nose;
-                    gapSpeed = Mathf.Max(0f, Vector3.Dot(other.velocity, transform.forward));
+                    gapSpeed = Mathf.Max(0f, Vector3.Dot(other.velocity, forward));
                     break;
                 }
             }
@@ -440,15 +441,17 @@ namespace ApexRacing
             roll.pitch = 0.75f + Mathf.Abs(speed) / 40f;
         }
 
+        private readonly List<Material> rearSlots = new List<Material>();
+
         private void ShowRear(int state)
         {
             if (state == shownRear) return;
             shownRear = state;
             foreach (RearLight light in rearLights)
             {
-                Material[] slots = light.renderer.sharedMaterials;
-                slots[light.slot] = light.states[state];
-                light.renderer.sharedMaterials = slots;
+                light.renderer.GetSharedMaterials(rearSlots);
+                rearSlots[light.slot] = light.states[state];
+                light.renderer.SetSharedMaterials(rearSlots);
             }
         }
     }

@@ -29,7 +29,8 @@ namespace ApexRacing
         }
 
         private static readonly List<LooseProp> all = new List<LooseProp>();
-        private readonly List<Moment> track = new List<Moment>();    // только те мгновения, когда предмет двигался
+        private static readonly HashSet<LooseProp> tracked = new HashSet<LooseProp>();
+        private List<Moment> track;
         private Vector3 place;
         private Quaternion turn;
         private Rigidbody body;
@@ -55,13 +56,19 @@ namespace ApexRacing
             all.Add(this);
         }
 
-        private void OnDestroy() => all.Remove(this);
+        private void OnDestroy()
+        {
+            tracked.Remove(this);
+            all.Remove(this);
+        }
 
         // Снесли. velocity — скорость машины, push — какую часть её предмет получает.
         public void Break(Vector3 velocity, Vector3 hit)
         {
             if (!Standing) return;
             Standing = false;
+            track ??= new List<Moment>();
+            tracked.Add(this);
             Fallen++;
             if (body == null)
             {
@@ -144,12 +151,13 @@ namespace ApexRacing
 
         public static void ForgetAll()
         {
-            foreach (LooseProp prop in all) prop.track.Clear();
+            foreach (LooseProp prop in tracked) prop.track.Clear();
+            tracked.RemoveWhere(prop => prop.Standing);
         }
 
         public static void RecordAll(int frame, int keep)
         {
-            foreach (LooseProp prop in all)
+            foreach (LooseProp prop in tracked)
             {
                 List<Moment> track = prop.track;
                 if (prop.Standing && track.Count == 0) continue;           // его ещё не трогали
@@ -181,7 +189,7 @@ namespace ApexRacing
 
         public static void ShowAll(int frame, float part)
         {
-            foreach (LooseProp prop in all)
+            foreach (LooseProp prop in tracked)
             {
                 List<Moment> track = prop.track;
                 if (track.Count == 0) continue;

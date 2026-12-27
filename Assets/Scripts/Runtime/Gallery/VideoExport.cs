@@ -71,7 +71,7 @@ namespace ApexRacing
             try
             {
                 if (skip > 0) { skip--; DrainSound(false); return; }
-                bool ended = !session.replay.Playing && session.replay.At >= session.replay.Length - 0.001f;
+                bool ended = !session.replay.Playing && session.replay.At >= session.replay.CutTo - 0.001f;
                 bool write = session.replay.Playing || ended;
                 if (write) Frame();
                 DrainSound(write);
@@ -129,7 +129,7 @@ namespace ApexRacing
             try
             {
                 writer.Finish();
-                message = Seconds > 0f ? "Видео сохранено: Видео\\Apex Racing. Оно есть и в «Галерее»" : "Записывать было нечего";
+                message = Seconds > 0f ? "Видео сохранено: Видео\\Full Lock. Оно есть и в «Галерее»" : "Записывать было нечего";
             }
             catch (Exception problem) { message = "Видео не сохранилось: " + problem.Message; }
             bool empty = Seconds <= 0f;

@@ -314,10 +314,38 @@ namespace ApexRacing
             if (blocked > 1.5f)
             {
                 blocked = -4f;
-                driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    {Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
+                driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    держи {Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
             }
-            if (Controls.Pressed(Act.Return) && !driver.HandsOff || car.transform.position.y < -4f) ReturnToTrack();
+            HoldReturn(Time.deltaTime);
+            if (car.transform.position.y < -4f) ReturnToTrack();
             Swim();
+        }
+
+        // Вернуться на дорогу можно только подержав клавишу: случайным нажатием или вместо руля этим не воспользуешься.
+        private const float HoldDriving = 1.7f, HoldStuck = 1f, ReturnPause = 3f;
+        private float held, returnWait;
+        private bool returned;                       // пока клавишу не отпустят, второй раз не сработает
+        public float ReturnProgress { get; private set; }    // 0..1, для полоски на экране
+
+        private void HoldReturn(float dt)
+        {
+            returnWait -= dt;
+            bool down = Controls.Held(Act.Return) && !driver.HandsOff;
+            if (!down) returned = false;
+            if (!down || returned || returnWait > 0f)
+            {
+                held = ReturnProgress = 0f;
+                return;
+            }
+            bool stuck = car.Body.linearVelocity.sqrMagnitude < 2f * 2f || Vector3.Angle(car.transform.up, Vector3.up) > 60f;
+            float need = stuck || race.Kind == RaceKind.Drag ? HoldStuck : HoldDriving;
+            held += dt;
+            ReturnProgress = Mathf.Clamp01(held / need);
+            if (held < need) return;
+            held = ReturnProgress = 0f;
+            returned = true;
+            returnWait = race.Kind == RaceKind.Drag ? 1f : ReturnPause;
+            ReturnToTrack();
         }
 
         // В воде машина вязнет. Заехала глубоко — возвращаем на дорогу.
@@ -743,8 +771,13 @@ namespace ApexRacing
         {
             Vector3 position = car.transform.position;
             TrackPath best = path;
+            float nearest = Vector3.Distance(best.Point(best.NearestIndex(position)), position);
             foreach (TrackPath other in Tracks)
-                if (Vector3.Distance(other.Point(other.NearestIndex(position)), position) < Vector3.Distance(best.Point(best.NearestIndex(position)), position)) best = other;
+            {
+                if (other == best) continue;
+                float distance = Vector3.Distance(other.Point(other.NearestIndex(position)), position);
+                if (distance < nearest) { nearest = distance; best = other; }
+            }
             return best;
         }
 
@@ -755,8 +788,9 @@ namespace ApexRacing
             {
                 if (city.Contains(car.transform.position)) return Area.City;
                 TrackPath near = NearestTrack();
-                Course course = System.Array.Find(courses, c => c.path == near);
-                return course != null ? course.area : near == driftCourse.Path ? Area.Drift : Area.Ground;
+                foreach (Course course in courses)
+                    if (course.path == near) return course.area;
+                return near == driftCourse.Path ? Area.Drift : Area.Ground;
             }
         }
 

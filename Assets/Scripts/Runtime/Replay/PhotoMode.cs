@@ -204,9 +204,9 @@ namespace ApexRacing
             try
             {
                 Directory.CreateDirectory(Folder);
-                LastFile = Path.Combine(Folder, $"Apex {DateTime.Now:yyyy-MM-dd HH-mm-ss-ff}.png");
+                LastFile = Path.Combine(Folder, $"Full Lock {DateTime.Now:yyyy-MM-dd HH-mm-ss-ff}.png");
                 File.WriteAllBytes(LastFile, picture.EncodeToPNG());
-                Say($"Снимок {width}×{tall} сохранён: Изображения\\Apex Racing");
+                Say($"Снимок {width}×{tall} сохранён: Изображения\\Full Lock");
             }
             catch (Exception problem) when (problem is IOException || problem is UnauthorizedAccessException)
             {
@@ -219,7 +219,7 @@ namespace ApexRacing
         }
 
         public static string Folder => DemoRun.Active ? Path.Combine(Application.temporaryCachePath, "TestPhotos")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Apex Racing");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Full Lock");
 
         private void OpenFolder()
         {

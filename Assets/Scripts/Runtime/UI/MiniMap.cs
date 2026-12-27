@@ -37,8 +37,8 @@ namespace ApexRacing
 
         public void Refresh()
         {
-            bool on = GameOptions.ShowMap;
-            style.visibility = on && !session.race.ShowResults && session.race.Kind != RaceKind.Drag ? Visibility.Visible : Visibility.Hidden;
+            bool on = GameOptions.ShowMap && !session.race.ShowResults && session.race.Kind != RaceKind.Drag;
+            style.visibility = on ? Visibility.Visible : Visibility.Hidden;
             if (on) face.MarkDirtyRepaint();
         }
 
@@ -139,6 +139,8 @@ namespace ApexRacing
         {
             const float middle = Size * 0.5f;
             float radius = middle - margin;
+            float lo = middle - radius, hi = middle + radius;      // отрезок целиком за краем круга — дальше не считаем
+            if (a.x < lo && b.x < lo || a.x > hi && b.x > hi || a.y < lo && b.y < lo || a.y > hi && b.y > hi) return false;
             Vector2 from = a - Vector2.one * middle, way = b - a;
             float length = way.sqrMagnitude;
             if (length < 1e-6f) return from.sqrMagnitude < radius * radius;

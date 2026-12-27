@@ -23,14 +23,14 @@ namespace ApexRacing
         public Gate Target => gates[Mathf.Min(Next, gates.Length - 1)];
         public event Action<int> Taken, Skipped;
 
-        // Последние ворота — сама линия старта и финиша.
+        // На самой линии старта и финиша ворот нет: пересечение линии круг считает и без них.
         public Checkpoints(TrackPath path, Vector3 line)
         {
             float length = path.points.Length * path.spacing;
             int count = Mathf.Max(4, Mathf.RoundToInt(length / Spacing)), start = path.NearestIndex(line);
             float lineAt = Vector3.Dot(line - path.Point(start), path.Direction(start));
-            gates = new Gate[count];
-            for (int i = 0; i < count; i++)
+            gates = new Gate[count - 1];
+            for (int i = 0; i < gates.Length; i++)
             {
                 float ahead = (i + 1) * length / count + lineAt;
                 int near = start + Mathf.RoundToInt(ahead / path.spacing);

@@ -13,13 +13,30 @@ namespace ApexRacing
         public GameSession session;
 
         public const float Step = 0.04f;                     // секунд между записями
-        private const int Capacity = 7500;                   // пять минут
+        private const int Start5 = 7500, Most = 45000;       // сначала пять минут, дальше растёт до получаса
+        private int capacity = Start5;
         private static readonly float[] Speeds = { 0.1f, 0.25f, 0.5f, 1f, 2f, 4f };
 
         public bool IsOpen { get; private set; }
         public bool Playing { get; private set; }
         public float At { get; private set; }                // секунд от начала записи
         public float Length => Mathf.Max(0, count - 1) * Step;
+        // Отмеченный фрагмент: его и сохраняют. Без отметок это весь повтор.
+        private float cutFrom, cutTo = float.MaxValue;
+        public float CutFrom => Mathf.Min(cutFrom, Length);
+        public float CutTo => Mathf.Min(cutTo, Length);
+        public bool Cutting => cutFrom > 0f || cutTo < Length;
+        public void MarkStart()
+        {
+            cutFrom = Mathf.Min(At, Mathf.Max(0f, Length - 1f));
+            if (cutTo < cutFrom + 1f) cutTo = float.MaxValue;
+        }
+        public void MarkEnd()
+        {
+            cutTo = Mathf.Max(At, 1f);
+            if (cutFrom > cutTo - 1f) cutFrom = 0f;
+        }
+        public void ClearCut() { cutFrom = 0f; cutTo = float.MaxValue; }
         public float Speed => Speeds[speed];
         public ReplayCamera Shots { get; private set; }
         public Vehicle Watched => cars[watched];
@@ -84,22 +101,41 @@ namespace ApexRacing
             timer -= Step;
             if (frames == null) Reserve();
             int slot;
-            if (count < Capacity) slot = (first + count++) % Capacity;
+            if (count == capacity && capacity < Most) Grow(count + 1);
+            if (count < capacity) slot = (first + count++) % capacity;
             else
             {
                 slot = first;
-                first = (first + 1) % Capacity;
+                first = (first + 1) % capacity;
             }
             for (int i = 0; i < cars.Length; i++)
                 if (cars[i].gameObject.activeSelf) frames[i][slot] = cars[i].Record();
                 else frames[i][slot].on = false;
             TrafficCar[] others = session.city.traffic.cars;
             for (int i = 0; i < others.Length; i++)
-                if (others[i].gameObject.activeSelf) traffic[i][slot] = others[i].Record();
-                else traffic[i][slot].on = false;
+                if (others[i].gameObject.activeSelf)
+                {
+                    traffic[i] ??= new TrafficFrame[capacity];
+                    traffic[i][slot] = others[i].Record();
+                }
+                else if (traffic[i] != null) traffic[i][slot].on = false;
             clocks[slot] = session.city.traffic.lights.Clock;
             lamps[slot] = session.race.tree.Mask;
-            LooseProp.RecordAll(written++, Capacity);
+            LooseProp.RecordAll(written++, Most);
+        }
+
+        // Места не хватает: удваиваем. До Most кольцо ещё не замыкалось, поэтому записи лежат по порядку с нуля.
+        private void Grow(int wanted)
+        {
+            int next = capacity;
+            while (next < wanted && next < Most) next = Mathf.Min(Most, next * 2);
+            if (next == capacity) return;
+            capacity = next;
+            for (int i = 0; i < cars.Length; i++) Array.Resize(ref frames[i], capacity);
+            for (int i = 0; i < traffic.Length; i++)
+                if (traffic[i] != null) Array.Resize(ref traffic[i], capacity);
+            Array.Resize(ref clocks, capacity);
+            Array.Resize(ref lamps, capacity);
         }
 
         private void Reserve()
@@ -108,23 +144,23 @@ namespace ApexRacing
             cars[0] = session.car;
             session.race.rivals.CopyTo(cars, 1);
             frames = new CarFrame[cars.Length][];
-            for (int i = 0; i < cars.Length; i++) frames[i] = new CarFrame[Capacity];
+            for (int i = 0; i < cars.Length; i++) frames[i] = new CarFrame[capacity];
             traffic = new TrafficFrame[session.city.traffic.cars.Length][];
-            for (int i = 0; i < traffic.Length; i++) traffic[i] = new TrafficFrame[Capacity];
-            clocks = new float[Capacity];
-            lamps = new int[Capacity];
+            clocks = new float[capacity];
+            lamps = new int[capacity];
         }
 
-        private int Slot(int index) => (first + Mathf.Clamp(index, 0, count - 1)) % Capacity;
+        private int Slot(int index) => (first + Mathf.Clamp(index, 0, count - 1)) % capacity;
 
         // --- Сохранение в игре ---
 
         public ReplayFile Snapshot()
         {
-            var file = new ReplayFile { clocks = new float[count], lamps = new int[count] };
+            int from = Mathf.FloorToInt(CutFrom / Step + 0.001f), total = Mathf.Min(count - from, Mathf.CeilToInt((CutTo - CutFrom) / Step - 0.001f) + 1);
+            var file = new ReplayFile { clocks = new float[total], lamps = new int[total] };
             ReplayFile.Head head = file.head;
-            head.frames = count;
-            head.seconds = Length;
+            head.frames = total;
+            head.seconds = Mathf.Max(0, total - 1) * Step;
             head.area = (int)session.Place;
             head.day = session.dayTime.Current;
             head.race = (int)session.race.Kind;
@@ -134,8 +170,8 @@ namespace ApexRacing
             for (int i = 0; i < cars.Length; i++)
             {
                 if (!cars[i].gameObject.activeSelf) continue;
-                var one = new CarFrame[count];
-                for (int f = 0; f < count; f++) one[f] = frames[i][Slot(f)];
+                var one = new CarFrame[total];
+                for (int f = 0; f < total; f++) one[f] = frames[i][Slot(from + f)];
                 recorded.Add(one);
                 head.cars.Add(new ReplayFile.Who
                 {
@@ -148,13 +184,14 @@ namespace ApexRacing
             file.traffic = new TrafficFrame[traffic.Length][];
             for (int i = 0; i < traffic.Length; i++)
             {
-                file.traffic[i] = new TrafficFrame[count];
-                for (int f = 0; f < count; f++) file.traffic[i][f] = traffic[i][Slot(f)];
+                file.traffic[i] = new TrafficFrame[total];
+                if (traffic[i] == null) continue;
+                for (int f = 0; f < total; f++) file.traffic[i][f] = traffic[i][Slot(from + f)];
             }
-            for (int f = 0; f < count; f++)
+            for (int f = 0; f < total; f++)
             {
-                file.clocks[f] = clocks[Slot(f)];
-                file.lamps[f] = lamps[Slot(f)];
+                file.clocks[f] = clocks[Slot(from + f)];
+                file.lamps[f] = lamps[Slot(from + f)];
             }
             return file;
         }
@@ -166,13 +203,16 @@ namespace ApexRacing
             if (frames == null) Reserve();
             LooseProp.ForgetAll();
             first = 0;
-            count = written = Mathf.Min(file.head.frames, Capacity);
-            for (int i = 0; i < cars.Length; i++) Array.Clear(frames[i], 0, Capacity);
+            Grow(file.head.frames);
+            count = written = Mathf.Min(file.head.frames, capacity);
+            for (int i = 0; i < cars.Length; i++) Array.Clear(frames[i], 0, capacity);
             for (int i = 0; i < file.cars.Length; i++) Array.Copy(file.cars[i], frames[file.head.cars[i].slot], count);
             for (int i = 0; i < traffic.Length; i++)
             {
-                Array.Clear(traffic[i], 0, Capacity);
-                if (i < file.traffic.Length) Array.Copy(file.traffic[i], traffic[i], count);
+                if (traffic[i] != null) Array.Clear(traffic[i], 0, capacity);
+                if (i >= file.traffic.Length || !Array.Exists(file.traffic[i], frame => frame.on)) continue;
+                traffic[i] ??= new TrafficFrame[capacity];
+                Array.Copy(file.traffic[i], traffic[i], count);
             }
             Array.Copy(file.clocks, clocks, count);
             Array.Copy(file.lamps, lamps, count);
@@ -183,7 +223,7 @@ namespace ApexRacing
         public void Restart()
         {
             speed = 3;
-            Seek(0f);
+            Seek(CutFrom);
             Play(true);
         }
 
@@ -202,6 +242,7 @@ namespace ApexRacing
         public bool Open()
         {
             if (IsOpen || !HasRecord) return false;
+            ClearCut();
             fromPause = session.hud.Paused;
             if (fromPause) session.hud.SetPaused(false);
             IsOpen = true;
@@ -360,9 +401,10 @@ namespace ApexRacing
             if (Playing)
             {
                 At += Time.deltaTime;
-                if (At >= Length)
+                float end = Recording ? CutTo : Length;
+                if (At >= end)
                 {
-                    At = Length;
+                    At = end;
                     Play(false);
                 }
             }
@@ -381,7 +423,12 @@ namespace ApexRacing
             shownFrame = a;
             TrafficCar[] others = session.city.traffic.cars;
             for (int i = 0; i < others.Length; i++)
-                if (others[i].Body != null) others[i].Show(traffic[i][a], traffic[i][b], part, Step);
+                if (others[i].Body != null)
+                {
+                    var history = traffic[i];
+                    if (history == null) others[i].Show(default, default, part, Step);
+                    else others[i].Show(history[a], history[b], part, Step);
+                }
             session.city.traffic.lights.Clock = clocks[a];
             session.race.tree.Mask = lamps[a];
             LooseProp.ShowAll(written - count + index, part);
@@ -416,6 +463,8 @@ namespace ApexRacing
             if (keys.vKey.wasPressedThisFrame && CarCount > 1) NextCar(1);
             if (keys.hKey.wasPressedThisFrame) screen.ToggleBar();
             if (keys.pKey.wasPressedThisFrame && !Recording) OpenPhoto();
+            if (keys.iKey.wasPressedThisFrame && !Recording) MarkStart();
+            if (keys.oKey.wasPressedThisFrame && !Recording) MarkEnd();
         }
 
         public void OpenPhoto()

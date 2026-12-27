@@ -204,8 +204,9 @@ namespace ApexRacing
 
         private void Update()
         {
-            AudioListener.pause = Time.timeScale == 0f || Muted;
-            if (AudioListener.pause) return;
+            bool paused = Time.timeScale == 0f || Muted;
+            if (AudioListener.pause != paused) AudioListener.pause = paused;
+            if (paused) return;
             float dt = Time.deltaTime;
             UpdateEngine(dt);
             UpdateTires(dt);
@@ -230,13 +231,17 @@ namespace ApexRacing
             }
             wander = Mathf.Lerp(wander, wanderTo, 1f - Mathf.Exp(-dt * 7f));
             volume *= 1f + wander * 0.05f;
+            float power = Mathf.Sqrt(load), coast = Mathf.Sqrt(1f - load);
             for (int i = 0; i < engineRpm.Length; i++)
             {
                 float near = Mathf.Clamp01(1f - Mathf.Abs(place - i));
                 float weight = Mathf.Sin(near * Mathf.PI * 0.5f) * volume; // сумма мощностей соседних слоёв постоянна
                 float pitch = rpm / engineRpm[i] * (1f + wander * 0.0035f);
-                Set(on[i], weight * Mathf.Sqrt(load), pitch);
-                Set(off[i], weight * Mathf.Sqrt(1f - load) * 0.85f, pitch);
+                pitch = Mathf.Clamp(pitch, 0.2f, 3f);
+                on[i].volume = weight * power * Loudness * EngineVolume;
+                on[i].pitch = pitch;
+                off[i].volume = weight * coast * 0.85f * Loudness * EngineVolume;
+                off[i].pitch = pitch;
             }
 
             bool hasTurbo = engine.turboShare > 0f;

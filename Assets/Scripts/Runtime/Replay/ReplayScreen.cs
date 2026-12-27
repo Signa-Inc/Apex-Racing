@@ -15,7 +15,8 @@ namespace ApexRacing
         private float hintLeft;
         private readonly GameSession session;
         private readonly VisualElement choice, recording;
-        private readonly Button save;
+        private readonly Button save, uncut;
+        private readonly Label cut;
         private readonly Label recorded, note;
         private readonly Button stop;
         private float noteLeft;
@@ -60,8 +61,18 @@ namespace ApexRacing
             whole.style.unityTextAlign = TextAnchor.MiddleRight;
             top.Add(whole);
 
+            var marks = Row(bar);
+            marks.style.flexWrap = Wrap.Wrap;
+            Key(marks, "Начало фрагмента (I)", replay.MarkStart).name = "replay-from";
+            Key(marks, "Конец фрагмента (O)", replay.MarkEnd).name = "replay-to";
+            uncut = Key(marks, "Весь повтор", replay.ClearCut);
+            cut = Text("", 19f, Paper);
+            cut.style.marginLeft = 8f;
+            cut.style.marginTop = 6f;
+            marks.Add(cut);
+
             var row = Row(bar);
-            row.style.marginTop = 10f;
+            row.style.marginTop = 4f;
             row.style.flexWrap = Wrap.Wrap;
             play = Key(row, "", () => replay.Play(!replay.Playing), "btn--main");
             play.style.width = 190f;
@@ -118,9 +129,9 @@ namespace ApexRacing
             Label title = Big("Сохранить повтор", 64f, Paper);
             title.style.whiteSpace = WhiteSpace.Normal;
             box.Add(title);
-            Way(box, "save-video", "Видео с этой камеры", "Весь повтор от начала до конца запишется в MP4 с той камерой и машиной, что выбраны сейчас", () => StartVideo(false));
-            Way(box, "save-live", "Видео, камеру меняю сам", "Повтор пойдёт сначала: переключай камеры (C), машины (V) и скорость, всё это попадёт в видео", () => StartVideo(true));
-            Way(box, "save-game", "Сохранить в игре", "Останется в «Галерее», смотреть можно с любой камеры", SaveInGame);
+            Way(box, "save-video", "Видео с этой камеры", "Повтор (или отмеченный фрагмент) запишется в MP4 с той камерой и машиной, что выбраны сейчас", () => StartVideo(false));
+            Way(box, "save-live", "Видео, камеру меняю сам", "Повтор пойдёт с начала фрагмента: переключай камеры (C), машины (V) и скорость, всё это попадёт в видео", () => StartVideo(true));
+            Way(box, "save-game", "Сохранить в игре", "Фрагмент или весь повтор останется в «Галерее», смотреть можно с любой камеры", SaveInGame);
             var back = MakeButton("Отмена", () => ShowChoice(false));
             back.name = "save-cancel";
             back.focusable = false;
@@ -224,13 +235,15 @@ namespace ApexRacing
             if (record)
             {
                 stop.style.display = DisplayStyle.Flex;
-                recorded.text = $"● Запись видео {Clock(replay.Video.Seconds)}" + (replay.Video.Live ? "" : $" из {Clock(replay.Length)}");
+                recorded.text = $"● Запись видео {Clock(replay.Video.Seconds)}" + (replay.Video.Live ? "" : $" из {Clock(replay.CutTo - replay.CutFrom)}");
             }
             noteLeft -= 0.05f;
             if (noteLeft <= 0f) note.style.display = DisplayStyle.None;
             line.highValue = Mathf.Max(0.1f, replay.Length);
             line.SetValueWithoutNotify(replay.At);
             now.text = Clock(replay.At);
+            cut.text = replay.Cutting ? $"Сохранится фрагмент {Clock(replay.CutFrom)} – {Clock(replay.CutTo)}" : "Сохранится весь повтор";
+            uncut.style.display = replay.Cutting ? DisplayStyle.Flex : DisplayStyle.None;
             whole.text = Clock(replay.Length);
             play.text = replay.Playing ? "Пауза (пробел)" : "Играть (пробел)";
             speed.text = replay.Speed.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("ru-RU")) + "×";

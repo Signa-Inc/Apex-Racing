@@ -102,9 +102,11 @@ Shader "ApexRacing/WetRoad"
                 float dither = InterleavedGradientNoise(input.position.xy, 0);
                 int steps = (int)max(_RoadWetSteps, 1);
                 float grow = pow(max(90.0 / 0.35, 1), 1.0 / steps), reach = 0.35 * lerp(1, grow, dither), before = 0.05;
+                // Луч переносим на экран один раз: дальше каждый шаг — умножение и сложение вместо матрицы.
+                float4 originCS = TransformWorldToHClip(input.world), rayCS = mul(UNITY_MATRIX_VP, float4(ray, 0));
                 [loop] for (int i = 0; i < steps; i++)
                 {
-                    float4 clip = TransformWorldToHClip(input.world + ray * reach);
+                    float4 clip = originCS + rayCS * reach;
                     float2 uv = Screen(clip);
                     if (clip.w <= 0 || any(uv < 0) || any(uv > 1)) break;
                     float gap = clip.w - LinearEyeDepth(Depth(uv), _ZBufferParams);
@@ -115,7 +117,7 @@ Shader "ApexRacing/WetRoad"
                         [unroll] for (int k = 0; k < 5; k++)
                         {
                             float middle = (a + b) * 0.5;
-                            clip = TransformWorldToHClip(input.world + ray * middle);
+                            clip = originCS + rayCS * middle;
                             uv = Screen(clip);
                             if (clip.w > LinearEyeDepth(Depth(uv), _ZBufferParams)) b = middle; else a = middle;
                         }

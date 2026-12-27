@@ -245,12 +245,26 @@ namespace ApexRacing.Tests
             Assert.That(Mathf.Abs(straight), Is.LessThan(16f), "не выпрямляется");
         }
 
+        // Кузов, как у машины в игре: без него на стенде перевёрнутой машине не на чем лежать.
+        private static void AddBody(CarLab lab)
+        {
+            var slick = new PhysicsMaterial { dynamicFriction = 0.25f, staticFriction = 0.25f, bounciness = 0.05f, frictionCombine = PhysicsMaterialCombine.Minimum };
+            foreach ((Vector3 center, Vector3 size) in new[] { (new Vector3(0f, 0.55f, 0f), new Vector3(1.66f, 0.6f, 4.38f)), (new Vector3(0f, 1.02f, -0.4f), new Vector3(1.2f, 0.44f, 1.7f)) })
+            {
+                var box = lab.car.gameObject.AddComponent<BoxCollider>();
+                box.center = center;
+                box.size = size;
+                box.sharedMaterial = slick;
+            }
+        }
+
         // Перевернулась — сама встаёт на колёса и больше не висит.
         [Test]
         public void StandsUpAfterRoll([ValueSource(nameof(Cars))] string car, [Values(90f, -90f, 100f, 180f)] float roll)
         {
             var run = new Run(car, 0);
             using CarLab lab = run.lab;
+            AddBody(lab);
             run.Keys(0.3f, false, false, 0f, false);
             float height = lab.car.Body.position.y;
             lab.car.Body.position += Vector3.up * 1.1f;
@@ -267,6 +281,46 @@ namespace ApexRacing.Tests
             Assert.That(tilt, Is.LessThan(5f));
             Assert.That(up, Is.LessThan(3f));
             Assert.That(lab.car.Body.position.y, Is.InRange(height - 0.1f, height + 0.1f));
+        }
+
+        // В прыжке игра машину не крутит: наклон остаётся таким, с каким она взлетела.
+        [Test]
+        public void DoesNotRightItselfInTheAir([ValueSource(nameof(Cars))] string car)
+        {
+            var run = new Run(car, 0);
+            using CarLab lab = run.lab;
+            AddBody(lab);
+            run.Keys(0.3f, false, false, 0f, false);
+            lab.car.Body.position += Vector3.up * 40f;
+            lab.car.Body.rotation = Quaternion.Euler(0f, 0f, 140f);
+            lab.car.Body.linearVelocity = lab.car.transform.forward * 25f;
+            lab.car.Body.angularVelocity = Vector3.zero;
+            run.Keys(1.2f, false, false, 0f, false);
+            Assert.That(Vector3.Angle(lab.car.Body.rotation * Vector3.up, Vector3.up), Is.GreaterThan(90f), "в воздухе машина сама выровнялась");
+        }
+
+        // Кувырок на скорости: машина гаснет и ложится, а не скачет дальше.
+        [Test]
+        public void TumblingCarSettles([ValueSource(nameof(Cars))] string car)
+        {
+            var run = new Run(car, 0);
+            using CarLab lab = run.lab;
+            AddBody(lab);
+            run.Keys(0.3f, false, false, 0f, false);
+            float height = lab.car.Body.position.y;
+            lab.car.Body.position += Vector3.up * 2f;
+            lab.car.Body.rotation = Quaternion.Euler(0f, 0f, 70f);
+            lab.car.Body.linearVelocity = lab.car.transform.forward * 25f + Vector3.up * 3f;
+            lab.car.Body.angularVelocity = lab.car.transform.forward * 4f;
+            float high = 0f;
+            for (int i = 0; i < 160; i++)
+            {
+                run.Keys(0.1f, false, false, 0f, false);
+                if (i > 30) high = Mathf.Max(high, lab.car.Body.position.y - height);
+            }
+            Debug.Log($"[INFO] кувырок {car}: выше старта на {high:0.00} м, скорость {lab.car.Body.linearVelocity}, где {lab.car.Body.position}, земля {GameObject.Find("Cube").transform.position}");
+            Assert.That(high, Is.LessThan(1.2f), "после третьей секунды снова подлетает");
+            Assert.That(Mathf.Abs(lab.car.Body.linearVelocity.y), Is.LessThan(1f), "всё ещё скачет");   // катиться дальше на колёсах можно
         }
 
         // Грунт: на газу и с полным рулём машина слегка выезжает кормой, но не разворачивается.

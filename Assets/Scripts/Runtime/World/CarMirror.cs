@@ -75,7 +75,7 @@ namespace ApexRacing
                 side = (side + 1) % 6;
             }
             if (!shown) session.dayTime.SetStreet(true);
-            RenderSettings.customReflectionTexture = picture;
+            if (RenderSettings.customReflectionTexture != picture) RenderSettings.customReflectionTexture = picture;
             shown = true;
         }
     }

@@ -40,8 +40,13 @@ namespace ApexRacing
         private float frameTime = 0.016f;
         private float refreshTimer;
 
+        private int shownSpeed, shownGear;
+        private VisualElement returnBox, returnFill;
+        private Label returnText;
+
         private void OnEnable()
         {
+            shownSpeed = shownGear = int.MinValue;
             root = GetComponent<UIDocument>().rootVisualElement;
             root.Clear();
             root.style.flexGrow = 1f;
@@ -61,6 +66,36 @@ namespace ApexRacing
             Round(cornerFps, 3f);
             cornerFps.style.backgroundColor = Panel;
             root.Add(cornerFps);
+            BuildReturn(root);
+        }
+
+        // Пока держат «вернуться на дорогу», снизу по центру заполняется полоска.
+        private void BuildReturn(VisualElement parent)
+        {
+            var row = new VisualElement { name = "return-hold", pickingMode = PickingMode.Ignore };
+            Place(row, left: 0f, right: 0f);
+            row.style.bottom = Length.Percent(25f);       // выше приборов и карты на узком экране
+            row.style.alignItems = Align.Center;
+            var card = Card();
+            Padding(card, 20f, 12f);
+            card.style.width = 420f;
+            returnText = Text("", 19f, Paper);
+            returnText.style.unityTextAlign = TextAnchor.MiddleCenter;
+            returnText.style.whiteSpace = WhiteSpace.Normal;
+            card.Add(returnText);
+            var track = new VisualElement();
+            track.style.height = 8f;
+            track.style.marginTop = 10f;
+            track.style.backgroundColor = new Color(1f, 1f, 1f, 0.14f);
+            returnFill = new VisualElement();
+            returnFill.style.height = 8f;
+            returnFill.style.backgroundColor = Accent;
+            track.Add(returnFill);
+            card.Add(track);
+            row.Add(card);
+            row.style.display = DisplayStyle.None;
+            parent.Add(row);
+            returnBox = row;
         }
 
         // Где кончаются боковые панели: на узком экране сообщения по центру встают под ними.
@@ -289,6 +324,13 @@ namespace ApexRacing
         private void LateUpdate()
         {
             frameTime = Mathf.Lerp(frameTime, Time.unscaledDeltaTime, 0.05f);
+            float holding = session != null ? session.ReturnProgress : 0f;
+            returnBox.style.display = holding > 0.08f && !Paused ? DisplayStyle.Flex : DisplayStyle.None;
+            if (holding > 0.08f)
+            {
+                returnText.text = session.race.Kind == RaceKind.Drag ? "Держи: заезд начнётся заново" : "Держи: вернуться на дорогу";
+                returnFill.style.width = Length.Percent(holding * 100f);
+            }
             Powertrain powertrain = vehicle.Powertrain;
             EngineSpec engine = vehicle.Spec.engine;
             int thousands = Mathf.CeilToInt((engine.limiterRpm + 400f) / 1000f);
@@ -311,8 +353,11 @@ namespace ApexRacing
             meterBox.style.display = GameOptions.ShowTiming && kind == RaceKind.None && (meter.Running || meter.TimeTo100 > 0f) ? DisplayStyle.Flex : DisplayStyle.None;
             gauge.Set(powertrain.Rpm, thousands * 1000f, redRpm, engine.turboShare > 0f ? powertrain.Boost : 0f);
 
-            speedLabel.text = Mathf.RoundToInt(vehicle.SpeedKmh).ToString();
-            gearPlate.Text = powertrain.Gear < 0 ? "R" : powertrain.Gear == 0 ? "N" : powertrain.Gear.ToString();
+            int speed = Mathf.RoundToInt(vehicle.SpeedKmh), gear = powertrain.Gear;
+            if (speed != shownSpeed) speedLabel.text = speed.ToString();
+            if (gear != shownGear) gearPlate.Text = gear < 0 ? "R" : gear == 0 ? "N" : gear.ToString();
+            shownSpeed = speed;
+            shownGear = gear;
             gearPlate.Paper = powertrain.Rpm >= redRpm ? Accent : Paper;     // пора переключать
             modeLabel.text = vehicle.AutoGearbox.enabled ? "Автомат" : "Ручная";
 

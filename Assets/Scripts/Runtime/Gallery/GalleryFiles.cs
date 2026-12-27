@@ -10,11 +10,11 @@ namespace ApexRacing
     {
         public static string Photos => PhotoMode.Folder;
         public static string Videos => DemoRun.Active ? Path.Combine(Application.temporaryCachePath, "TestVideos")
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Apex Racing");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Full Lock");
         public static string Replays => Path.Combine(DemoRun.Active ? Application.temporaryCachePath : Application.persistentDataPath, "Replays");
         private static string Thumbs => Path.Combine(DemoRun.Active ? Application.temporaryCachePath : Application.persistentDataPath, "Thumbs");
 
-        public static string NewName() => $"Apex {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
+        public static string NewName() => $"Full Lock {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
         public static string ThumbOf(string file) => Path.Combine(Thumbs, Path.GetFileName(file) + ".png");
 
         public static FileInfo[] List(string folder, string pattern) =>

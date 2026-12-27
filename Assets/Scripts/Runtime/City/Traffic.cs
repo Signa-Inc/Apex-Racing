@@ -228,13 +228,21 @@ namespace ApexRacing
             CarLights.SortAll();
         }
 
+        private bool lampReady;
+
         private void Update()
         {
             // Здесь, а не вместе с физикой: в меню время стоит, а машины должны исчезнуть.
             int wanted = Wanted();
             if (wanted != Count && !Puppet) Fill(wanted);
-            Night = session.dayTime.Dusk;
-            headlight.SetColor(EmissionId, Night ? CarVisual.LampGlow : Color.black);
+            bool night = session.dayTime.Dusk;
+            if (!lampReady || Night != night)
+            {
+                lampReady = true;
+                Night = night;
+                headlight.SetColor(EmissionId, Night ? CarVisual.LampGlow : Color.black);
+            }
+            if (Count == 0 && !Puppet) return;
             Vector3 center = session.chaseCamera.transform.position;
             foreach (TrafficCar car in cars)
                 if (car.gameObject.activeSelf) car.headlight.enabled = Night && (car.transform.position - center).sqrMagnitude < 85f * 85f;

@@ -145,6 +145,8 @@ namespace ApexRacing
                 tint.highlights.Override(look.lightTint);
             }
             float wet = inGarage || GameOptions.RoadMirror == 0 ? 0f : look.wet;
+            if (view != null && view.TryGetComponent(out UniversalAdditionalCameraData camera))
+                camera.requiresColorOption = wet > 0f ? CameraOverrideOption.On : CameraOverrideOption.Off;
             Shader.SetGlobalFloat(WetId, wet);
             Shader.SetGlobalFloat(WetStepsId, new[] { 1f, 16f, 28f, 44f }[GameOptions.RoadMirror]);
             foreach (Renderer road in wetRoads) road.enabled = wet > 0f;

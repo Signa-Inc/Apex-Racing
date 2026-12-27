@@ -149,7 +149,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 622652fd3f5dd6246a61aa04d392658b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  picture: {fileID: 2800000, guid: 38019c8867d22b543b624791c57bb50c, type: 3}
   numberFont: {fileID: 12800000, guid: 1b622b3d68877a24a8844f9aa0803b38, type: 3}
   textFont: {fileID: 12800000, guid: 2933522a2b9073a44a369cbe9cdd3bec, type: 3}
 --- !u!114 &149384278

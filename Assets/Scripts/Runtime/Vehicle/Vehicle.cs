@@ -226,7 +226,7 @@ namespace ApexRacing
             SideSpeed = Vector3.Dot(velocity, right);
             YawRate = Vector3.Dot(angular, up);
 
-            FindRoad(dt, up);
+            FindRoad(dt, up, right);
             StepArcade(dt);
             UpdateSteering();
             AutoGearbox.Step(dt, this);
@@ -238,6 +238,7 @@ namespace ApexRacing
 
             Vector3 totalForce = Vector3.zero;
             Vector3 totalTorque = Vector3.zero;
+            Vector3 gravity = Physics.gravity;
             float step = dt / Substeps;
             float inverseMass = 1f / Spec.body.mass;
             Vector3 inertia = Spec.body.inertia;
@@ -273,7 +274,7 @@ namespace ApexRacing
                 totalTorque += torque;
 
                 // Копия движения кузова внутри шага: силы шин сразу реагируют на изменение скорости.
-                velocity += (force * inverseMass + Physics.gravity) * step;
+                velocity += (force * inverseMass + gravity) * step;
                 Vector3 localTorque = toLocal * torque;
                 angular += rotation * new Vector3(localTorque.x / inertia.x, localTorque.y / inertia.y, localTorque.z / inertia.z) * step;
             }
@@ -324,15 +325,16 @@ namespace ApexRacing
             Wheels[3].steerAngle = -Spec.rear.toe;
         }
 
-        private void FindRoad(float dt, Vector3 up)
+        private void FindRoad(float dt, Vector3 up, Vector3 right)
         {
+            PhysicsScene scene = gameObject.scene.GetPhysicsScene();
             GroundedWheels = 0;
             foreach (Wheel wheel in Wheels)
             {
                 bool wasGrounded = wheel.grounded;
                 Vector3 top = transform.TransformPoint(wheel.topLocal);
                 float length = RayStart + wheel.travel + wheel.Radius;
-                wheel.grounded = RaycastRoad(top + up * RayStart, -up, length, out RaycastHit hit);
+                wheel.grounded = RaycastRoad(scene, top + up * RayStart, -up, length, out RaycastHit hit);
 
                 if (!wheel.grounded)
                 {
@@ -353,13 +355,13 @@ namespace ApexRacing
                 wheel.surfaceGrip = hasSurface ? surface.grip : 1f;
                 wheel.surfaceDrag = hasSurface ? surface.rollingDrag : 1f;
 
-                UpdateCamber(wheel);
+                UpdateCamber(wheel, up, right);
             }
         }
 
-        private bool RaycastRoad(Vector3 origin, Vector3 direction, float length, out RaycastHit nearest)
+        private bool RaycastRoad(PhysicsScene scene, Vector3 origin, Vector3 direction, float length, out RaycastHit nearest)
         {
-            int count = gameObject.scene.GetPhysicsScene().Raycast(origin, direction, hits, length, roadLayers & ~GameOptions.PropMask, QueryTriggerInteraction.Ignore);
+            int count = scene.Raycast(origin, direction, hits, length, roadLayers & ~GameOptions.PropMask, QueryTriggerInteraction.Ignore);
             nearest = default;
             float best = float.MaxValue;
             for (int i = 0; i < count; i++)
@@ -371,10 +373,10 @@ namespace ApexRacing
             return best < float.MaxValue;
         }
 
-        private void UpdateCamber(Wheel wheel)
+        private void UpdateCamber(Wheel wheel, Vector3 up, Vector3 right)
         {
             float side = wheel.isLeft ? 1f : -1f;
-            Vector3 wheelRight = Quaternion.AngleAxis(wheel.steerAngle, transform.up) * transform.right;
+            Vector3 wheelRight = Quaternion.AngleAxis(wheel.steerAngle, up) * right;
             float roll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(wheelRight, wheel.contactNormal), -1f, 1f)) * Mathf.Rad2Deg;
             float fromCaster = -side * wheel.axle.caster * Mathf.Sin(wheel.steerAngle * Mathf.Deg2Rad);
             wheel.camber = wheel.axle.camber

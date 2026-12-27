@@ -63,6 +63,7 @@ Shader "ApexRacing/RoomWindows"
             #pragma multi_compile _ _FORWARD_PLUS
             #pragma multi_compile_instancing
             #pragma multi_compile_fog
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/ProbeVolumeVariants.hlsl"
 
             #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
@@ -96,10 +97,10 @@ Shader "ApexRacing/RoomWindows"
             }
 
             // Свет из комнаты: rgb — что видно, a не нужен.
-            half3 Room(float2 uv, float3 positionWS, half3 normal, half3 tangent, half3 view, half3 daylight)
+            // Производные (uvX, uvY, dx, dy) считаются снаружи, до ветки по стеклу: тогда у глухой стены её можно пропустить целиком.
+            half3 Room(float2 uv, float3 positionWS, half3 normal, half3 tangent, half3 view, half3 daylight,
+                float2 place, float2 uvX, float2 uvY, float2 dx, float2 dy)
             {
-                float2 uvX = ddx(uv), uvY = ddy(uv);
-                float2 place = uv * RoomGrid.xy + RoomGrid.zw;
                 float2 cell = floor(place), p = place - cell;
                 float wall = floor(dot(positionWS, normal) * 0.5 + 0.37);       // у каждой стены свой набор комнат
                 float3 seed = float3(cell, wall + dot(normal, float3(17, 0, 41)));
@@ -117,8 +118,6 @@ Shader "ApexRacing/RoomWindows"
                 float2 flat = (hit.xy - 0.5) / (1 + hit.z) + 0.5;
                 if (RoomKind < 1.5 && other > 0.5) flat.x = 1 - flat.x;
 
-                // Производные берём от непрерывной величины, иначе на стыках комнат полезут швы.
-                float2 dx = ddx(place), dy = ddy(place);
                 float layer = RoomPicture(cell, dice);
                 half3 color = SAMPLE_TEXTURE2D_ARRAY_GRAD(_Rooms, sampler_Rooms, clamp(flat, 0.004, 0.996), layer, dx * 0.7, dy * 0.7).rgb;
 
@@ -166,12 +165,16 @@ Shader "ApexRacing/RoomWindows"
                 InitializeInputData(input, surface.normalTS, data);
                 InitializeBakedGIData(input, data);
 
-                if (glass > 0.01)
+                // Производные берём от непрерывной величины, иначе на стыках комнат полезут швы.
+                float2 place = input.uv * RoomGrid.xy + RoomGrid.zw;
+                float2 uvX = ddx(input.uv), uvY = ddy(input.uv);
+                float2 dx = ddx(place), dy = ddy(place);
+                [branch] if (glass > 0.01)
                 {
                     half3 normal = normalize(input.normalWS);
                     half slope = 1 - saturate(dot(normal, data.viewDirectionWS));
                     half mirror = RoomSize.w + (1 - RoomSize.w) * slope * slope * slope * slope * slope;
-                    half3 room = Room(input.uv, input.positionWS, normal, normalize(input.tangentWS.xyz), data.viewDirectionWS, data.bakedGI);
+                    half3 room = Room(input.uv, input.positionWS, normal, normalize(input.tangentWS.xyz), data.viewDirectionWS, data.bakedGI, place, uvX, uvY, dx, dy);
                     surface.albedo = lerp(surface.albedo, RoomSize.w, glass);      // само стекло только отражает
                     surface.metallic = lerp(surface.metallic, 1, glass);
                     surface.smoothness = lerp(surface.smoothness, 0.96, glass);

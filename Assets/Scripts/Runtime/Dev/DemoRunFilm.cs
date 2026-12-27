@@ -21,6 +21,9 @@ namespace ApexRacing
         private IEnumerator DragFilm(string[] words)
         {
             RaceControl race = session.race;
+            // late=0.3 — нажать газ позже, чтобы снять плотный заезд.
+            string slow = Array.Find(words, w => w.StartsWith("late="));
+            float late = slow == null ? 0f : float.Parse(slow.Substring(5), System.Globalization.CultureInfo.InvariantCulture);
             bool lift = Array.IndexOf(words, "lift") > 0, side = Array.IndexOf(words, "side") > 0;
             RenderTexture ui = UseScreen(1280, 720, null);
             yield return null;
@@ -49,7 +52,7 @@ namespace ApexRacing
             for (int frame = 0; frame < FilmRate * 60 && after < 2.5f; frame++)
             {
                 DragRace drag = race.Drag;
-                bool go = drag.Clock > -0.12f, gas = !(lift && raised >= 0f && Time.time - raised > 0.3f && Time.time - raised < 1.3f);
+                bool go = drag.Clock > -0.12f + late, gas = !(lift && raised >= 0f && Time.time - raised > 0.3f && Time.time - raised < 1.3f);
                 if (drag.Player.Finished || drag.Player.Crashed) Press();
                 else if (!go) Press(Key.W, Key.Space);
                 else if (!gas) Press();
@@ -65,7 +68,11 @@ namespace ApexRacing
                     eye = Vector3.Lerp(car + new Vector3(-8.5f, 1.6f - (car.y - DragwayGround) * 0.5f, 5.5f), eye, eye == Vector3.zero ? 0f : 0.35f);
                     view.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(car + Vector3.up * 0.5f - eye));
                 }
-                else session.chaseCamera.Refresh();
+                else
+                {
+                    session.chaseCamera.Refresh();
+                    if (view.TryGetComponent(out DragCamera follow)) follow.Frame();
+                }
                 RenderPipeline.SubmitRenderRequest(view, request);
                 Color32[] picture = Read(world), overlay = Read(ui);
                 for (int i = 0, at = 0; i < picture.Length; i++, at += 4)
