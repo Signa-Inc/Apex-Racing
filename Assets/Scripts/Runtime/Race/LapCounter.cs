@@ -40,14 +40,17 @@ namespace ApexRacing
         public LapCounter(TrackPath path, Vector3 line)
         {
             this.path = path;
-            length = path.points.Length * path.spacing;
             lineAt = Place(line, path.NearestIndex(line));
+            length = LengthOf(path);
         }
+
+        // У круга — весь круг, у заезда из одного места в другое — от старта до финиша.
+        public static float LengthOf(TrackPath path) => (path.Run ? path.finish - path.begin : path.points.Length) * path.spacing;
 
         private float Place(Vector3 position, int near) =>
             near * path.spacing + Mathf.Clamp(Vector3.Dot(position - path.Point(near), path.Direction(near)), -path.spacing, path.spacing);
 
-        private float Shortest(float distance) => Mathf.Repeat(distance + length * 0.5f, length) - length * 0.5f;
+        private float Shortest(float distance) => path.open ? distance : Mathf.Repeat(distance + length * 0.5f, length) - length * 0.5f;
 
         public void Reset(Vector3 position)
         {

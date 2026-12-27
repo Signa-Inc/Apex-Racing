@@ -17,6 +17,7 @@ namespace ApexRacing
 
         public bool Go { get; set; }                       // до старта стоит на тормозе
         public bool Calm { get; set; }                     // после финиша едет спокойно
+        public bool Idle { get; set; }                     // даёт фору: стоит и не газует
 
         public float Allowed { get; private set; }         // м/с, сколько даёт машина впереди
         public float Planned { get; private set; }         // м/с по траектории
@@ -60,7 +61,7 @@ namespace ApexRacing
             Cap = float.MaxValue;
             prey = null;
             seed = Random.value * 100f;
-            Go = Calm = false;
+            Go = Calm = Idle = false;
             enabled = true;
         }
 
@@ -73,7 +74,7 @@ namespace ApexRacing
             if (!Go)
             {
                 vehicle.steer = 0f;
-                vehicle.throttle = 1f; // launch control держит обороты
+                vehicle.throttle = Idle ? 0f : 1f; // launch control держит обороты
                 vehicle.brake = vehicle.handbrake = 1f;
                 return;
             }
@@ -125,6 +126,8 @@ namespace ApexRacing
             }
             target = Mathf.Min(target, Cap);
             if (Calm) target = Mathf.Min(target * 0.75f, 28f);
+            // Дорога кончается: дальше ехать некуда.
+            if (line.path.open) target = Mathf.Min(target, Mathf.Sqrt(2f * 5f * Mathf.Max(0f, (line.Count - 12 - index) * line.path.spacing)));
             float error = target - speed;
             Allowed = limit;
             Planned = plan[now];
@@ -140,7 +143,7 @@ namespace ApexRacing
             }
             vehicle.handbrake = 0f;
             vehicle.nitro = !Calm && error > 6f && speed > 25f && (line.path.grip > 0.9f || !BendSoon(speed));
-            Unstick(dt, speed);
+            if (!line.path.open || index < line.Count - 24) Unstick(dt, speed);     // в конце дороги стоять можно
         }
 
         // Просит поворот так же, как клавиша игрока: доля от самого крутого поворота на этой скорости.

@@ -21,6 +21,10 @@ namespace ApexRacing
             public int place;
             public bool estimated;                  // финиш посчитан по отставанию, когда игрок уже закончил
             public bool IsPlayer => brain == null;
+            public bool Out => outAt > 0;           // выбыл: проиграл круг или свернул к себе
+            public bool left;                       // свернул сам
+            public int outAt;                       // каким по счёту
+            public float leaveAt = float.MaxValue;  // м от старта: здесь он сворачивает
 
             // Когда машина впервые проехала каждые десять метров пути: по этому считаем отставание.
             private const float Mark = 10f, Before = 200f;
@@ -51,6 +55,14 @@ namespace ApexRacing
         public float Clock { get; private set; } = -CountdownTime;
         public event Action<int> Tick;              // 3, 2, 1, 0 — старт
         public event Action Finished;
+        public event Action<Racer> Dropped;         // кто-то выбыл
+        public event Action Chase;                  // фора кончилась, соперники поехали
+
+        // Правила сюжета.
+        public bool Knockout { get; set; }          // последний на каждом круге выбывает
+        public float Delay { get; set; }            // с, столько соперники стоят после зелёного
+        private int gone;                           // сколько уже выбыло
+        private bool chasing;
 
         private int lastTick = 4;
         private PaceKeeper pace;
@@ -105,16 +117,23 @@ namespace ApexRacing
             {
                 lastTick = tick;
                 Tick?.Invoke(tick);
-                if (tick == 0)
-                {
-                    State = Phase.Running;
-                    foreach (Racer racer in racers) if (racer.brain != null) racer.brain.Go = true;
-                }
+                if (tick == 0) State = Phase.Running;
             }
-            if (State == Phase.Countdown) return;
+            if (State == Phase.Countdown)
+            {
+                if (Delay > 0f) foreach (Racer racer in racers) if (racer.brain != null) racer.brain.Idle = true;
+                return;
+            }
+            if (!chasing && Clock >= Delay)
+            {
+                chasing = true;
+                foreach (Racer racer in racers) if (racer.brain != null) racer.brain.Go = true;
+                if (Delay > 0f) Chase?.Invoke();
+            }
 
             foreach (Racer racer in racers)
             {
+                if (racer.Out) continue;
                 racer.laps.Step(dt, racer.car.transform.position);
                 racer.Note(Clock);
                 if (racer.finishTime <= 0f) racer.bestLap = racer.laps.BestLap;
@@ -123,6 +142,7 @@ namespace ApexRacing
                 if (racer.brain != null) racer.brain.Calm = true;
                 if (racer.finishTime <= 0f) racer.finishTime = Clock - racer.laps.LapTime;
             }
+            if (State == Phase.Running) DropOut();
             Sort();
             if (State != Phase.Running || Player.finishTime <= 0f) return;
 
@@ -130,7 +150,7 @@ namespace ApexRacing
             State = Phase.Finished;
             foreach (Racer racer in racers)
             {
-                if (racer.finishTime > 0f) continue;
+                if (racer.finishTime > 0f || racer.Out) continue;
                 float whole = Laps * racer.laps.length, done = Mathf.Max(1f, racer.laps.Progress);
                 racer.finishTime = Mathf.Max(Player.finishTime + 0.01f, Clock * whole / done);
                 racer.estimated = true;
@@ -139,16 +159,45 @@ namespace ApexRacing
             Finished?.Invoke();
         }
 
+        // Кто выбывает прямо сейчас.
+        private void DropOut()
+        {
+            Racer loser = null;
+            foreach (Racer racer in racers)
+            {
+                if (racer.Out || racer.IsPlayer || racer.laps.Progress < racer.leaveAt) continue;
+                racer.left = true;
+                loser = racer;
+            }
+            // Все, кроме одного, закончили круг: этот один и выбывает. Последний круг решает обычный финиш.
+            if (loser == null && Knockout && gone + 1 < Laps)
+            {
+                int behind = 0;
+                foreach (Racer racer in racers)
+                    if (!racer.Out && racer.laps.Lap <= gone + 1) { behind++; loser = racer; }
+                if (behind != 1) loser = null;
+            }
+            if (loser == null) return;
+            loser.outAt = ++gone;
+            if (loser.brain != null) loser.brain.Calm = true;
+            Dropped?.Invoke(loser);
+            if (!loser.IsPlayer) return;
+            State = Phase.Finished;
+            Sort();
+            Finished?.Invoke();
+        }
+
         private void Sort()
         {
-            racers.Sort((a, b) => a.finishTime > 0f && b.finishTime > 0f ? a.finishTime.CompareTo(b.finishTime)
+            racers.Sort((a, b) => a.Out || b.Out ? (a.Out ? a.outAt : int.MaxValue).CompareTo(b.Out ? b.outAt : int.MaxValue) * -1
+                : a.finishTime > 0f && b.finishTime > 0f ? a.finishTime.CompareTo(b.finishTime)
                 : a.finishTime > 0f ? -1 : b.finishTime > 0f ? 1 : b.laps.Counted.CompareTo(a.laps.Counted));
             for (int i = 0; i < racers.Count; i++) racers[i].place = i + 1;
         }
 
         // Отставание соперника от игрока в секундах: плюс — соперник впереди.
         // Это время, за которое отставший доехал или доедет до того же места, а не расстояние, делённое на скорость.
-        public float Gap(Racer other) => other.laps.Counted > Player.laps.Counted
+        public float Gap(Racer other) => other.Out ? 0f : other.laps.Counted > Player.laps.Counted
             ? Mathf.Max(0f, Clock - other.TimeAt(Player.laps.Counted)) : -Mathf.Max(0f, Clock - Player.TimeAt(other.laps.Counted));
 
         public static bool OffRoad(Vehicle car)

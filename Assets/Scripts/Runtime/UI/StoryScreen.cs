@@ -133,7 +133,7 @@ namespace ApexRacing
             facts = new VisualElement();
             right.Add(facts);
 
-            // Насколько трудно выиграть на нынешней машине: слово и пять делений.
+            // Сложность заезда: слово и пять делений.
             oddsTitle = Text("", 21f, Soft);
             oddsTitle.style.marginTop = 16f;
             oddsTitle.style.whiteSpace = WhiteSpace.Normal;
@@ -188,6 +188,7 @@ namespace ApexRacing
             right.style.width = wide ? Length.Percent(40f) : StyleKeyword.Auto;
             right.style.marginLeft = wide ? Length.Percent(4f) : PanelSheet.Inset;
             right.style.marginTop = wide ? 0f : 24f;
+            title.style.fontSize = size.x > size.y ? 76f : 58f;      // в узком экране рядом стоят деньги, длинное название иначе обрезается
             float face = wide ? 200f : 150f;
             portrait.style.width = portrait.style.height = face;
         }
@@ -217,7 +218,7 @@ namespace ApexRacing
             Story.Last = null;
             if (last != null && last.victory && last.first)
             {
-                talk.Play(last.story.won, () =>
+                talk.Play(last.story.WonFor(Save.Sold), () =>
                 {
                     // Глава пройдена: открывается следующая.
                     if (last.story == StoryBook.ChapterOf(last.story).events.Last() && Save.Chapter > chapter)
@@ -231,13 +232,16 @@ namespace ApexRacing
             }
             if (last != null && !last.victory && !last.story.side)
             {
-                Show(Tab.Parts);              // проиграл — самое время в мастерскую
+                if (last.story.loan == null) Show(Tab.Parts);      // проиграл — самое время в мастерскую. Общей машине свои детали не помогут
                 talk.Play(last.story.lost, null);
                 return;
             }
-            if (wanted > 0 && !Save.ChapterOpen(wanted)) talk.Play(new[] { new StoryLine("rita", $"Туда пока рано. Сначала другой район: {StoryBook.Chapters[Save.Chapter].place.ToLower()}, {StoryBook.Chapters[Save.Chapter].crew.ToLower().Replace("арсен", "Арсен").Replace("лис", "Лис")}") }, Intro);
+            if (wanted > 0 && !Save.ChapterOpen(wanted)) talk.Play(new[] { new StoryLine("rita", $"Туда пока рано. Сначала {Lower(StoryBook.Chapters[Save.Chapter].place)}: {Lower(StoryBook.Chapters[Save.Chapter].crew)}") }, Intro);
             else Intro();
         }
+
+        // Начало с маленькой буквы, имена внутри не трогаем.
+        private static string Lower(string text) => char.ToLower(text[0]) + text.Substring(1);
 
         private void Intro()
         {
@@ -276,7 +280,12 @@ namespace ApexRacing
         {
             e.StopPropagation();
             focusController.IgnoreEvent(e);
-            if (talk.IsOpen) return;
+            if (talk.IsOpen)
+            {
+                if (e.direction == NavigationMoveEvent.Direction.Left) talk.Turn(true);
+                else if (e.direction == NavigationMoveEvent.Direction.Right) talk.Turn(false);
+                return;
+            }
             if (e.direction == NavigationMoveEvent.Direction.Down) Choose((chosen + 1) % rows.Count, true);
             else if (e.direction == NavigationMoveEvent.Direction.Up) Choose((chosen + rows.Count - 1) % rows.Count, true);
         }
@@ -326,7 +335,7 @@ namespace ApexRacing
                     bool open = Save.Open(one), won = Save.Won(one);
                     Row row = AddRow(Small(person.id), one.title, $"{person.name}{(one.others.Length > 0 ? " и ещё " + one.others.Length : "")} · {KindName(one)}");
                     row.story = one;
-                    row.state.text = won ? "Победа" : open ? StoryMode.Money(Save.RewardFor(one, true)) : "Закрыто";
+                    row.state.text = won ? one.deal > 0 && Save.Sold ? "Сделка" : "Победа" : open ? StoryMode.Money(Save.RewardFor(one, true)) : "Закрыто";
                     row.state.style.color = won ? Good : open ? Paper : Soft;
                     row.closed = !open;
                 }
@@ -503,9 +512,9 @@ namespace ApexRacing
         {
             facts.Clear();
             bool race = row.story != null;
-            // В мастерской видно, как покупка меняет шансы против следующего соперника.
+            // В мастерской видно, хватит ли этой машины на следующего соперника.
             StoryEvent rival = race ? row.story : row.part >= 100 ? null : Save.NextIn(chapter);
-            ShowOdds(rival, !race);
+            ShowOdds(rival, !race, row.car != null ? row.car.id : Save.car);
             portrait.style.display = row.part >= 100 ? DisplayStyle.None : DisplayStyle.Flex;
             if (race) DescribeRace(row.story);
             else if (row.part >= 100)
@@ -541,13 +550,16 @@ namespace ApexRacing
             bool open = one.side || Save.Open(one);
             if (!one.side)
             {
-                Fact("Машина соперника", CarLibrary.Find(person.car).title);
-                if (one.kind == RaceKind.Circuit) Fact("Трасса", session.courses.First(c => c.id == one.course).title);
+                if (one.loan != null) Fact("Машина у всех", CarLibrary.Find(one.loan).title, Best);
+                else Fact("Машина соперника", CarLibrary.Find(person.car).title);
+                if (one.kind == RaceKind.Circuit) Fact("Трасса", session.CourseNamed(one.course).title);
+                if (one.knockout) Fact("На вылет", "последний на круге выбывает", Bad);
+                if (one.delay > 0f) Fact("Фора", $"{one.delay:0} с", Best);
             }
             if (!one.Drift && !one.side)
             {
                 StoryOdds odds = Story.OddsOf(one);
-                string what = one.kind == RaceKind.Drag ? "Четверть мили" : "Круг";
+                string what = one.kind == RaceKind.Drag ? new[] { "Четверть мили", "Половина мили", "Миля" }[one.length] : one.course == WorldRun.Id ? "Весь путь" : one.delay > 0f ? "Круг с форой" : "Круг";
                 Fact($"{what}, расчёт соперника", Seconds(odds.rival));
                 Fact($"{what}, расчёт твоей машины", Seconds(odds.own), odds.own <= odds.rival ? Good : Bad);
             }
@@ -566,30 +578,32 @@ namespace ApexRacing
         private static string Seconds(float time) => time.ToString("0.0", RussianNumbers) + " с";
         private static readonly System.Globalization.CultureInfo RussianNumbers = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
 
-        private static readonly string[] Advice =
-        {
-            "Рита: машина сильнее. Главное – не ошибись", "Рита: преимущество есть, но небольшое", "Рита: машины равны, всё решат руки",
-            "Рита: будет тяжело. Деталь-другая помогла бы", "Рита: рано. Сначала прокачай машину"
-        };
-        private static readonly string[] DriftAdvice =
-        {
-            "Рита: держи связку, и всё получится", "Рита: понадобится хороший заезд", "Рита: набираете поровну, береги связку",
-            "Рита: нужен заезд почти без ошибок", "Рита: сначала потренируйся и прокачай машину"
-        };
-
-        private void ShowOdds(StoryEvent one, bool ahead)
+        // Сложность у заезда всегда одна и та же. От машины зависит только подсказка Риты под ней.
+        private void ShowOdds(StoryEvent one, bool ahead, string car)
         {
             DisplayStyle shown = one != null ? DisplayStyle.Flex : DisplayStyle.None;
             oddsTitle.style.display = oddsLine.style.display = forecast.style.display = shown;
             if (one == null) return;
-            StoryOdds odds = Story.OddsOf(one);
-            oddsTitle.text = (ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. " : "") + (one.Drift ? "Победить в дрифте, здесь важнее руки" : "Победить на этой машине");
-            oddsValue.text = odds.Name;
-            oddsValue.style.color = OddsColors[odds.grade];
-            for (int i = 0; i < oddsBar.childCount; i++) oddsBar[i].style.backgroundColor = i <= odds.grade ? OddsColors[odds.grade] : new Color(0.5f, 0.5f, 0.5f, 0.4f);
-            bool shop = !one.side && !one.Drift && odds.grade > 1 && Enumerable.Range(0, StoryParts.All.Length).Any(i => Save.NextPrice(i) is int price && price > 0 && price <= Save.money);
-            forecast.text = one.side ? "Рита: подобрала соперника под твою машину"
-                : shop ? $"Рита: на счету {StoryMode.Money(Save.money)} Поставь деталь, станет легче" : (one.Drift ? DriftAdvice : Advice)[odds.grade];
+            int grade = StoryBook.GradeOf(one);
+            oddsTitle.text = ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. Сложность заезда" : "Сложность заезда";
+            oddsValue.text = StoryOdds.Names[grade];
+            oddsValue.style.color = OddsColors[grade];
+            for (int i = 0; i < oddsBar.childCount; i++) oddsBar[i].style.backgroundColor = i <= grade ? OddsColors[grade] : new Color(0.5f, 0.5f, 0.5f, 0.4f);
+            forecast.text = "Рита: " + Hint(one, car);
+        }
+
+        // car — машина, на которую игрок сейчас смотрит, даже если она ещё не куплена.
+        private string Hint(StoryEvent one, string car)
+        {
+            if (one.side) return "подберу соперника под твою машину";
+            if (one.loan != null) return "машины у всех одинаковые, всё решат руки";
+            StoryOdds odds = Story.OddsOf(one, car);
+            if (one.Drift) return odds.own >= odds.rival ? "обычно ты набираешь больше. Держи связку" : "обычно ты набираешь меньше. Нужен хороший заезд, здесь важнее руки";
+            float ahead = odds.rival / odds.own - 1f;
+            if (ahead > 0.01f) return "по расчёту эта машина быстрее. Главное – не ошибись";
+            if (ahead >= -0.01f) return "по расчёту машины равны, всё решат руки";
+            bool part = car == Save.car && Enumerable.Range(0, StoryParts.All.Length).Any(i => Save.NextPrice(i) is int price && price > 0 && price <= Save.money);
+            return part ? $"эта машина пока медленнее. На счету {StoryMode.Money(Save.money)} Поставь деталь, станет легче" : "эта машина пока медленнее. Нужны детали или машина посильнее";
         }
 
         private void DescribePart(int index)
@@ -686,8 +700,10 @@ namespace ApexRacing
                 // Проигравшему во второй раз то же самое не рассказывают.
                 bool told = heard.Contains(one.id) || Save.Won(one);
                 heard.Add(one.id);
-                if (told || one.before.Length == 0) Start(one);
-                else talk.Play(one.before, () => Start(one));
+                StoryLine[] words = told ? null : one.BeforeFor(Save.Sold);
+                if (one.deal > 0 && Save.deal == 0 && !Save.Won(one)) talk.Play(words, () => talk.Ask(one.offer, "Взять деньги", "Ехать честно", take => Answer(one, take)));
+                else if (words == null || words.Length == 0) Start(one);
+                else talk.Play(words, () => Start(one));
                 return;
             }
             if (row.part >= 100)
@@ -714,6 +730,16 @@ namespace ApexRacing
             Choose(keep, false);
         }
 
+        // Марк предложил деньги за проигрыш.
+        private void Answer(StoryEvent one, bool take)
+        {
+            if (take) Save.TakeDeal(one);
+            else Save.deal = 2;
+            Save.Write();
+            if (take) Show(Tab.Rivals);
+            talk.Play(take ? one.taken : one.refused, take ? null : () => Start(one));
+        }
+
         private readonly HashSet<string> heard = new HashSet<string>();
 
         private void Start(StoryEvent one) => Story.Begin(one);
@@ -724,6 +750,10 @@ namespace ApexRacing
     {
         private readonly VisualElement face;
         private readonly Label who, text, count;
+        private readonly VisualElement answers;
+        private readonly BigRow[] choice = new BigRow[2];
+        private Action<bool> decide;                 // ждём ответа на вопрос
+        private bool first;                          // выбран левый ответ
         private StoryLine[] lines;
         private Action after;
         private int at;
@@ -736,7 +766,7 @@ namespace ApexRacing
             style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 0.8f);
             style.justifyContent = Justify.FlexEnd;
             style.display = DisplayStyle.None;
-            RegisterCallback<PointerDownEvent>(e => { Next(); e.StopPropagation(); });
+            RegisterCallback<PointerDownEvent>(e => { if (decide == null) Next(); e.StopPropagation(); });
             var box = new VisualElement { pickingMode = PickingMode.Ignore };
             box.style.flexDirection = FlexDirection.Row;
             box.style.alignItems = Align.Center;
@@ -764,6 +794,19 @@ namespace ApexRacing
             text.style.marginTop = 8f;
             text.style.minHeight = 116f;
             words.Add(text);
+            answers = new VisualElement();
+            answers.style.flexDirection = FlexDirection.Row;
+            answers.style.flexWrap = Wrap.Wrap;
+            answers.style.marginLeft = -12f;
+            answers.style.display = DisplayStyle.None;
+            for (int i = 0; i < choice.Length; i++)
+            {
+                bool one = i == 0;
+                choice[i] = new BigRow("", () => { Turn(one); Next(); }, () => Turn(one), 40f);
+                choice[i].style.marginRight = 12f;
+                answers.Add(choice[i]);
+            }
+            words.Add(answers);
             count = Text("", 18f, Soft);
             count.style.marginTop = 12f;
             words.Add(count);
@@ -790,6 +833,26 @@ namespace ApexRacing
             Tell();
         }
 
+        // Вопрос с двумя ответами. Случайно ответить нельзя: выбирают стрелками и Enter или мышью.
+        public void Ask(StoryLine line, string yes, string no, Action<bool> answer)
+        {
+            Play(new[] { line }, null);
+            decide = answer;
+            choice[0].Text = yes;
+            choice[1].Text = no;
+            answers.style.display = DisplayStyle.Flex;
+            count.text = "← → выбрать    Enter ответить    Esc подумать ещё";
+            Turn(false);
+        }
+
+        public void Turn(bool left)
+        {
+            if (decide == null) return;
+            first = left;
+            choice[0].Mark(first);
+            choice[1].Mark(!first);
+        }
+
         private void Tell()
         {
             StoryPerson person = StoryBook.Person(lines[at].who);
@@ -802,6 +865,14 @@ namespace ApexRacing
         public void Next()
         {
             if (!IsOpen) return;
+            if (decide != null)
+            {
+                Action<bool> answer = decide;
+                bool yes = first;
+                Skip();
+                answer(yes);
+                return;
+            }
             if (++at < lines.Length) Tell();
             else Skip();
         }
@@ -809,6 +880,8 @@ namespace ApexRacing
         public void Skip()
         {
             style.display = DisplayStyle.None;
+            decide = null;
+            answers.style.display = DisplayStyle.None;
             Action then = after;
             after = null;
             then?.Invoke();

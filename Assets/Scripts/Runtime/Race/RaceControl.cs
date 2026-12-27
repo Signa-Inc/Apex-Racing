@@ -78,7 +78,9 @@ namespace ApexRacing
         private static readonly string[] Names = { "Кенджи", "Рин", "Макс", "Лена", "Тору" };
         private static readonly int[] Numbers = { 7, 23, 44, 61, 88 };          // у каждого гонщика свой номер
         public int NumberOf(CircuitRace.Racer racer) => NumberOf(racer.name, racer.car);
-        public int NumberOf(string name, Vehicle car) => car == session.car || Order != null ? InfoOf(car).number : Numbers[Array.IndexOf(Names, name)];
+        public int NumberOf(string name, Vehicle car) => Lent && car != session.car ? Numbers[Array.IndexOf(rivals, car)]
+            : car == session.car || Order != null ? InfoOf(car).number : Numbers[Array.IndexOf(Names, name)];
+        private bool Lent => Order != null && Order.story.loan != null;      // все едут на одинаковых
         private static readonly Color[] Paints =
         {
             new Color(0.78f, 0.78f, 0.78f), new Color(0.62f, 0.02f, 0.02f), new Color(0.85f, 0.58f, 0.02f), new Color(0.03f, 0.3f, 0.08f), new Color(0.09f, 0.09f, 0.1f)
@@ -158,7 +160,7 @@ namespace ApexRacing
             Prepare(RaceKind.Drag);
             GameObject lens = session.chaseCamera.gameObject;
             if (!lens.TryGetComponent(out DragCamera _)) lens.AddComponent<DragCamera>().session = session;
-            int length = Order != null ? 0 : DragLength.Value;      // в сюжете все прямые по четверти мили
+            int length = Order != null ? Order.story.length : DragLength.Value;
             for (int i = 0; i < dragFinishes.Length; i++) dragFinishes[i].SetActive(i == length);
             fouls = afterFoul ? fouls + 1 : 0;
             foulTime = 0f;
@@ -166,7 +168,8 @@ namespace ApexRacing
             if (Order != null)
             {
                 dragInfo = Order.cars[0];
-                dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost), GameSession.GripBoost);
+                float distance = DragRace.Lengths[length];
+                dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost, distance) * (1f + Order.story.Lag), GameSession.GripBoost, distance);
             }
             else if (!afterFoul && !(keep && PickKey(level, length) == pickedFor) || dragInfo == null) PickDragRival(level, length);
             CarInfo info = dragInfo;
@@ -296,18 +299,48 @@ namespace ApexRacing
             {
                 // Первый соперник на такой же машине, дальше по очереди остальные.
                 CarInfo info = Order?.cars[i] ?? rank[(System.Array.IndexOf(rank, CarLibrary.Find(session.Info.id)) + i) % rank.Length];
-                cars.Add(Bring(i, info, MatchPace(Line, info, own, InRally, GameSession.GripBoost)));
+                CarSpec spec = MatchPace(Line, info, own, InRally, GameSession.GripBoost);
+                // В реализме задний привод соперника не успевает за полным приводом игрока, и рукой это не исправить: шины цепче.
+                if (Order != null && !GameOptions.Arcade)
+                    foreach (TireSpec tire in new[] { spec.front.tire, spec.rear.tire }) { tire.gripLat *= Order.story.realGrip; tire.gripLong *= Order.story.realGrip; }
+                cars.Add(Bring(i, info, spec));
             }
             // Первая глава сюжета едет по-старому: её сложность подобрана так.
             bool sharp = GameOptions.Arcade && (Order == null || Order.story.sharp);
             float skill = Order == null ? (sharp ? Skills : RealSkills)[Level.Value] : (sharp ? Skills[1] : StoryMode.Skill) * Order.hand;
             Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Order?.names ?? Names, Order?.laps ?? LapCounts[Laps.Value], skill, Order?.temper ?? Tempers[LevelNow], sharp, GameOptions.Ghosts);
+            if (Order != null)
+            {
+                Circuit.Knockout = Order.story.knockout;
+                Circuit.Delay = Order.story.delay;
+                foreach (CircuitRace.Racer racer in Circuit.racers)
+                    if (!racer.IsPlayer && racer.order > 0 && Order.story.leaves.Length >= racer.order) racer.leaveAt = Order.story.LeaveAt(racer.order - 1);
+            }
+            Circuit.Dropped += racer => { if (!racer.IsPlayer) StartCoroutine(Fade(racer.car)); };
             if (Order == null) Circuit.Keep(Line, session.Info.id, LevelNow, sharp, Course.id == "rally");      // в сюжете темп задан самой историей
             UseGhosts();
             session.driver.Held = true;
             Circuit.Tick += tick => { if (tick == 0) session.driver.Held = false; };
             Circuit.Finished += () => Finish(Circuit.Player.place);
             Ready();
+        }
+
+        // Выбывшая машина становится прозрачной, никого не задевает и через пару секунд пропадает.
+        private readonly List<Collider> loose = new List<Collider>();
+        private IEnumerator Fade(Vehicle car)
+        {
+            foreach (Collider part in car.GetComponentsInChildren<Collider>())
+            {
+                if (!part.enabled) continue;
+                part.enabled = false;
+                loose.Add(part);
+            }
+            car.GetComponent<CarVisual>().ShowGhost(ghost.material);
+            CircuitRace race = Circuit;
+            yield return new WaitForSeconds(2.5f);
+            if (Circuit != race) yield break;
+            car.GetComponent<CarVisual>().ShowGhost(null);
+            car.gameObject.SetActive(false);
         }
 
         // На чём соперники дрифтуют: лёгкие машины с задним приводом.
@@ -476,6 +509,8 @@ namespace ApexRacing
             TakeWheel();
             if (Vehicle.GhostRace) Vehicle.MakeGhosts(rivals.Append(session.car).ToArray(), false);
             Kind = RaceKind.None;
+            foreach (Collider part in loose) if (part != null) part.enabled = true;
+            loose.Clear();
             Drag = null;
             Trial = null;
             Circuit = null;
@@ -552,7 +587,7 @@ namespace ApexRacing
             if (rival.TryGetComponent(out DriftPilot pilot)) pilot.enabled = false;
             var look = new CarLook { paint = Paints[index], livery = index % 2, second = new Color(0.02f, 0.02f, 0.025f), finish = index % 3 == 2 ? 0 : 1, wing = index % 2 == 1, tint = 1 };
             // У героев сюжета свои машины, какими их и показали в разговоре.
-            rivalLooks[index] = Order != null ? info.look() : look;
+            rivalLooks[index] = Order != null && !Lent ? info.look() : look;
             rival.GetComponent<CarVisual>().Apply(rivalLooks[index]);
             return rival;
         }
@@ -606,7 +641,7 @@ namespace ApexRacing
             {
                 float best = 0f;
                 foreach (CircuitRace.Racer other in Circuit.racers)
-                    if (other != racer) best = Mathf.Max(best, Slipstream(racer.car, other.car));
+                    if (other != racer && !other.Out) best = Mathf.Max(best, Slipstream(racer.car, other.car));
                 racer.car.slipstream = Mathf.Lerp(racer.car.slipstream, best, 0.06f);
             }
         }

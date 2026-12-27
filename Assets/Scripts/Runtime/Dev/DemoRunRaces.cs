@@ -32,6 +32,8 @@ namespace ApexRacing
             else if (part == "replay") yield return ReplayTest(ui);
             else if (part.StartsWith("duel")) yield return Duels(part[4] - '0');
             else if (part.StartsWith("contest")) yield return Contest(ui, root, part[7] - '0');
+            else if (part.StartsWith("hands")) yield return StoryHands();
+            else if (part == "solve") StorySolve();
             else if (part.StartsWith("story")) yield return StoryRun(ui, root, int.Parse(part.Substring(5)));
             else if (part.StartsWith("odds")) yield return StoryDrags(part[4] - '0');
             else if (part == "cones") yield return PushedCones();

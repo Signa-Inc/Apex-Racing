@@ -145,6 +145,9 @@ namespace ApexRacing
             return Setup(info, Even(stage), false, 0, dirt).Build(info.Stock);
         }
 
+        // Машина, которую дали всем на заезд: настройка одна и та же.
+        public static CarSetup Lent(StoryEvent one) => Setup(CarLibrary.Find(one.loan), Even(one.loanStage), one.Drift, 0, one.Dirt);
+
         public static CarSpec Yardstick(StoryEvent one) => Yardstick(one.Power, one.mark, one.Dirt);
 
         // Одно число, чтобы сравнить машины до старта: разгон и сцепление в поворотах.
