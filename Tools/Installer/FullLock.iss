@@ -216,7 +216,9 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := ((PageID = FoundPage.ID) and not Updating) or ((PageID = wpSelectDir) and Updating);
+  // Тихая установка (/SILENT) берёт папку из прошлого раза или из /DIR, искать и спрашивать некого.
+  if WizardSilent then Result := PageID = FoundPage.ID
+  else Result := ((PageID = FoundPage.ID) and not Updating) or ((PageID = wpSelectDir) and Updating);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
