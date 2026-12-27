@@ -139,10 +139,13 @@ namespace ApexRacing
         {
             float[] plan = PlanSpeed(car, boost, skill);
             float power = car.engine.PeakPower(out _) * 735.5f * 0.8f / car.body.mass, time = 0f, speed = plan[0];
-            for (int round = 0; round < 2; round++)
+            // Дорога из одного места в другое: едем один раз, с места и только от старта до финиша.
+            int from = path.Run ? path.begin : 0, to = path.Run ? path.finish : Count;
+            if (path.Run) speed = 5f;
+            for (int round = path.Run ? 1 : 0; round < 2; round++)
             {
                 time = 0f;
-                for (int i = 0; i < Count; i++)
+                for (int i = from; i < to; i++)
                 {
                     float length = Vector3.Distance(points[i], points[(i + 1) % Count]);
                     float push = Mathf.Min(power / Mathf.Max(8f, speed), 0.5f * Grip(car, boost, skill, speed));

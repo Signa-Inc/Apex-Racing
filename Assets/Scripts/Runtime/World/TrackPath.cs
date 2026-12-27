@@ -10,6 +10,8 @@ namespace ApexRacing
         public float width = 13f;
         public float grip = 1f;          // сцепление полотна: у грунта меньше
         public bool open;
+        public int begin, finish;        // заезд из одного места в другое: точки старта и финиша. Ноль на финише — обычная дорога или круг
+        public bool Run => finish > 0;
 
         public Vector3 Point(int index) => points[Wrap(index)];
         public Vector3 Direction(int index) => (Point(index + 1) - Point(index - 1)).normalized;

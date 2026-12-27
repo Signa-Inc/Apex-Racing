@@ -56,7 +56,7 @@ namespace ApexRacing
                     shift = car.gearbox.shiftTime;
                 }
             }
-            return time * Honest;
+            return (time - (way - distance) / Mathf.Max(speed, 1f)) * Honest;      // без остатка последнего шага: иначе время идёт ступеньками по 0,02 с
         }
 
         // Шина держит тем хуже, чем сильнее её придавили.

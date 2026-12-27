@@ -128,7 +128,7 @@ namespace ApexRacing
             head.area = (int)session.Place;
             head.day = session.dayTime.Current;
             head.race = (int)session.race.Kind;
-            head.dragLength = session.race.DragLength.Value;
+            head.dragLength = session.race.Drag?.length ?? session.race.DragLength.Value;
             head.place = session.PlaceName;
             var recorded = new List<CarFrame[]>();
             for (int i = 0; i < cars.Length; i++)

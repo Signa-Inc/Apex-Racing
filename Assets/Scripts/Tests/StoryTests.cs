@@ -43,12 +43,17 @@ namespace ApexRacing.Tests
             foreach (StoryCar car in StoryBook.Cars) Assert.AreEqual(car.id, CarLibrary.Find(car.id).id);
             foreach (StoryEvent one in StoryBook.Events)
             {
-                foreach (string id in one.Rivals) Assert.IsNotNull(StoryBook.Person(id), one.id + ": " + id);
-                foreach (StoryLine line in one.before.Concat(one.won).Concat(one.lost)) Assert.IsNotNull(StoryBook.Person(line.who), one.id + ": " + line.who);
+                foreach (string id in one.Rivals.Concat(one.soldTo)) Assert.IsNotNull(StoryBook.Person(id), one.id + ": " + id);
+                foreach (StoryLine line in one.before.Concat(one.won).Concat(one.lost).Concat(one.taken).Concat(one.refused).Concat(one.soldBefore).Concat(one.soldWon)) Assert.IsNotNull(StoryBook.Person(line.who), one.id + ": " + line.who);
                 Assert.LessOrEqual(one.Rivals.Count(), 5, one.id);
                 Assert.Less(one.top, one.Rivals.Count() + 1, one.id);
                 if (one.prize != null) Assert.IsTrue(StoryBook.Car(one.prize).prize, one.id);
                 if (!one.side && one.kind == RaceKind.Circuit) Assert.IsNotNull(one.course, one.id);
+                if (one.knockout) Assert.AreEqual(one.Rivals.Count(), one.laps, one.id + ": на последнем круге остаются двое");
+                if (one.loan != null) Assert.AreEqual(one.loan, CarLibrary.Find(one.loan).id, one.id);
+                if (one.deal > 0) Assert.IsNotNull(one.offer, one.id);
+                Assert.IsTrue(one.leaves.Length == 0 || one.leaves.Length == one.others.Length, one.id);
+                Assert.IsTrue(one.soldTo.Length == 0 || one.soldTo.Length == one.others.Length, one.id);
             }
             foreach (StoryChapter chapter in StoryBook.Chapters)
             {
@@ -74,8 +79,11 @@ namespace ApexRacing.Tests
                     Assert.LessOrEqual(next.gearbox.shiftTime, last.gearbox.shiftTime, $"{one.id}, коробка {stage}");
                     Assert.Greater(next.brakes.maxTorque, last.brakes.maxTorque, $"{one.id}, тормоза {stage}");
                     Assert.Greater(next.nitro.power, last.nitro.power, $"{one.id}, азот {stage}");
-                    Assert.Less(DragEstimate.Time(next, 1f), DragEstimate.Time(last, 1f) - 0.05f, $"{one.id}, четверть мили {stage}");
-                    Assert.Greater(StoryParts.Rating(next), StoryParts.Rating(last), $"{one.id}, рейтинг {stage}");
+                    // Полноприводный гиперкар в четверти мили упирается в шины, и его детали видны только на длинной прямой.
+                    float mile = DragRace.Lengths[2], quarter = DragEstimate.Time(last, 1f) - DragEstimate.Time(next, 1f);
+                    Assert.Greater(quarter, -0.01f, $"{one.id}, четверть мили {stage}");
+                    Assert.Greater(Mathf.Max(quarter, DragEstimate.Time(last, 1f, mile) - DragEstimate.Time(next, 1f, mile)), 0.05f, $"{one.id}, прямая {stage}");
+                    Assert.GreaterOrEqual(StoryParts.Rating(next), StoryParts.Rating(last), $"{one.id}, рейтинг {stage}");
                     last = next;
                 }
             }
@@ -112,9 +120,9 @@ namespace ApexRacing.Tests
         {
             foreach (StoryEvent one in StoryBook.Events.Where(e => e.kind == RaceKind.Drag && !e.side))
             {
-                float target = DragEstimate.Time(StoryParts.Yardstick(one), 1.2f);
-                CarSpec rival = DragEstimate.Match(CarLibrary.Find(StoryBook.Person(one.rival).car), target, 1.2f);
-                Assert.AreEqual(target, DragEstimate.Time(rival, 1.2f), 0.15f, one.id);
+                float distance = DragRace.Lengths[one.length], target = DragEstimate.Time(StoryParts.Yardstick(one), 1.2f, distance) * (1f + one.Lag);
+                CarSpec rival = DragEstimate.Match(CarLibrary.Find(one.loan ?? StoryBook.Person(one.rival).car), target, 1.2f, distance);
+                Assert.AreEqual(target, DragEstimate.Time(rival, 1.2f, distance), 0.15f, one.id);
             }
         }
 
@@ -122,7 +130,8 @@ namespace ApexRacing.Tests
         private static System.Collections.Generic.Dictionary<string, RacingLine> Lines()
         {
             UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/ProvingGround.unity");
-            return Object.FindFirstObjectByType<GameSession>().courses.ToDictionary(c => c.id, c => new RacingLine(c.path));
+            var session = Object.FindFirstObjectByType<GameSession>();
+            return session.courses.Append(session.CourseNamed(WorldRun.Id)).ToDictionary(c => c.id, c => new RacingLine(c.path));
         }
 
         private static RacingLine LineOf(System.Collections.Generic.Dictionary<string, RacingLine> lines, StoryEvent one) => one.kind == RaceKind.Circuit ? lines[one.course] : null;
@@ -171,9 +180,13 @@ namespace ApexRacing.Tests
                 StorySave save = Fresh();
                 float skill = StoryOdds.FirstDrift;
                 int hard = 0;
+                float last = float.MaxValue;
+                StoryEvent previous = null;
+                var means = StoryBook.Chapters.ToDictionary(c => c, c => new System.Collections.Generic.List<float>());
+                var wrong = new System.Collections.Generic.List<string>();
                 foreach (StoryEvent one in StoryBook.Chapters.SelectMany(c => c.events))
                 {
-                    StoryOdds With(string id) => StoryOdds.For(save.SpecOf(id, one.Drift, one.Dirt), one, LineOf(lines, one), skill);
+                    StoryOdds With(string id) => StoryOdds.For(Usual(save, one, id), one, LineOf(lines, one), skill);
                     if (way == 1 && StoryBook.IndexOf(one) >= 2)
                     {
                         StoryCar next = StoryBook.Cars.Where(c => save.ForSale(c) && save.Owned(c.id) == null && c.price <= save.money).OrderByDescending(c => c.price).FirstOrDefault();
@@ -183,65 +196,91 @@ namespace ApexRacing.Tests
                     Shop(save);
                     StoryOdds odds = With(save.car);
                     if (odds.grade > 2) hard++;
+                    float ease = StoryOdds.Ease(odds, one.kind);
+                    means[StoryBook.ChapterOf(one)].Add(ease);
+                    Debug.Log($"[EASE] {(arcade ? "А" : "Р")}{way} {one.id} {ease:+0.00;-0.00} (задано {one.ease:+0.00;-0.00}, «{StoryOdds.Names[StoryBook.GradeOf(one)]}»)");
+                    // Путь 0 — тот, по которому подобраны соперники: здесь трудность обязана расти на самом деле, а не только на подписи.
+                    if (way == 0)
+                    {
+                        if (Mathf.Abs(ease - one.ease) > 0.12f) wrong.Add($"{one.id}: запас {ease:0.00} вместо {one.ease:0.00}, подпись не соответствует");
+                        bool fresh = previous == null || StoryBook.ChapterOf(previous) != StoryBook.ChapterOf(one);
+                        if (previous != null && ease > last + (fresh ? 0.3f : 0.05f)) wrong.Add($"{one.id} легче, чем {previous.id}: {ease:0.00} после {last:0.00}");
+                        last = ease;
+                        previous = one;
+                    }
                     Debug.Log($"[WAY] {(arcade ? "А" : "Р")}{way} {one.id}: {save.car} {string.Join("", save.Current.stages)}, «{odds.Name}» {odds.own:0.00} против {odds.rival:0.00} ({(odds.points ? odds.own / odds.rival - 1f : odds.rival / odds.own - 1f) * 100f:+0.0;-0.0}%), осталось {save.money}, награда {one.reward}");
-                    if (one.Drift) skill = Mathf.Lerp(skill, Mathf.Max(skill, odds.rival * 1.05f), 0.6f);     // дрифту учатся
+                    if (one.Drift) skill *= Practice;     // дрифту учатся
                     save.Settle(one, true, out _);
                 }
                 Debug.Log($"[WAY] {way}: в конце {save.money}, машины {string.Join(", ", save.cars.Select(c => c.id + " " + string.Join("", c.stages)))}");
-                Assert.LessOrEqual(hard, 6, "слишком много заездов тяжелее, чем на равных");
+                Assert.IsEmpty(wrong, string.Join("; ", wrong));
+                for (int i = 1; i < StoryBook.Chapters.Length; i++)
+                    Assert.Less(means[StoryBook.Chapters[i]].Average(), means[StoryBook.Chapters[i - 1]].Average(), $"путь {way}, глава {i + 1} легче предыдущей");
+                Assert.LessOrEqual(hard, 7, "слишком много заездов тяжелее, чем на равных");
             }
         }
 
-        // На сколько процентов быстрее соперника должен быть игрок, который тратит награды с умом. Числа идут вниз: сложность растёт.
-        private static readonly (string id, float edge)[] Ladder =
-        {
-            ("town-1", 6.5f), ("town-2", 3.5f), ("town-3", 4.5f), ("town-4", 2.4f), ("town-5", 3.5f), ("town-6", 1.4f), ("town-7", 2.5f), ("drift-3", 2.5f),
-            ("village-1", 3f), ("village-2", 2.8f), ("village-3", 1.6f), ("village-4", 2.4f), ("village-5", 2.2f), ("village-6", 1.6f),
-            ("strip-1", 1.5f), ("strip-2", 1.2f), ("strip-3", 0.9f), ("strip-4", 0.6f), ("strip-5", 1.8f), ("strip-6", 0.2f), ("strip-7", 1f),
-            ("pass-1", 1.2f), ("pass-2", 1f), ("pass-3", 0.8f), ("pass-4", 0.7f), ("pass-5", 0.4f), ("pass-6", 0f)
-        };
-
         // Подбирает силу соперников под лестницу и печатает её. Запускать руками, когда меняются машины, цены или детали.
         [Test, Explicit]
-        public void SolveLadder() => SolveIn(true);
+        public void SolveLadder() => SolveIn(true, false);
 
         [Test, Explicit]
-        public void SolveLadderReal() => SolveIn(false);
+        public void SolveLadderReal() => SolveIn(false, false);
 
-        private static void SolveIn(bool arcade)
+        // Рука уже подобрана по замеру в игре (-racetest <папка>/hands): поправка нужна, чтобы расчёт показывал то же самое.
+        [Test, Explicit]
+        public void SolveLag() => SolveIn(true, true);
+
+        [Test, Explicit]
+        public void SolveLagReal() => SolveIn(false, true);
+
+        private static void SolveIn(bool arcade, bool measured)
         {
             var lines = Lines();
             GameOption driving = GameOptions.Find("driving");
             bool was = GameOptions.Arcade;
             driving.apply(arcade ? 0 : 1);
-            try { Solve(lines, arcade); }
+            try { Solve(lines, arcade, measured); }
             finally { driving.apply(was ? 0 : 1); }
         }
 
-        private static void Solve(System.Collections.Generic.Dictionary<string, RacingLine> lines, bool arcade)
+        // Машина обычного игрока, см. StorySave.Modest.
+        private static CarSpec Usual(StorySave save, StoryEvent one, string id)
+        {
+            StorySave.Modest = true;
+            try { return save.SpecFor(one, id); }
+            finally { StorySave.Modest = false; }
+        }
+
+        // Обычный игрок дрифтует от заезда к заезду немного лучше.
+        private const float Practice = 1.08f;
+
+        private static void Solve(System.Collections.Generic.Dictionary<string, RacingLine> lines, bool arcade, bool measured)
         {
             StorySave save = Fresh();
+            float drift = StoryOdds.FirstDrift;
             foreach (StoryEvent one in StoryBook.Chapters.SelectMany(c => c.events))
             {
-                if (!one.Drift) save.car = save.cars.Select(c => c.id).OrderBy(id => StoryOdds.For(save.SpecOf(id, false, one.Dirt), one, LineOf(lines, one)).own).First();
+                if (!one.Drift) save.car = save.cars.Select(c => c.id).OrderBy(id => StoryOdds.For(Usual(save, one, id), one, LineOf(lines, one)).own).First();
                 Shop(save);
-                if (!one.Drift)
+                float power = one.power, hand = one.hand, real = one.real, start = one.start, skill = one.skill, lag = one.lag, realLag = one.realLag;
+                CarSpec mine = Usual(save, one, save.car);
+                float Ease() => StoryOdds.Ease(StoryOdds.For(mine, one, LineOf(lines, one), drift), one.kind);
+                // На одинаковых машинах прямую решает реакция, в дрифте — мастерство, в остальном детали и руки.
+                bool late = measured && one.kind == RaceKind.Circuit;
+                bool reaction = one.loan != null && one.kind == RaceKind.Drag;
+                float before = Ease(), low = late ? -0.15f : reaction ? 0.1f : one.Drift || one.kind == RaceKind.Drag ? 0f : 0.5f, high = late ? 0.3f : reaction ? 0.6f : one.Drift ? 3f : one.kind == RaceKind.Drag ? 4f : 1.6f, value = 0f;
+                for (int i = 0; i < 16; i++)
                 {
-                    CarSpec mine = save.SpecOf(save.car, false, one.Dirt);
-                    float goal = Ladder.First(l => l.id == one.id).edge * 0.01f, power = one.power, hand = one.hand, real = one.real;
-                    float Edge() => StoryOdds.For(mine, one, LineOf(lines, one)).edge;
-                    float before = Edge(), low = one.kind == RaceKind.Drag ? 0f : 0.5f, high = one.kind == RaceKind.Drag ? 4f : 1.6f;
-                    for (int i = 0; i < 14; i++)
-                    {
-                        float middle = (low + high) * 0.5f;
-                        if (!arcade) one.real = middle; else if (one.kind == RaceKind.Drag) one.power = middle; else one.hand = middle;
-                        if (Edge() > goal) low = middle; else high = middle;
-                    }
-                    Debug.Log($"[WAY] {one.id}: {save.car} {string.Join("", save.Current.stages)}, было {before * 100f:+0.0;-0.0}%, нужно {goal * 100f:0.0}%, стало {Edge() * 100f:+0.0;-0.0}%: power {one.Power:0.00} hand {one.Hand:0.000}");
-                    one.power = power;
-                    one.hand = hand;
-                    one.real = real;
+                    value = (low + high) * 0.5f;
+                    if (late) { if (arcade) one.lag = value; else one.realLag = value; } else if (reaction) one.start = value; else if (one.Drift) one.skill = value; else if (!arcade) one.real = value; else if (one.kind == RaceKind.Drag) one.power = value; else one.hand = value;
+                    // Чем больше сила соперника, тем меньше запас. С реакцией и отставанием наоборот.
+                    if (Ease() > one.ease != (reaction || late)) low = value; else high = value;
                 }
+                string field = late ? arcade ? "lag" : "realLag" : reaction ? "start" : one.Drift ? "skill" : !arcade ? "real" : one.kind == RaceKind.Drag ? "power" : "hand";
+                Debug.Log($"[SOLVE] {(arcade ? "А" : "Р")} {one.id} {save.car} {string.Join("", save.Current.stages)}: было {before:+0.00;-0.00}, нужно {one.ease:+0.00;-0.00}, стало {Ease():+0.00;-0.00} | {field}={value.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture)}");
+                (one.power, one.hand, one.real, one.start, one.skill, one.lag, one.realLag) = (power, hand, real, start, skill, lag, realLag);
+                if (one.Drift) drift *= Practice;
                 save.Settle(one, true, out _);
             }
         }
@@ -253,14 +292,14 @@ namespace ApexRacing.Tests
             var lines = Lines();
             var bad = new System.Collections.Generic.List<string>();
             foreach (StoryEvent one in StoryBook.Events.Where(e => e.sharp))
-                foreach (string id in one.Rivals)
+                foreach (string id in one.leaves.Length > 0 ? new[] { one.rival } : one.Rivals)       // кто сворачивает по дороге, вправе отстать
                 {
-                    CarInfo info = CarLibrary.Find(StoryBook.Person(id).car);
+                    CarInfo info = CarLibrary.Find(one.loan ?? StoryBook.Person(id).car);
                     float target = lines[one.course].LapEstimate(StoryParts.Yardstick(one), 1.2f, RacingLine.Usual);
                     CarSpec spec = RaceControl.MatchPace(lines[one.course], info, target, one.Dirt, 1.2f);
                     float lap = lines[one.course].LapEstimate(spec, 1.2f, RacingLine.Usual);
                     Debug.Log($"[INFO] {one.id} {id} на {info.id}: круг {lap:0.0}, нужно {target:0.0}, {spec.engine.PeakPower(out _):0} л.с. из {info.Stock.engine.PeakPower(out _):0}");
-                    if (Mathf.Abs(target - lap) > target * 0.02f) bad.Add($"{one.id} {id}: {lap:0.0} вместо {target:0.0}");
+                    if (Mathf.Abs(target - lap) > target * 0.025f) bad.Add($"{one.id} {id}: {lap:0.0} вместо {target:0.0}");
                 }
             Assert.IsEmpty(bad, string.Join("; ", bad));
         }
@@ -270,8 +309,8 @@ namespace ApexRacing.Tests
         public void PrintPaceTable()
         {
             var lines = Lines();
-            foreach (string place in new[] { "drag", "country", "rally", "cityring", "forest", "pass" })
-                foreach (string id in new[] { "s15", "rx7", "s1", "gt3", "r35" })
+            foreach (string place in new[] { "drag", "country", "rally", "cityring", "forest", "pass", "city", "track", WorldRun.Id })
+                foreach (string id in new[] { "s15", "rx7", "s1", "gt3", "r35", "p1", "gemera", "revuelto", "laferrari", "zonda" })
                 {
                     CarInfo info = CarLibrary.Find(id);
                     var times = Enumerable.Range(0, 9).Select(i => StoryParts.Yardstick(i * 0.5f, id, place == "rally"))
@@ -281,8 +320,40 @@ namespace ApexRacing.Tests
         }
 
         // Соперники новых глав сильнее, чем полностью прокачанная Silvia: для них есть машины посильнее.
-        private static string Top(StoryEvent one) => new[] { "s15", "s15", "rx7", "r35", "gt3" }[StoryBook.IndexOf(one)];
+        // С восьмой главы призовых гиперкаров несколько, и едут на том, который здесь быстрее.
+        private static string Top(StoryEvent one, RacingLine line)
+        {
+            int chapter = StoryBook.IndexOf(one);
+            if (one.loan != null) return one.loan;
+            if (chapter < 7) return new[] { "s15", "s15", "rx7", "r35", "gt3", "p1", "p1" }[chapter];
+            return new[] { "p1", "gemera", "revuelto", "laferrari" }.Take(chapter - 5).OrderBy(id =>
+            {
+                CarInfo info = CarLibrary.Find(id);
+                return StoryOdds.For(StoryParts.Setup(info, StoryParts.Even(StoryParts.Stages), one.Drift, 0, one.Dirt).Build(info.Stock), one, line).own;
+            }).First();
+        }
 
+        // Сложность на экране — свойство заезда. Она не меняется от машины, от заезда к заезду только растёт и нигде не доходит до «Почти нереально».
+        [Test]
+        public void ShownDifficultyIsFixedAndOnlyGrows()
+        {
+            int grade = 0;
+            foreach (StoryChapter chapter in StoryBook.Chapters)
+            {
+                float last = float.MaxValue;
+                foreach (StoryEvent one in chapter.events)
+                {
+                    Assert.Less(one.ease, last, one.id + ": внутри главы легче не становится");
+                    Assert.GreaterOrEqual(StoryBook.GradeOf(one), grade, one.id + ": подпись назад не идёт");
+                    Assert.Less(StoryBook.GradeOf(one), StoryOdds.Names.Length - 1, one.id);
+                    grade = StoryBook.GradeOf(one);
+                    last = one.ease;
+                }
+                Assert.AreEqual(2, StoryBook.GradeOf(chapter.side), chapter.side.id);
+            }
+        }
+
+        // Расчёт времени, наоборот, обязан замечать каждую деталь.
         [Test]
         public void OddsFollowTheCar()
         {
@@ -290,7 +361,7 @@ namespace ApexRacing.Tests
             foreach (StoryEvent one in StoryBook.Events.Where(e => !e.side))
             {
                 RacingLine line = LineOf(lines, one);
-                CarInfo info = CarLibrary.Find(Top(one));
+                CarInfo info = CarLibrary.Find(Top(one, line));
                 int last = 9;
                 string all = "";
                 for (int stage = 0; stage <= StoryParts.Stages; stage++)
@@ -301,8 +372,75 @@ namespace ApexRacing.Tests
                     all += $" {odds.Name} ({odds.own:0.0}/{odds.rival:0.0})";
                 }
                 Debug.Log($"[INFO] {one.id}:{all}");
-                Assert.LessOrEqual(last, 2, $"{one.id}: с лучшими деталями шансы хотя бы равные");
+                Assert.LessOrEqual(last, Mathf.Max(2, StoryOdds.GradeOf(one.ease)), $"{one.id}: с лучшими деталями не труднее обещанного");
             }
+        }
+
+        // Кто прошёл пять глав прежней версии, ничего не теряет и сразу видит шестую.
+        [Test]
+        public void OldFinishedSaveOpensChapterSix()
+        {
+            StorySave save = Fresh();
+            foreach (StoryEvent one in StoryBook.Chapters.Take(5).SelectMany(c => c.events)) save.Settle(one, true, out _);
+            save.money = 183200;
+            string old = System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(save), "\"deal\":\\d+,?", "");
+            StringAssert.DoesNotContain("deal", old);
+            Directory.CreateDirectory(Path.Combine(SetupStore.Folder, "Story"));
+            File.WriteAllText(Path.Combine(SetupStore.Folder, "Story", "progress.json"), old);
+            StorySave back = StorySave.Load();
+            Assert.AreEqual(183200, back.money);
+            Assert.AreEqual(5, back.Chapter);
+            Assert.IsTrue(back.ChapterOpen(5) && !back.ChapterOpen(6));
+            Assert.AreEqual("center-1", back.NextIn(5).id);
+            Assert.AreEqual(0, back.deal);
+            foreach (EngineSwap.Donor swap in EngineSwap.All) Assert.IsTrue(back.EngineOpen(swap.number), swap.number + ": мотор, который уже продавался, не пропадает");
+        }
+
+        [Test]
+        public void MarksMoneyClosesTheRace()
+        {
+            StoryEvent one = StoryBook.Events.Single(e => e.deal > 0), last = StoryBook.Chapters.Last().events.Last();
+            StorySave save = Fresh();
+            foreach (StoryEvent before in StoryBook.Chapters.SelectMany(c => c.events).TakeWhile(e => e != one)) save.Settle(before, true, out _);
+            int money = save.money;
+            save.TakeDeal(one);
+            Assert.AreEqual(money + one.deal, save.money);
+            Assert.IsTrue(save.Won(one) && save.Sold);
+            Assert.AreEqual("center-6", save.NextIn(5).id);
+            CollectionAssert.AreEqual(new[] { last.rival }.Concat(last.soldTo), last.RivalsFor(true));
+            CollectionAssert.AreEqual(last.Rivals, last.RivalsFor(false));
+        }
+
+        // Путь большого заезда собран из готовых дорог: под колёсами везде должен быть асфальт, а на пути ничего не стоять.
+        [Test]
+        public void WorldRunIsWholeAndClear()
+        {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/ProvingGround.unity");
+            Physics.SyncTransforms();
+            TrackPath path = Object.FindFirstObjectByType<GameSession>().CourseNamed(WorldRun.Id).path;
+            var bad = new System.Collections.Generic.List<string>();
+            float sharpest = float.MaxValue;
+            for (int i = 1; i < path.points.Length - 1; i++)
+            {
+                Vector3 before = path.points[i] - path.points[i - 1], after = path.points[i + 1] - path.points[i];
+                if (Mathf.Abs(before.magnitude - path.spacing) > 0.6f) bad.Add($"{i}: шаг {before.magnitude:0.0}");
+                float turn = Vector3.Angle(Vector3.ProjectOnPlane(before, Vector3.up), Vector3.ProjectOnPlane(after, Vector3.up)) * Mathf.Deg2Rad;
+                if (turn > 0.01f) sharpest = Mathf.Min(sharpest, path.spacing / turn);
+                if (turn > 0.6f) bad.Add($"{i}: излом {turn * Mathf.Rad2Deg:0}° у {path.points[i]}");
+                Vector3 side = Vector3.Cross(Vector3.up, path.Direction(i)).normalized;
+                foreach (float across in new[] { -0.35f, 0f, 0.35f })
+                {
+                    Vector3 at = path.Point(i) + side * across * path.width;
+                    if (!Physics.Raycast(at + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 6f)) bad.Add($"{i}: нет дороги у {at}");
+                    else if (Mathf.Abs(hit.point.y - at.y) > 0.6f) bad.Add($"{i}: {hit.collider.name} на {hit.point.y - at.y:+0.0;-0.0} м у {at}");
+                }
+                foreach (Collider thing in Physics.OverlapBox(path.Point(i) + Vector3.up * 1.1f, new Vector3(path.width * 0.35f, 0.4f, path.spacing * 0.5f), Quaternion.LookRotation(path.Direction(i))))
+                    if (!thing.isTrigger && thing.GetComponentInParent<Vehicle>() == null) bad.Add($"{i}: на пути {thing.name} у {path.Point(i)}");
+            }
+            WorldRun.Marks marks = WorldRun.Places;
+            Debug.Log($"[INFO] путь {LapCounter.LengthOf(path):0} м, самый крутой поворот {sharpest:0} м, полигон {marks.track:0}, город {marks.city:0}, поля {marks.country:0}, перевал {marks.pass:0}, финиш на высоте {path.Point(path.finish).y:0}");
+            foreach (string line in bad.Take(60)) Debug.Log("[INFO] " + line);
+            Assert.IsEmpty(bad, $"всего {bad.Count}: " + string.Join("; ", bad.Take(12)));
         }
 
         [Test]

@@ -46,11 +46,12 @@ namespace ApexRacing
 
         // --- Машина ---
 
-        public void Sit(bool drift = false, bool dirt = false)
+        public void Sit(bool drift = false, bool dirt = false) => Sit(CarLibrary.Find(Save.car), Save.SetupOf(Save.car, drift, dirt));
+
+        private void Sit(CarInfo info, CarSetup setup)
         {
-            CarInfo info = CarLibrary.Find(Save.car);
             Seated = true;
-            session.SitStory(info, Save.SetupOf(info.id, drift, dirt));
+            session.SitStory(info, setup);
         }
 
         public void Leave()
@@ -70,8 +71,8 @@ namespace ApexRacing
 
         public int OwnRating => StoryParts.Rating(Save.SpecOf(Save.car, false));
 
-        public StoryOdds OddsOf(StoryEvent one) =>
-            StoryOdds.Of(this, one, session.race, one.kind == RaceKind.Circuit ? Array.Find(session.courses, c => c.id == one.course) : null);
+        public StoryOdds OddsOf(StoryEvent one, string car = null) =>
+            StoryOdds.Of(this, one, session.race, one.kind == RaceKind.Circuit ? session.CourseNamed(one.course) : null, car);
 
         // --- Заезд ---
 
@@ -80,7 +81,7 @@ namespace ApexRacing
             Last = null;
             RaceKind kind = one.kind;
             string course = one.course;
-            string[] rivals = one.Rivals.ToArray();
+            string[] rivals = one.RivalsFor(Save.Sold).ToArray();
             float skill = one.skill;
             int day = one.day;
             if (one.side)
@@ -98,13 +99,14 @@ namespace ApexRacing
                 day = UnityEngine.Random.Range(0, 3);
             }
             bool dirt = kind == RaceKind.Circuit && course == "rally";
-            Sit(kind == RaceKind.Drift, dirt);
+            if (one.loan != null) Sit(CarLibrary.Find(one.loan), StoryParts.Lent(one));
+            else Sit(kind == RaceKind.Drift, dirt);
             Order = new RaceOrder
             {
-                story = one, kind = kind, laps = one.laps, runs = one.runs, temper = one.temper,
-                course = kind == RaceKind.Circuit ? Array.Find(session.courses, c => c.id == course) : null,
+                story = one, kind = kind, laps = one.laps, runs = one.runs, temper = Save.Sold && one.soldTo.Length > 0 ? 0.8f : one.temper,
+                course = kind == RaceKind.Circuit ? session.CourseNamed(course) : null,
                 names = rivals.Select(id => StoryBook.Person(id).name).ToArray(),
-                cars = rivals.Select(id => CarLibrary.Find(StoryBook.Person(id).car)).ToArray(),
+                cars = rivals.Select(id => CarLibrary.Find(one.loan ?? StoryBook.Person(id).car)).ToArray(),
                 mark = one.side ? Save.SpecOf(Save.car, false, dirt) : StoryParts.Yardstick(one),
                 hand = HandOf(one),
                 skill = skill,
@@ -119,7 +121,8 @@ namespace ApexRacing
         // Где бывает подработка: каждая глава гоняется в своих местах.
         private static readonly string[][] SidePlaces =
         {
-            new[] { "track", "city" }, new[] { "track", "city", "forest", "country" }, new[] { "country", "rally" }, new[] { "city", "cityring" }, new[] { "forest", "pass" }
+            new[] { "track", "city" }, new[] { "track", "city", "forest", "country" }, new[] { "country", "rally" }, new[] { "city", "cityring" }, new[] { "forest", "pass" },
+            new[] { "city", "cityring" }, new[] { "track", "forest" }, new[] { "track", "cityring" }, new[] { "country", "forest", "rally" }, new[] { "pass", "forest", "cityring" }
         };
 
         public RaceKind? SideKind { get; set; }          // проверкам нужен определённый вид
@@ -129,7 +132,7 @@ namespace ApexRacing
         {
             if (Order == null) return;
             StoryEvent one = Order.story;
-            bool victory = place <= one.top;
+            bool victory = place <= one.top && !(session.race.Circuit?.Player.Out ?? false);
             DriftContest contest = session.race.Contest;
             if (contest != null) Save.drift = Mathf.Lerp(Save.drift, Mathf.Max(500f, contest.Player.Points / contest.Runs), 0.6f);
             LastEdge = RealEdge(one) ?? 0f;

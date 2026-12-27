@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Насколько трудно выиграть заезд сюжета на той машине, что стоит сейчас: с её деталями, мотором и настройками.
+    // Расчёт заезда сюжета на одной из машин игрока: с её деталями, мотором и настройками. По нему настраивают соперников,
+    // а игрок видит из него только время. Сложность, которую показывает экран, у каждого заезда своя и постоянная: StoryBook.GradeOf.
     // Для прямой и круга считаем время обеих машин, для дрифта — очки за заезд.
     public class StoryOdds
     {
@@ -21,12 +22,12 @@ namespace ApexRacing
         private const float Hands = StoryMode.Skill;           // игрок на круге едет как соперник средней силы
         private const float Start = 0.3f;                      // с: так уходит со старта обычный игрок
 
-        public static StoryOdds Of(StoryMode story, StoryEvent one, RaceControl race, Course course)
+        public static StoryOdds Of(StoryMode story, StoryEvent one, RaceControl race, Course course, string car = null)
         {
             StorySave save = story.Save;
             // Подработку Рита подбирает под машину, и вид заезда заранее не известен.
             if (one.side) return new StoryOdds { grade = 2 };
-            return For(save.SpecOf(save.car, one.Drift, one.Dirt), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift, save.HabitOf(one.kind));
+            return For(save.SpecFor(one, car ?? save.car), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift, save.HabitOf(one.kind));
         }
 
         public static StoryOdds For(CarSpec mine, StoryEvent one, RacingLine line, float drift = FirstDrift, float habit = 0f)
@@ -35,14 +36,32 @@ namespace ApexRacing
             if (one.Drift) return Drift(drift, one);
             CarSpec mark = StoryParts.Yardstick(one);
             if (one.kind == RaceKind.Drag)
-                return Grade(DragEstimate.Time(mine, boost), DragEstimate.Time(mark, boost) + one.start - Start, DragEdge, habit);
+            {
+                float distance = DragRace.Lengths[one.length];
+                return Grade(DragEstimate.Time(mine, boost, distance), DragEstimate.Time(mark, boost, distance) * (1f + one.Lag) + one.start - Start, DragEdge, habit);
+            }
             float slow = (1f + 0.01f * (one.top - 1)) * (1f + one.Lag);  // хватает и второго места
+            float late = one.delay / one.laps;                           // соперник стартует позже: делим это на все круги
             if (one.sharp && boost > 1f)
             {
                 boost = Vehicle.ArcadeSideGrip;
-                return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, RaceControl.Skills[1] * StoryMode.HandOf(one)) * slow, LapEdge, habit);
+                return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, RaceControl.Skills[1] * StoryMode.HandOf(one)) * slow + late, LapEdge, habit);
             }
-            return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, Hands * StoryMode.HandOf(one)) * slow, LapEdge, habit);
+            return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, Hands * StoryMode.HandOf(one)) * slow + late, LapEdge, habit);
+        }
+
+        // Прямую, круг и дрифт сравнивает одна шкала: 2, 1, −1 и −2 — границы ступеней от «Легко» до «Почти нереально». Чем меньше, тем труднее.
+        private static readonly float[] Marks = { 2f, 1f, -1f, -2f };
+        public static int GradeOf(float ease) => Step(ease, Marks);
+        private static float[] StepsOf(RaceKind kind) => kind == RaceKind.Drift ? DriftEdge : kind == RaceKind.Drag ? DragEdge : LapEdge;
+
+        // Запас игрока в этом расчёте. У дрифта сравниваются очки, а не время.
+        public static float Ease(StoryOdds odds, RaceKind kind)
+        {
+            float edge = odds.points ? odds.own / odds.rival : odds.edge;
+            float[] steps = StepsOf(kind);
+            int i = Mathf.Clamp(Step(edge, steps) - 1, 0, steps.Length - 2);
+            return Mathf.LerpUnclamped(Marks[i], Marks[i + 1], (steps[i] - edge) / (steps[i] - steps[i + 1]));
         }
 
         private static StoryOdds Grade(float own, float rival, float[] steps, float habit)

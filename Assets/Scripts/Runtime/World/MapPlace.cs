@@ -60,12 +60,27 @@ namespace ApexRacing
             AtCourse("story-village", 2, "country", "Сюжет: Земля", "Глава 3. Деревня, холмы и раллисты Семёныча");
             AtCourse("story-strip", 3, "cityring", "Сюжет: Четверть мили", "Глава 4. Промзона и лестница Ноля");
             AtCourse("story-pass", 4, "pass", "Сюжет: Спуск", "Глава 5. Перевал, лес и команда Веры");
+            places.Add(new MapPlace
+            {
+                id = "story-center", title = "Сюжет: Большой город", about = "Глава 6. Деловой центр и клуб Марка", icon = "story", story = 5,
+                position = city.Node(5, city.WestGate - 2) + new Vector3(-45f, 0f, -City.LaneOffset(1)), facing = Quaternion.LookRotation(Vector3.right)
+            });
+            AtCourse("story-equal", 6, "track", "Сюжет: Равные", "Глава 7. Полигон и школа Нины Сергеевны");
+            TrackPath strip = session.dragway;
+            int beside = strip.points.Length / 4;
+            places.Add(new MapPlace
+            {
+                id = "story-mile", title = "Сюжет: Миля", about = "Глава 8. Драг-полоса и ночная смена", icon = "story", story = 7,
+                position = strip.Point(beside), facing = Quaternion.LookRotation(strip.Direction(beside), Vector3.up)
+            });
+            AtCourse("story-cup", 8, "forest", "Сюжет: На вылет", "Глава 9. Отборочный турнир долины");
+            AtCourse("story-final", 9, "pass", "Сюжет: Вся долина", "Глава 10. Хозяин долины", 0.25f);
             return places.ToArray();
 
-            void AtCourse(string id, int chapter, string on, string title, string about)
+            void AtCourse(string id, int chapter, string on, string title, string about, float part = 0.5f)
             {
                 TrackPath path = System.Array.Find(session.courses, c => c.id == on).path;
-                int half = path.points.Length / 2;
+                int half = (int)(path.points.Length * part);
                 places.Add(new MapPlace
                 {
                     id = id, title = title, about = about, icon = "story", story = chapter,

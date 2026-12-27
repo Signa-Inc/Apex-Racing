@@ -26,7 +26,7 @@ namespace ApexRacing
         // Последние ворота — сама линия старта и финиша.
         public Checkpoints(TrackPath path, Vector3 line)
         {
-            float length = path.points.Length * path.spacing;
+            float length = LapCounter.LengthOf(path);
             int count = Mathf.Max(4, Mathf.RoundToInt(length / Spacing)), start = path.NearestIndex(line);
             float lineAt = Vector3.Dot(line - path.Point(start), path.Direction(start));
             gates = new Gate[count];

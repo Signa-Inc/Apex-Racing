@@ -70,13 +70,14 @@ namespace ApexRacing
                 Street(pen, new Vector3(City.LinkFrom, 0f, City.LinkZ), new Vector3(city.xs[0], 0f, City.LinkZ));
                 foreach (float x in city.xs) Street(pen, new Vector3(x, 0f, city.zs[0]), new Vector3(x, 0f, city.zs[city.zs.Length - 1]));
                 foreach (float z in city.zs) Street(pen, new Vector3(city.xs[0], 0f, z), new Vector3(city.xs[city.xs.Length - 1], 0f, z));
-                if (race.Kind != RaceKind.None && race.InCity) Loop(pen, race.Path, Paper, 5f);
+                if (race.Kind != RaceKind.None && (race.InCity || race.Path.Run)) Loop(pen, race.Path, Paper, 5f);
             }
             if (area != Area.City || race.Kind == RaceKind.None && !city.Contains(center, -60f))
             {
                 foreach (TrackPath link in session.links) Loop(pen, link, Road, Mathf.Max(4f, link.width * scale));
                 foreach (Course course in session.courses)
                     if (!course.InCity) Loop(pen, course.path, race.Kind != RaceKind.None && race.Path == course.path ? Paper : Road, Mathf.Max(4f, course.path.width * scale));
+                if (race.Kind == RaceKind.Circuit && race.Path.Run) Loop(pen, race.Path, Paper, Mathf.Max(4f, race.Path.width * scale));
                 Loop(pen, session.dragway, Road, Mathf.Max(4f, session.dragway.width * scale));
                 Loop(pen, session.driftCourse.Path, race.Kind == RaceKind.Drift ? Paper : Road, Mathf.Max(4f, session.driftCourse.Path.width * scale));
             }

@@ -450,7 +450,7 @@ namespace ApexRacing
                 return;
             }
             if (hud.Paused) hud.SetPaused(false);
-            Area area = place.course != null ? place.course.area : place.kind == RaceKind.Drift ? Area.Drift : place.kind == RaceKind.Drag ? Area.Ground : Area.City;
+            Area area = place.course != null ? place.course.area : place.kind == RaceKind.Drift ? Area.Drift : place.kind == RaceKind.Drag || !city.Contains(place.position) ? Area.Ground : Area.City;
             if (menu.IsOpen)
             {
                 SuitSetup(area);
@@ -736,6 +736,9 @@ namespace ApexRacing
 
         private TrackPath[] tracks;
         private TrackPath[] Tracks => tracks ??= courses.Where(c => c.area != Area.City).Select(c => c.path).Append(driftCourse.Path).Append(dragway).Concat(links).ToArray();
+        // Трасса по имени. Путь через весь мир собирается, только когда до него дошло дело.
+        private Course wholeWorld;
+        public Course CourseNamed(string id) => id == WorldRun.Id ? wholeWorld ??= WorldRun.Make(this) : System.Array.Find(courses, c => c.id == id);
         public Course CourseIn(Area area) => System.Array.Find(courses, c => c.area == area);
 
         // Трасса, которая сейчас ближе к машине.

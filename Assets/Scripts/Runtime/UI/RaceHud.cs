@@ -185,6 +185,8 @@ namespace ApexRacing
             storyPay.text = $"{(last.victory ? "Награда" : "За участие")} {StoryMode.Money(last.pay)}{prize}";
             storyPay.style.color = last.victory ? Best : Soft;
             storyOn.text = last.victory ? "Дальше" : "В мастерскую";
+            // На общей машине свои детали не помогут: в мастерскую не зовём.
+            storyOn.style.display = last.victory || last.story.loan == null ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         // Начался новый заезд: подписываемся на его события.
@@ -215,6 +217,18 @@ namespace ApexRacing
                     if (race.Circuit.Player.laps.Lap < race.Circuit.Laps) session.driftHud.Say($"Круг {Time(time)}", Paper, null, 3f);
                 };
                 race.Circuit.Finished += FillCircuit;
+                if (race.Circuit.Delay > 0f)
+                {
+                    float delay = race.Circuit.Delay;
+                    race.Circuit.Tick += tick => { if (tick == 0) session.driftHud.Say($"Фора {delay:0} с. Уезжай!", Best, null, 3f); };
+                    race.Circuit.Chase += () => session.driftHud.Say("Погоня началась", Bad, tickSound, 3f);
+                }
+                race.Circuit.Dropped += racer =>
+                {
+                    if (racer.IsPlayer) return;
+                    if (racer.left) session.driftHud.Say(race.Order.story.Farewell(racer.order - 1, racer.name), Paper, null, 5f);
+                    else session.driftHud.Say($"{racer.name} выбывает", Good, tickSound, 3f);
+                };
             }
             Checkpoints gates = GateFlags.Current(race);
             if (gates != null)
@@ -368,9 +382,13 @@ namespace ApexRacing
         {
             CircuitRace circuit = race.Circuit;
             CircuitRace.Racer player = circuit.Player;
-            Head(player.place.ToString(), $"из {circuit.racers.Count}   круг {Mathf.Clamp(player.laps.Lap, 1, circuit.Laps)} из {circuit.Laps}");
-            row = Line(row, "Время круга", player.laps.Lap == 0 ? "до линии" : Time(player.laps.LapTime));
-            row = Line(row, "Лучший", Time(player.laps.BestLap));
+            int left = 0;
+            foreach (CircuitRace.Racer racer in circuit.racers) if (!racer.Out) left++;
+            if (race.Path.Run) Head(player.place.ToString(), $"из {left}   до финиша {Mathf.Max(0f, player.laps.length - player.laps.Progress) / 1000f:0.0} км".Replace('.', ','));
+            else Head(player.place.ToString(), $"из {left}   круг {Mathf.Clamp(player.laps.Lap, 1, circuit.Laps)} из {circuit.Laps}");
+            row = Line(row, race.Path.Run ? "Время" : "Время круга", player.laps.Lap == 0 ? "до линии" : Time(player.laps.LapTime));
+            if (circuit.Knockout) row = circuit.Laps == player.laps.Lap ? Line(row, "Последний круг", "решает финиш", Best) : Line(row, "На вылет", player.place == left ? "ты последний" : "держишься", player.place == left ? Bad : Good);
+            else if (!race.Path.Run) row = Line(row, "Лучший", Time(player.laps.BestLap));
             ShowTower(circuit);
             return row;
         }
@@ -392,7 +410,7 @@ namespace ApexRacing
             for (int i = 0; i < towerRows.Count; i++)
             {
                 CircuitRace.Racer racer = circuit.racers[i];
-                towerRows[i].Show(i + 1, race.NumberOf(racer), racer.name, racer.IsPlayer || !started ? "" : Signed(-gaps[i]), racer.IsPlayer);
+                towerRows[i].Show(i + 1, race.NumberOf(racer), racer.name, racer.Out ? racer.left ? "свернул" : "выбыл" : racer.IsPlayer || !started ? "" : Signed(-gaps[i]), racer.IsPlayer);
             }
         }
 
@@ -524,7 +542,7 @@ namespace ApexRacing
             float first = circuit.racers[0].finishTime;
             foreach (CircuitRace.Racer racer in circuit.racers)
             {
-                string time = racer.place == 1 ? Time(racer.finishTime) : "+" + Seconds(racer.finishTime - first, "0.0");
+                string time = racer.Out ? racer.left ? "свернул" : $"выбыл, круг {racer.outAt}" : racer.finishTime <= 0f ? "едет дальше" : racer.place == 1 ? Time(racer.finishTime) : "+" + Seconds(racer.finishTime - first, "0.0");
                 Row(false, $"{racer.place}. {racer.name}", time, Time(racer.bestLap), racer.IsPlayer);
             }
         }
