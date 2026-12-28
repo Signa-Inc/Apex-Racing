@@ -441,7 +441,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "strip-5", ease = 0.72f, title = "Большое кольцо", rival = "kira", others = new[] { "rashid", "inna", "gosha" }, kind = RaceKind.Circuit, course = "cityring", day = 1, mark = "r35", power = 3f, realLag = 0.0684f, real = 1.24f, hand = 1.57f, lag = 0.1109f, sharp = true, temper = 0.5f, top = 2,
+                        id = "strip-5", ease = 0.72f, title = "Большое кольцо", rival = "kira", others = new[] { "rashid", "inna", "gosha" }, kind = RaceKind.Circuit, course = "cityring", day = 1, mark = "r35", power = 3f, realLag = 0.0684f, realGrip = 1.025f, real = 1.24f, hand = 1.57f, lag = 0.1109f, sharp = true, temper = 0.5f, top = 2,
                         reward = 22000, about = "Круг по городскому кольцу против всей лестницы. Нужно первое или второе место",
                         before = new[] { Say("gosha", "Раз в год едем с поворотами. Чтобы не забыть, зачем нужен руль"), Say("rita", "На длинных прямых держись за чужой машиной: там воздух легче") },
                         won = new[] { Say("zero", "Поворачивать умеешь. Теперь покажи, умеешь ли прямо") },
@@ -496,7 +496,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "pass-2", ease = 0.48f, title = "Яна улыбается", rival = "yana", kind = RaceKind.Circuit, course = "pass", day = 1, mark = "s1", power = 3f, realLag = 0.0334f, real = 1.08f, hand = 1.399f, lag = 0.0987f, sharp = true, temper = 0.5f, reward = 26000,
+                        id = "pass-2", ease = 0.48f, title = "Яна улыбается", rival = "yana", kind = RaceKind.Circuit, course = "pass", day = 1, mark = "s1", power = 3f, realLag = 0.0334f, realGrip = 1.03f, real = 1.08f, hand = 1.399f, lag = 0.0987f, sharp = true, temper = 0.5f, reward = 26000,
                         about = "Горный перевал на закате, один на один",
                         before = new[] { Say("yana", "Вид отличный! Посмотри сейчас, потом будет некогда"), Say("rita", "В гору решает мотор, на спуске – тормоза. Перегреешь их, и машина не остановится") },
                         won = new[] { Say("yana", "Ха! Теперь ты понимаешь, почему я всегда улыбаюсь?") },
@@ -512,7 +512,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "pass-4", ease = 0.35f, title = "Вся гора", rival = "vera", others = new[] { "yana", "oleg", "zero" }, kind = RaceKind.Circuit, course = "forest", laps = 2, day = 1, mark = "s1", power = 3f, realLag = 0.0285f, real = 1.1f, hand = 1.407f, lag = 0.0933f, sharp = true, temper = 0.5f, top = 2,
+                        id = "pass-4", ease = 0.35f, title = "Вся гора", rival = "vera", others = new[] { "yana", "oleg", "zero" }, kind = RaceKind.Circuit, course = "forest", laps = 2, day = 1, mark = "s1", power = 3f, realLag = 0.0285f, real = 1.1f, hand = 1.34f, lag = 0.0747f, sharp = true, temper = 0.5f, top = 2,
                         reward = 32000, about = "Два круга по лесу против команды Веры и гостя. Нужно первое или второе место",
                         before = new[] { Say("zero", "Вера позвала и меня. Хочу научиться поворачивать, пока ты рядом"), Say("vera", "Посмотрим, как ты едешь, когда вокруг тесно") },
                         won = new[] { Say("vera", "Хорошо. Осталось двое: ты и я") },
@@ -528,7 +528,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "pass-6", ease = 0.1f, title = "Вера. Последний спуск", rival = "vera", kind = RaceKind.Circuit, course = "pass", day = 2, mark = "s1", power = 3.5f, realLag = 0.0282f, realGrip = 1.1f, real = 1.08f, hand = 1.533f, lag = 0.1321f, sharp = true, temper = 0.7f, reward = 60000, boss = true,
+                        id = "pass-6", ease = 0.1f, title = "Вера. Последний спуск", rival = "vera", kind = RaceKind.Circuit, course = "pass", day = 2, mark = "s1", power = 3.5f, realLag = 0.0282f, realGrip = 1.125f, real = 1.08f, hand = 1.533f, lag = 0.1321f, sharp = true, temper = 0.7f, reward = 60000, boss = true,
                         prize = "gt3", prizeStage = 3f, about = "Босс района, второй заезд: ночной перевал. Приз – Falkner Neun RS Веры",
                         before = new[]
                         {
@@ -719,7 +719,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "mile-2", ease = -0.45f, title = "Вызов", rival = "asya", kind = RaceKind.Circuit, course = "track", laps = 2, day = 2, mark = "zonda", power = 0f, realLag = 0.0087f, realGrip = 1.065f, real = 1.06f, hand = 1.47f, lag = 0.0794f, sharp = true, temper = 0.5f, delay = 4f, reward = 42000,
+                        id = "mile-2", ease = -0.45f, title = "Вызов", rival = "asya", kind = RaceKind.Circuit, course = "track", laps = 2, day = 2, mark = "zonda", power = 0f, realLag = 0.0087f, realGrip = 1.065f, real = 1.06f, hand = 1.5f, lag = 0.0863f, sharp = true, temper = 0.5f, delay = 4f, reward = 42000,
                         about = "Два круга по полигону. Ася выезжает на четыре секунды позже",
                         before = new[] { Say("asya", "Вызов приняла. У тебя четыре секунды, потом выезжаю. Мне все уступают"), Say("rita", "Догонять – её работа. Твоя – не смотреть в зеркало") },
                         won = new[] { Say("asya", "Не догнала. Пульс сто сорок, давно такого не было") },
@@ -735,7 +735,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "mile-4", ease = -0.55f, title = "Пересменка", rival = "boris", kind = RaceKind.Circuit, others = new[] { "asya", "zero", "kira" }, course = "track", laps = 3, day = 0, mark = "zonda", power = 0f, realLag = 0.0229f, realGrip = 1.085f, real = 1.06f, hand = 1.389f, lag = 0.0816f, sharp = true, temper = 0.6f, top = 2, reward = 46000,
+                        id = "mile-4", ease = -0.55f, title = "Пересменка", rival = "boris", kind = RaceKind.Circuit, others = new[] { "asya", "zero", "kira" }, course = "track", laps = 3, day = 0, mark = "zonda", power = 0f, realLag = 0.0229f, realGrip = 1.085f, real = 1.06f, hand = 1.43f, lag = 0.0916f, sharp = true, temper = 0.6f, top = 2, reward = 46000,
                         about = "Три круга по полигону против всей смены. Нужно первое или второе место",
                         before = new[] { Say("boris", "Шесть утра. Все со смены, все злые. Лучшее время для гонки"), Say("asya", "Кто разобьётся, того везу я. Так что давайте без этого") },
                         won = new[] { Say("tihon", "Видел вас с башни. Ночью полоса свободна. Прошу на старт") },
@@ -778,7 +778,7 @@ namespace ApexRacing
                 {
                     new StoryEvent
                     {
-                        id = "cup-1", ease = -0.6f, title = "Первый тур", rival = "timur", kind = RaceKind.Circuit, others = new[] { "lyuba", "zhanna" }, course = "country", laps = 3, day = 1, mark = "laferrari", power = 3f, realLag = 0.0137f, realGrip = 1.19f, real = 1.1f, hand = 1.544f, lag = 0.1141f, sharp = true, temper = 0.5f, knockout = true, reward = 44000,
+                        id = "cup-1", ease = -0.6f, title = "Первый тур", rival = "timur", kind = RaceKind.Circuit, others = new[] { "lyuba", "zhanna" }, course = "country", laps = 3, day = 1, mark = "laferrari", power = 3f, realLag = 0.0137f, realGrip = 1.16f, real = 1.1f, hand = 1.544f, lag = 0.1141f, sharp = true, temper = 0.5f, knockout = true, reward = 44000,
                         about = "Три круга по сельскому кольцу на вылет, на старте четверо",
                         before = new[] { Say("timur", "Светофор помнишь? Я с тех пор тренируюсь на светофорах"), Say("lyuba", "Дед просил тебе не поддаваться. Я и не собиралась") },
                         won = new[] { Say("timur", "Ладно, ладно. Зато звук у меня лучше") },
@@ -802,7 +802,7 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "cup-4", ease = -0.73f, title = "Полуфинал", rival = "vera", kind = RaceKind.Circuit, others = new[] { "denis" }, course = "forest", laps = 2, day = 1, mark = "laferrari", power = 2f, realLag = 0.0061f, realGrip = 1.135f, real = 1.08f, hand = 1.3f, lag = 0.0444f, sharp = true, temper = 0.5f, knockout = true, reward = 52000,
+                        id = "cup-4", ease = -0.73f, title = "Полуфинал", rival = "vera", kind = RaceKind.Circuit, others = new[] { "denis" }, course = "forest", laps = 2, day = 1, mark = "laferrari", power = 2f, realLag = 0.0061f, realGrip = 1.07f, real = 1.08f, hand = 1.3f, lag = 0.0444f, sharp = true, temper = 0.5f, knockout = true, reward = 52000,
                         about = "Два круга по лесу на вылет, на старте трое",
                         before = new[] { Say("vera", "Перевал ты у меня забираешь каждый раз. Посмотрим, чей лес"), Say("denis", "А я всё ещё тут. Остался ради леса. И ради обеда") },
                         won = new[] { Say("vera", "Дальше едешь ты. Так правильно. Своё место я знаю, и оно хорошее") },
@@ -861,8 +861,8 @@ namespace ApexRacing
                     },
                     new StoryEvent
                     {
-                        id = "final-3", ease = -1.1f, title = "Репетиция", rival = "avgusta", kind = RaceKind.Circuit, others = new[] { "vera", "nina", "denis" }, course = "pass", laps = 1, day = 1, mark = "zonda", power = 4f, realLag = -0.0195f, realGrip = 1.05f, real = 0.95f, hand = 1.5f, lag = 0.1412f, sharp = true, temper = 0.5f, reward = 64000,
-                        about = "Перевал против четверых. Нужна только победа",
+                        id = "final-3", ease = -1.1f, title = "Репетиция", rival = "avgusta", kind = RaceKind.Circuit, others = new[] { "nina" }, course = "pass", laps = 1, day = 1, mark = "zonda", power = 4f, realLag = -0.0195f, realGrip = 1.035f, real = 0.95f, hand = 1.33f, lag = 0.0884f, sharp = true, temper = 0.5f, reward = 64000,
+                        about = "Перевал против двоих. Нужна только победа",
                         before = new[] { Say("avgusta", "На горе он начинает давить. Я покажу как. Держись рядом"), Say("nina", "Места мало. Решение, а не надежда. Помнишь?") },
                         won = new[] { Say("avgusta", "Вот так. Теперь то же самое, только он не ошибётся") },
                         lost = new[] { Say("nina", "Плохо. Ещё раз. Гору можно выучить, я проверяла") }
