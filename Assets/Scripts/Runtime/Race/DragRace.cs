@@ -31,7 +31,6 @@ namespace ApexRacing
         public const float LaneOffset = 3.1f;       // м от середины дороги
         public const float RollOut = 0.3f;          // м: сдвинулся дальше — часы пошли
         private const float Step = 0.5f;            // с между лампами
-        public const float Lead = 0.12f;            // с: на столько раньше своей реакции соперник отпускает тормоз
 
         public class Runner
         {
@@ -45,12 +44,13 @@ namespace ApexRacing
             public float halfSpeed, finishSpeed;
             public bool Finished => splits[Splits - 1] > 0f;
             public DragStunt stunt;
+            internal bool stopping;                  // за финишем уже тормозит
             public bool Crashed => stunt.Flown;      // оторвало от земли, до финиша уже не доедет
             public float penalty;                    // с, за повторные фальстарты
             public float Total => reaction + splits[Splits - 1] + penalty;  // у кого меньше, тот и победил
             internal Vector3 start;
             internal int next;
-            internal float travelled;
+            internal float travelled, finishOver;
         }
 
         public Phase State { get; private set; }
@@ -65,19 +65,21 @@ namespace ApexRacing
         public event Action Finished;
 
         private readonly DragTree tree;
-        private readonly float rivalReaction, rivalLaunch;
+        private readonly float rivalRelease, rivalLaunch;   // когда соперник отпускает тормоз, с после зелёного
+        private readonly KeyboardDriver pedals;              // клавиши игрока: по ним виден фальстарт
         private readonly float runoff;               // м за финишем, на которых надо остановиться
         private readonly Vector3 forward;
         private const float CrashTime = 3.4f;        // с от отрыва до итогов: досматриваем полёт
         private float greenAt, time, waitEnd;
         private int lamps;
 
-        public DragRace(DragTree tree, Vehicle player, Vehicle rival, string rivalName, Vector3 line, Vector3 forward, float wait, float rivalReaction, float rivalLaunch = 1f, bool flights = false, int length = 0, float runoff = 600f)
+        public DragRace(DragTree tree, Vehicle player, Vehicle rival, string rivalName, Vector3 line, Vector3 forward, float wait, float rivalRelease, float rivalLaunch = 1f, bool flights = false, int length = 0, float runoff = 600f)
         {
             this.length = length;
             this.runoff = runoff;
             this.tree = tree;
-            this.rivalReaction = rivalReaction;
+            this.rivalRelease = rivalRelease;               // в игре не меньше нуля; стенд нарочно отпускает раньше
+            pedals = player.GetComponent<KeyboardDriver>();
             this.rivalLaunch = rivalLaunch;
             this.forward = forward;
             Player = Line(player, 0, "Ты", line, flights);
@@ -133,6 +135,14 @@ namespace ApexRacing
                 if (lamps == 4 && State == Phase.Countdown) State = Phase.Running;
             }
 
+            // Трогаться можно только с зелёного: отпустил тормоз под газом на жёлтых — фальстарт, даже если машина ещё не сдвинулась.
+            if (Solo == null && lamps > 0 && Clock < 0f && pedals != null && pedals.Pushing)
+            {
+                Player.reaction = Clock;
+                Jump(Player);
+                return;
+            }
+
             Measure(Player, dt);
             Measure(Rival, dt);
             if (State == Phase.Finished || State == Phase.Staging) return;
@@ -161,12 +171,7 @@ namespace ApexRacing
                 runner.reaction = Clock - late;
                 runner.elapsed = late;
                 tree.Set(runner.lane, DragTree.Stage, false);
-                if (runner.reaction < 0f && Solo == null)      // на стенде нарочно уходят до зелёного
-                {
-                    runner.foul = true;
-                    for (int i = 1; i < DragTree.Bulbs; i++) tree.Set(runner.lane, i, i == DragTree.Red);
-                    LampOn?.Invoke(DragTree.Red);
-                }
+                if (runner.reaction < 0f && Solo == null && !runner.foul) Jump(runner);      // на стенде нарочно уходят до зелёного
                 return;
             }
             runner.elapsed += dt;
@@ -176,9 +181,21 @@ namespace ApexRacing
                 runner.splits[runner.next] = runner.elapsed - over;
                 float speed = runner.car.SpeedKmh;
                 if (runner.next == 2) runner.halfSpeed = speed;
-                if (runner.next == Splits - 1) runner.finishSpeed = speed;
+                if (runner.next == Splits - 1)
+                {
+                    runner.finishSpeed = speed;
+                    runner.finishOver = over;
+                }
                 runner.next++;
             }
+        }
+
+        private void Jump(Runner runner)
+        {
+            runner.foul = true;
+            tree.Set(runner.lane, DragTree.Stage, false);
+            for (int i = 1; i < DragTree.Bulbs; i++) tree.Set(runner.lane, i, i == DragTree.Red);
+            LampOn?.Invoke(DragTree.Red);
         }
 
         // Руля в драге нет: машину держит её дорожка.
@@ -194,13 +211,21 @@ namespace ApexRacing
             car.Body.AddTorque(Vector3.up * Mathf.Clamp((-turned * 6f - car.Body.angularVelocity.y) * 0.5f, -0.4f, 0.4f), ForceMode.VelocityChange);
         }
 
-        // За финишем машина тормозит сама и останавливается, пока полоса не кончилась. Быстрым помогает парашют, которого не видно.
+        // За финишем машина разгоняется дальше, пока полосы хватает на остановку, а потом тормозит сама. Быстрым помогает парашют, которого не видно.
         private void Brake(Runner runner, float dt)
         {
             Vehicle car = runner.car;
+            float left = Marks[Splits - 1] + runoff - runner.travelled, speed = car.ForwardSpeed;
+            if (!runner.stopping && !runner.Crashed && left > speed * speed / (2f * 6f) + 40f)
+            {
+                car.throttle = 1f;
+                car.brake = car.handbrake = 0f;
+                car.nitro = speed > 14f;
+                return;
+            }
+            runner.stopping = true;                  // начали тормозить — больше не газуем
             car.throttle = 0f;
             car.nitro = false;
-            float left = Marks[Splits - 1] + runoff - runner.travelled, speed = car.ForwardSpeed;
             car.brake = speed > 1f ? 0.55f : 1f;
             if (speed < 4f) return;
             float needed = speed * speed / (2f * Mathf.Max(8f, left));
@@ -217,7 +242,7 @@ namespace ApexRacing
         private void DriveRival()
         {
             Vehicle car = Rival.car;
-            bool go = Clock > rivalReaction - Lead; // пока машина тронется, проходит ещё немного
+            bool go = Clock >= rivalRelease;
             car.throttle = go ? Mathf.Lerp(rivalLaunch, 1f, car.ForwardSpeed / 16f) : 1f;
             car.handbrake = go ? 0f : 1f;
             car.brake = go ? 0f : 1f;

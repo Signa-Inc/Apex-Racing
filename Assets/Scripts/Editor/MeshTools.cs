@@ -36,6 +36,14 @@ namespace ApexRacing.EditorTools
 
         public Mesh Save(string name)
         {
+            Mesh mesh = Build(name);
+            AssetDatabase.CreateAsset(mesh, $"Assets/Art/Meshes/{name}.asset");
+            return mesh;
+        }
+
+        // Сетка только в памяти, без файла в проекте.
+        public Mesh Build(string name = "Mesh")
+        {
             var mesh = new Mesh { name = name };
             if (vertices.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(vertices);
@@ -45,7 +53,6 @@ namespace ApexRacing.EditorTools
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
-            AssetDatabase.CreateAsset(mesh, $"Assets/Art/Meshes/{name}.asset");
             return mesh;
         }
     }

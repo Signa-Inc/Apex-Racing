@@ -291,6 +291,10 @@ namespace ApexRacing
             lastGear = powertrain.Gear;
         }
 
+        public void Bang() => Backfire(true);      // постановочные отстрел и треск для съёмки
+        public void Pop() => Backfire(false);
+        public float Screech { get; set; } = 1f;   // для съёмки: визг резины громче обычного
+
         private void Backfire(bool big)
         {
             float power = big ? Random.Range(0.8f, 1f) : Random.Range(0.15f, 0.5f);
@@ -327,7 +331,7 @@ namespace ApexRacing
             slide = Mathf.Clamp01(slide * 0.75f);
             rough = Mathf.Clamp01(rough * 0.75f);
             float follow = 1f - Mathf.Exp(-dt * 14f);
-            Set(squealLoop, Mathf.Lerp(Level(squealLoop), slide * Mathf.Lerp(0.34f, 0.2f, rough), follow),
+            Set(squealLoop, Mathf.Lerp(Level(squealLoop), slide * Mathf.Lerp(0.34f, 0.2f, rough) * Screech, follow),
                 Mathf.Lerp(squealLoop.pitch, Mathf.Lerp(1.12f, 0.88f, rough) + 0.05f * slide, follow));
             Set(scrubLoop, Mathf.Lerp(Level(scrubLoop), rough * 0.42f, follow), Mathf.Lerp(0.85f, 1.2f, fastest / 25f));
             Set(grassLoop, Mathf.Lerp(Level(grassLoop), dirt * Mathf.Clamp01(speed / 18f) * 0.7f, follow), Mathf.Lerp(0.7f, 1.3f, speed / 40f));

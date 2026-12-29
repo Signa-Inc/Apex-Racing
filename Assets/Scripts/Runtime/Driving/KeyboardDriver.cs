@@ -43,6 +43,7 @@ namespace ApexRacing
         // Стоим на старте: машина на ручнике, газ можно держать заранее.
         public bool Held { get; set; }
         public bool NoSteer { get; set; }            // драг: машина едет только прямо
+        public bool Pushing { get; private set; }    // газ нажат, а ручник и тормоз отпущены: водитель трогается
         public bool Drifting { get; private set; }
 
         // Заезд закончен: машина едет сама, клавиши её не трогают.
@@ -67,9 +68,10 @@ namespace ApexRacing
 
         public void Drive(float dt, bool gas, bool stop, float turn, bool pullHandbrake)
         {
+            Pushing = gas && !stop && !pullHandbrake && !Held;
             UpdatePedals(dt, gas, stop && !Held, pullHandbrake || Held);
             vehicle.arcade = Arcade;
-            UseAssists();
+            if (FollowOptions) UseAssists(vehicle.Spec.assists, vehicle.Assists);
             vehicle.Assists.burnout = !vehicle.Assists.tractionControl;
             if (Arcade)
             {
@@ -86,11 +88,16 @@ namespace ApexRacing
         // Помощники: выбор в параметрах важнее того, что записано в настройке машины. Проверкам без игры это не нужно.
         public bool FollowOptions { get; set; }
 
-        private void UseAssists()
+        // Стенд может считать другую машину, пока игрок ещё в гараже.
+        public static DriverAssists AssistsFor(CarSpec spec)
         {
-            if (!FollowOptions) return;
-            AssistSpec own = vehicle.Spec.assists;
-            DriverAssists now = vehicle.Assists;
+            var assists = new DriverAssists();
+            UseAssists(spec.assists, assists);
+            return assists;
+        }
+
+        private static void UseAssists(AssistSpec own, DriverAssists now)
+        {
             now.abs = Pick(GameOptions.AbsMode, own.abs);
             now.tractionControl = Pick(GameOptions.TractionMode, own.tractionControl);
             now.stability = Pick(GameOptions.StabilityMode, own.stability);

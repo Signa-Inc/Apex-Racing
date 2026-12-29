@@ -59,11 +59,15 @@ namespace ApexRacing
         private static readonly int WetId = Shader.PropertyToID("_RoadWet"), WetStepsId = Shader.PropertyToID("_RoadWetSteps");
 
         private Material sky;
+        private Color lampEmission;
+        private Color[] windowEmission;
         private bool inGarage;
         private float lampTimer;
 
         private void Awake()
         {
+            lampEmission = lampMaterial.GetColor(EmissionId);
+            windowEmission = Array.ConvertAll(windowMaterials, wall => wall.GetColor(EmissionId));
             sky = new Material(skybox);
             RenderSettings.skybox = sky;
             Current = asked = GameOptions.DayPart;
@@ -94,7 +98,15 @@ namespace ApexRacing
         public void SetStreet(bool on)
         {
             street = on;
-            Apply();
+            ApplyAmbient(inGarage ? garageLook : looks[Current]);
+        }
+
+        private void ApplyAmbient(Look look)
+        {
+            float bounce = !street || inGarage ? 1f : Night ? 1.7f : 2.1f;
+            RenderSettings.ambientSkyColor = look.ambientSky * bounce;
+            RenderSettings.ambientEquatorColor = look.ambientEquator * bounce;
+            RenderSettings.ambientGroundColor = look.ambientGround * bounce;
         }
 
         public Texture Reflection => (inGarage ? garageLook : looks[Current]).reflection;
@@ -120,10 +132,7 @@ namespace ApexRacing
             Look look = inGarage ? garageLook : looks[Current];
             sky.SetTexture(MainTexId, looks[Current].sky);
             sky.SetFloat(ExposureId, looks[Current].skyPower);
-            float bounce = !street || inGarage ? 1f : Night ? 1.7f : 2.1f;
-            RenderSettings.ambientSkyColor = look.ambientSky * bounce;
-            RenderSettings.ambientEquatorColor = look.ambientEquator * bounce;
-            RenderSettings.ambientGroundColor = look.ambientGround * bounce;
+            ApplyAmbient(look);
             RenderSettings.customReflectionTexture = look.reflection;
             RenderSettings.reflectionIntensity = look.reflectionPower;
             RenderSettings.fog = look.fogDensity > 0f;
@@ -167,17 +176,25 @@ namespace ApexRacing
         {
             lampTimer -= Time.unscaledDeltaTime;
             if (lampTimer > 0f) return;
-            lampTimer = 0.2f;
             bool on = !inGarage && looks[Current].lamps;
+            // Apply сбросит таймер при смене освещения или выходе из гаража.
+            lampTimer = on ? 0.2f : float.PositiveInfinity;
             float reach = GameOptions.LampReach;
             Vector3 center = view.position + view.forward * (reach * 0.4f);
             foreach (Light lamp in trackLamps)
-                lamp.enabled = on && (lamp.transform.position - center).sqrMagnitude < reach * reach;
+            {
+                bool lightOn = on && (lamp.transform.position - center).sqrMagnitude < reach * reach;
+                if (lamp.enabled != lightOn) lamp.enabled = lightOn;
+            }
         }
 
         private void OnDestroy()
         {
             GameOptions.Changed -= Follow;
+            if (lampMaterial != null) lampMaterial.SetColor(EmissionId, lampEmission);
+            for (int i = 0; i < windowEmission.Length; i++)
+                if (windowMaterials[i] != null) windowMaterials[i].SetColor(EmissionId, windowEmission[i]);
+            if (RenderSettings.skybox == sky) RenderSettings.skybox = skybox;
             if (sky != null) Destroy(sky);
         }
     }

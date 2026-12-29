@@ -1,38 +1,30 @@
 // FullLock.exe: тот же запускающий файл, что делает Unity (Source\WindowsPlayer\WindowsPlayer\Main.cpp),
 // плюс загрузка, которая начинается сразу, пока движок ещё не поднялся.
 //
-// Загрузка — это драг-заезд, снятый в самой игре: <игра>_Data\StreamingAssets\Loading\drag.mp4,
-// рядом drag.txt — сколько метров проехал лидер на каждом кадре. Положение в ролике и есть ход загрузки.
-// Когда игра нарисовала свой мир, она шлёт этому окну WM_CLOSE (LoadingScreen.cs): машины доезжают
-// до финиша, экран темнеет, окно закрывается — и игра проявляет гараж из той же темноты.
+// Загрузка — это гонка, которая рисуется на ходу (Race.cpp) из машин и обочины самой игры
+// (<игра>_Data\StreamingAssets\Loading): она не зависит от того, сколько грузится.
+// Когда игра нарисовала свой мир, она шлёт этому окну WM_CLOSE (LoadingScreen.cs): впереди появляются
+// ворота финиша, машины проезжают их, экран темнеет, окно закрывается — и игра проявляет гараж из той же темноты.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <objbase.h>
 #include <shlobj.h>
-#include <mfapi.h>
-#include <mfidl.h>
-#include <mfreadwrite.h>
-#include <d3d11.h>
-#include <d3d10.h>
+#include <shellapi.h>
 #include <algorithm>
-#include <cmath>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
+
+#include "Race.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "ole32.lib")
-#pragma comment(lib, "msimg32.lib")
-#pragma comment(lib, "mfplat.lib")
-#pragma comment(lib, "mfreadwrite.lib")
-#pragma comment(lib, "mfuuid.lib")
-#pragma comment(lib, "delayimp.lib")
-#pragma comment(lib, "d3d11.lib")
 
 extern "C"
 {
@@ -48,9 +40,8 @@ static const wchar_t* ClassName = L"ApexLoading";
 static const wchar_t* GameKey = L"Software\\SignaInc\\Full Lock";      // там же, где настройки самой игры
 static const wchar_t* OldKey = L"Software\\SignaInc\\Apex Racing";
 static const double GiveUp = 40.0;       // с: игра не отозвалась — окно не должно висеть поверх всего
-static const double Distance = 402.34;   // м, четверть мили
-static const double FilmRate = 60.0;
-static const COLORREF Ink = RGB(14, 15, 17), Paper = RGB(236, 233, 226), Accent = RGB(255, 84, 33), Track = RGB(96, 96, 96);
+static const double Longest = 5.0;       // с после сигнала игры: дольше финиш не тянем
+static const COLORREF Ink = RGB(14, 15, 17), Paper = RGB(236, 233, 226);
 
 // ───────────── перенос сохранений после смены названия ─────────────
 
@@ -92,20 +83,6 @@ static void MoveSaves()
     RegCloseKey(now);
 }
 
-// Сколько грузилось в прошлый раз: по этому числу машины распределяют дистанцию.
-static double ReadExpected()
-{
-    DWORD ms = 0, size = sizeof ms;
-    RegGetValueW(HKEY_CURRENT_USER, GameKey, L"LauncherLoadMs", RRF_RT_REG_DWORD, nullptr, &ms, &size);
-    return ms ? std::min(std::max(ms / 1000.0, 3.0), 20.0) : 8.0;
-}
-
-static void WriteExpected(double seconds)
-{
-    DWORD ms = (DWORD)(seconds * 1000.0);
-    RegSetKeyValueW(HKEY_CURRENT_USER, GameKey, L"LauncherLoadMs", REG_DWORD, &ms, sizeof ms);
-}
-
 // Подсказку игра записала в прошлый раз (LoadingScreen.cs): клавиши в ней те, что выбрал игрок.
 static std::wstring PickTip()
 {
@@ -129,309 +106,75 @@ static std::wstring PickTip()
     return tips.empty() ? L"" : tips[(size_t)(now.QuadPart % tips.size())];
 }
 
-// ───────────── ролик ─────────────
+// ───────────── что выбрано у игрока ─────────────
 
-// Распаковку берёт на себя видеокарта: процессор в это время нужен движку. Не вышло — распакуем процессором.
-static IMFDXGIDeviceManager* GraphicsDecoder()
+// Настройки игры (PlayerPrefs) лежат в реестре как name_h<хеш>: ищем по началу имени.
+static std::wstring Pref(const wchar_t* name)
 {
-    ID3D11Device* device = nullptr;
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_VIDEO_SUPPORT | D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, nullptr))) return nullptr;
-    ID3D10Multithread* guard = nullptr;
-    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&guard))))
+    HKEY key;
+    std::wstring result;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, GameKey, 0, KEY_READ, &key) != ERROR_SUCCESS) return result;
+    std::wstring start = std::wstring(name) + L"_h";
+    wchar_t found[256];
+    BYTE data[256];
+    for (DWORD i = 0;; i++)
     {
-        guard->SetMultithreadProtected(TRUE);
-        guard->Release();
+        DWORD length = 256, size = sizeof data - 1, type = 0;
+        LSTATUS status = RegEnumValueW(key, i, found, &length, nullptr, &type, data, &size);
+        if (status == ERROR_NO_MORE_ITEMS) break;
+        if (status != ERROR_SUCCESS || type != REG_BINARY || wcsncmp(found, start.c_str(), start.size()) != 0) continue;
+        data[size] = 0;
+        wchar_t wide[256];
+        if (MultiByteToWideChar(CP_UTF8, 0, (const char*)data, -1, wide, 256) > 0) result = wide;
+        break;
     }
-    IMFDXGIDeviceManager* manager = nullptr;
-    UINT token = 0;
-    if (FAILED(MFCreateDXGIDeviceManager(&token, &manager)) || FAILED(manager->ResetDevice(device, token)))
-    {
-        if (manager) manager->Release();
-        manager = nullptr;
-    }
-    device->Release();
-    return manager;
+    RegCloseKey(key);
+    return result;
 }
 
-struct Film
+// Цвета машины игра записала в прошлый раз (LoadingScreen.cs): тринадцать чисел в строку.
+static void ReadLook(RaceSetup& setup)
 {
-    IMFSourceReader* reader = nullptr;
-    int width = 0, height = 0, stride = 0;      // видимый кадр и ширина строки в буфере
-    double length = 0.0, at = -1.0;             // с
-    bool ended = false;
-    std::vector<BYTE> pixels;                   // сверху вниз, BGRX
-    std::vector<float> meters;
-
-    bool Open(const std::wstring& folder)
+    setup.paint[0] = -1.0f;
+    setup.wing = true;
+    FILE* file = nullptr;
+    fs::path path = Known(FOLDERID_LocalAppDataLow) / L"SignaInc" / L"Full Lock" / L"loading.txt";
+    if (_wfopen_s(&file, path.c_str(), L"r") != 0 || !file) return;
+    float v[11];
+    int got = 0;
+    while (got < 11 && fscanf_s(file, "%f", &v[got]) == 1) got++;
+    fclose(file);
+    if (got < 11) return;
+    for (int i = 0; i < 3; i++)
     {
-        // Media Foundation есть не во всех сборках Windows (N-редакции): без неё останется тёмный экран с полосой.
-        if (!LoadLibraryW(L"mfplat.dll") || !LoadLibraryW(L"mfreadwrite.dll")) return false;
-        if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return false;
-        IMFDXGIDeviceManager* graphics = GraphicsDecoder();
-        IMFAttributes* options = nullptr;
-        MFCreateAttributes(&options, 2);
-        if (graphics)
-        {
-            options->SetUnknown(MF_SOURCE_READER_D3D_MANAGER, graphics);
-            options->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
-        }
-        else options->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);
-        HRESULT opened = MFCreateSourceReaderFromURL((folder + L"drag.mp4").c_str(), options, &reader);
-        options->Release();
-        if (graphics) graphics->Release();
-        if (FAILED(opened)) return false;
-
-        IMFMediaType* wanted = nullptr;
-        MFCreateMediaType(&wanted);
-        wanted->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        wanted->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-        HRESULT set = reader->SetCurrentMediaType((DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, wanted);
-        wanted->Release();
-        IMFMediaType* actual = nullptr;
-        if (FAILED(set) || FAILED(reader->GetCurrentMediaType((DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, &actual))) return false;
-        UINT32 w = 0, h = 0;
-        MFGetAttributeSize(actual, MF_MT_FRAME_SIZE, &w, &h);
-        stride = (int)w;
-        width = (int)w;
-        height = (int)h;
-        MFVideoArea shown = {};
-        if (SUCCEEDED(actual->GetBlob(MF_MT_MINIMUM_DISPLAY_APERTURE, (UINT8*)&shown, sizeof shown, nullptr)) && shown.Area.cx > 0)
-        {
-            width = shown.Area.cx;
-            height = shown.Area.cy;
-        }
-        actual->Release();
-
-        PROPVARIANT duration;
-        PropVariantInit(&duration);
-        if (SUCCEEDED(reader->GetPresentationAttribute((DWORD)MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &duration)))
-            length = duration.uhVal.QuadPart / 1e7;
-        PropVariantClear(&duration);
-
-        FILE* list = nullptr;
-        if (_wfopen_s(&list, (folder + L"drag.txt").c_str(), L"r") == 0 && list)
-        {
-            float value;
-            while (fscanf_s(list, "%f", &value) == 1) meters.push_back(value);
-            fclose(list);
-        }
-        pixels.assign((size_t)width * height * 4, 0);
-        return length > 0.0 && !meters.empty();
+        setup.paint[i] = v[i];
+        setup.second[i] = v[3 + i];
+        setup.rims[i] = v[6 + i];
     }
+    setup.livery = v[9] > 0.5f;
+    setup.wing = v[10] > 0.5f;
+}
 
-    // Читает кадры по порядку до нужного времени; пропущенные не копируются.
-    void Seek(double time)
-    {
-        IMFSample* latest = nullptr;
-        while (!ended && at < time)
-        {
-            DWORD flags = 0;
-            LONGLONG stamp = 0;
-            IMFSample* sample = nullptr;
-            if (FAILED(reader->ReadSample((DWORD)MF_SOURCE_READER_FIRST_VIDEO_STREAM, 0, nullptr, &flags, &stamp, &sample))) ended = true;
-            if (flags & MF_SOURCE_READERF_ENDOFSTREAM) ended = true;
-            if (!sample) continue;
-            if (latest) latest->Release();
-            latest = sample;
-            at = stamp / 1e7;
-        }
-        if (latest)
-        {
-            Copy(latest);
-            latest->Release();
-        }
-    }
-
-    void Copy(IMFSample* sample)
-    {
-        IMFMediaBuffer* buffer = nullptr;
-        if (FAILED(sample->ConvertToContiguousBuffer(&buffer))) return;
-        IMF2DBuffer* flat = nullptr;
-        BYTE* first = nullptr;
-        LONG pitch = 0;
-        if (SUCCEEDED(buffer->QueryInterface(IID_PPV_ARGS(&flat))) && SUCCEEDED(flat->Lock2D(&first, &pitch)))
-        {
-            for (int y = 0; y < height; y++) memcpy(&pixels[(size_t)y * width * 4], first + (ptrdiff_t)y * pitch, (size_t)width * 4);
-            flat->Unlock2D();
-        }
-        if (flat) flat->Release();
-        buffer->Release();
-    }
-
-    float MetersAt(double time) const
-    {
-        if (meters.empty()) return 0.0f;
-        size_t index = (size_t)std::max(0.0, time * FilmRate);
-        return meters[std::min(index, meters.size() - 1)];
-    }
-
-    // Когда лидер пересекает финиш.
-    double LineTime() const
-    {
-        for (size_t i = 0; i < meters.size(); i++)
-            if (meters[i] >= Distance - 0.5) return i / FilmRate;
-        return length;
-    }
-};
+static std::wstring LoadingFolder()
+{
+    wchar_t path[MAX_PATH];
+    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring folder(path);
+    return folder.substr(0, folder.rfind(L'.')) + L"_Data\\StreamingAssets\\Loading\\";
+}
 
 // ───────────── окно ─────────────
 
-static Film film;
-static bool filmed, ready;
-static double position, line = 1.0, expected = 8.0;
-static std::wstring tip;
-static LARGE_INTEGER began, last, frequency, signalled;
+enum class Screen { Loading, Running, Plain, Done };
+static std::atomic<Screen> screen{ Screen::Loading };
+static std::atomic<bool> ready{ false }, stop{ false };
+static LARGE_INTEGER began, frequency, signalled;
 
 static double Since(const LARGE_INTEGER& from)
 {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     return (now.QuadPart - from.QuadPart) / (double)frequency.QuadPart;
-}
-
-static void Fill(HDC target, int left, int top, int right, int bottom, COLORREF color)
-{
-    RECT area = { left, top, right, bottom };
-    SetDCBrushColor(target, color);
-    FillRect(target, &area, (HBRUSH)GetStockObject(DC_BRUSH));
-}
-
-// Затемнение поверх прямоугольника: однотонный пиксель, растянутый с прозрачностью.
-static void Shade(HDC target, const RECT& area, BYTE alpha)
-{
-    static HDC dot;
-    if (!dot)
-    {
-        dot = CreateCompatibleDC(target);
-        SelectObject(dot, CreateCompatibleBitmap(target, 1, 1));
-        SetPixel(dot, 0, 0, Ink);
-    }
-    BLENDFUNCTION blend = { AC_SRC_OVER, 0, alpha, 0 };
-    AlphaBlend(target, area.left, area.top, area.right - area.left, area.bottom - area.top, dot, 0, 0, 1, 1, blend);
-}
-
-static HFONT Face(int size, int weight, bool slanted)
-{
-    return CreateFontW(-size, 0, 0, 0, weight, slanted, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-}
-
-static void Write(HDC target, HFONT font, const wchar_t* text, int x, int y, UINT align, COLORREF color)
-{
-    SelectObject(target, font);
-    SetTextColor(target, color);
-    SetTextAlign(target, align | TA_BASELINE);
-    TextOutW(target, x, y, text, (int)wcslen(text));
-}
-
-static double Dark()
-{
-    if (!ready) return 0.0;
-    double end = filmed ? std::min(film.length, line + 0.7) : line + 0.35;
-    return std::min(std::max((position - (end - 0.4)) / 0.4, 0.0), 1.0);
-}
-
-static void Draw(HWND window, HDC target)
-{
-    RECT area;
-    GetClientRect(window, &area);
-    int width = area.right, height = area.bottom;
-    static HDC back;
-    if (!back)
-    {
-        back = CreateCompatibleDC(target);
-        SelectObject(back, CreateCompatibleBitmap(target, width, height));
-        SetBkMode(back, TRANSPARENT);
-    }
-    Fill(back, 0, 0, width, height, Ink);
-
-    // Кадр вписан целиком, как вид самой игры: на экране 16:10 сверху и снизу остаются поля.
-    int w = width, h = width * 9 / 16;
-    if (h > height) { h = height; w = height * 16 / 9; }
-    int left = (width - w) / 2, top = (height - h) / 2;
-    float unit = h / 1080.0f;
-    if (filmed && film.at >= 0.0)
-    {
-        BITMAPINFO info = {};
-        info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-        info.bmiHeader.biWidth = film.width;
-        info.bmiHeader.biHeight = -film.height;
-        info.bmiHeader.biPlanes = 1;
-        info.bmiHeader.biBitCount = 32;
-        SetStretchBltMode(back, w < film.width ? HALFTONE : COLORONCOLOR);
-        StretchDIBits(back, left, top, w, h, 0, 0, film.width, film.height, film.pixels.data(), &info, DIB_RGB_COLORS, SRCCOPY);
-    }
-    // Подложка под подписи: три ступени, чтобы край не резал глаз.
-    for (int step = 0; step < 3; step++)
-    {
-        RECT band = { left, top + h - (int)((210 - step * 40) * unit), left + w, top + h };
-        Shade(back, band, 60);
-    }
-
-    double done = filmed ? film.MetersAt(position) / Distance : position / line;
-    done = std::min(std::max(done, 0.0), 1.0);
-    int x0 = left + (int)(64 * unit), x1 = left + w - (int)(64 * unit), y = top + h - (int)(58 * unit), thick = std::max(3, (int)(6 * unit));
-    Fill(back, x0, y, x1, y + thick, Track);
-    Fill(back, x0, y, x0 + (int)((x1 - x0) * done), y + thick, Accent);
-    int square = std::max(3, (int)(9 * unit));
-    for (int column = 0; column < 2; column++)
-        for (int row = 0; row < 4; row++)
-            if ((column + row) % 2 == 0)
-                Fill(back, x1 + column * square, y + thick / 2 - 2 * square + row * square, x1 + (column + 1) * square, y + thick / 2 - 2 * square + (row + 1) * square, Paper);
-
-    static HFONT title = Face((int)(64 * unit), FW_BOLD, true), number = Face((int)(48 * unit), FW_SEMIBOLD, true);
-    Write(back, title, L"Full Lock", x0, y - (int)(22 * unit), TA_LEFT, Paper);
-    wchar_t text[32];
-    if (done >= 0.999) wcscpy_s(text, L"Финиш");
-    else swprintf_s(text, L"%d из 402 м", (int)(done * Distance));
-    Write(back, number, text, x1, y - (int)(22 * unit), TA_RIGHT, done >= 0.999 ? Accent : Paper);
-
-    if (!tip.empty())
-    {
-        static HFONT hint = Face((int)(26 * unit), FW_NORMAL, false);
-        SIZE size;
-        SelectObject(back, hint);
-        GetTextExtentPoint32W(back, tip.c_str(), (int)tip.size(), &size);
-        RECT plate = { left + (int)(48 * unit), top + (int)(40 * unit), left + (int)(48 * unit) + size.cx + (int)(32 * unit), top + (int)(40 * unit) + size.cy + (int)(20 * unit) };
-        Shade(back, plate, 170);
-        SetTextColor(back, Paper);
-        SetTextAlign(back, TA_LEFT | TA_TOP);
-        TextOutW(back, plate.left + (int)(16 * unit), plate.top + (int)(10 * unit), tip.c_str(), (int)tip.size());
-    }
-
-    double dark = Dark();
-    if (dark > 0.0)
-    {
-        RECT all = { 0, 0, width, height };
-        Shade(back, all, (BYTE)(dark * 255));
-    }
-    BitBlt(target, 0, 0, width, height, back, 0, 0, SRCCOPY);
-}
-
-static void Step(HWND window)
-{
-    double now = Since(began), dt = std::min(Since(last), 0.1);
-    QueryPerformanceCounter(&last);
-    double hold = std::max(line - 1.0, 0.0);
-    if (!ready)
-    {
-        // Пока игра грузится, до финиша не доезжаем: чем дольше тянется, тем медленнее едем.
-        double u = now / expected;
-        double part = u < 0.85 ? u : 0.85 + 0.15 * (1.0 - std::exp(-(u - 0.85) / 0.15));
-        position = std::max(position, (filmed ? hold : line * 0.92) * part);
-        if (now > GiveUp) { DestroyWindow(window); return; }
-    }
-    else
-    {
-        // Далеко до финиша — долетаем быстрее, но сам финиш идёт с обычной скоростью.
-        double rate = position < line - 0.3 ? std::min(std::max((line - 0.3 - position) / 0.8, 2.5), 5.0) : 1.0;
-        position += dt * rate;
-        double end = filmed ? std::min(film.length, line + 0.7) : line + 0.35;
-        if (position >= end || Since(signalled) > 4.0) { DestroyWindow(window); return; }      // ролик подтормаживает — не держим игрока
-    }
-    if (filmed) film.Seek(position);
-    InvalidateRect(window, nullptr, FALSE);
 }
 
 static BOOL CALLBACK FindGame(HWND window, LPARAM found)
@@ -444,6 +187,33 @@ static BOOL CALLBACK FindGame(HWND window, LPARAM found)
     return FALSE;
 }
 
+// Без видеокарты или файлов остаётся тёмный экран с названием.
+static void Plain(HWND window, HDC target)
+{
+    RECT area;
+    GetClientRect(window, &area);
+    SetDCBrushColor(target, Ink);
+    FillRect(target, &area, (HBRUSH)GetStockObject(DC_BRUSH));
+    int size = area.bottom / 14;
+    HFONT font = CreateFontW(-size, 0, 0, 0, FW_BOLD, TRUE, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+        ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    HGDIOBJ old = SelectObject(target, font);
+    SetBkMode(target, TRANSPARENT);
+    SetTextColor(target, Paper);
+    DrawTextW(target, L"Full Lock", -1, &area, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(target, old);
+    DeleteObject(font);
+}
+
+// Клавиатуру отдаём игре: без неё Unity стоит на паузе.
+static void FocusGame(HWND window)
+{
+    if (GetForegroundWindow() != window) return;
+    HWND game = nullptr;
+    EnumWindows(FindGame, (LPARAM)&game);
+    if (game && IsWindowVisible(game)) SetForegroundWindow(game);
+}
+
 static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     switch (message)
@@ -453,26 +223,15 @@ static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM w, LPARAM l)
     {
         PAINTSTRUCT paint;
         HDC dc = BeginPaint(window, &paint);
-        Draw(window, dc);
+        if (screen != Screen::Running) Plain(window, dc);
         EndPaint(window, &paint);
         return 0;
     }
-    case WM_TIMER:
-        // Окно игры появилось под нашим — клавиатуру отдаём ему: без неё Unity стоит на паузе (runInBackground выключен).
-        if (GetForegroundWindow() == window)
-        {
-            HWND game = nullptr;
-            EnumWindows(FindGame, (LPARAM)&game);
-            if (game && IsWindowVisible(game)) SetForegroundWindow(game);
-        }
-        Step(window);
-        return 0;
-    case WM_CLOSE:             // игра готова: доезжаем до финиша и закрываемся сами
+    case WM_CLOSE:             // игра готова: впереди ворота финиша, после них закрываемся сами
         if (!ready)
         {
             ready = true;
             QueryPerformanceCounter(&signalled);
-            WriteExpected(Since(began));
         }
         return 0;
     case WM_ACTIVATEAPP:       // свернул или переключился — не лезем поверх чужих окон
@@ -485,17 +244,55 @@ static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM w, LPARAM l)
     return DefWindowProcW(window, message, w, l);
 }
 
-static std::wstring FilmFolder()
+static RaceSetup Setup()
 {
-    wchar_t path[MAX_PATH];
-    GetModuleFileNameW(nullptr, path, MAX_PATH);
-    std::wstring folder(path);
-    return folder.substr(0, folder.rfind(L'.')) + L"_Data\\StreamingAssets\\Loading\\";
+    RaceSetup setup = {};
+    setup.folder = LoadingFolder();
+    setup.car = Pref(L"car");
+    setup.tip = PickTip();
+    ReadLook(setup);
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    setup.seed = (unsigned)now.QuadPart;
+    return setup;
 }
 
+// Только этот поток обращается к гонке и видеокарте.
+static DWORD WINAPI RenderSplash(LPVOID param)
+{
+    HWND window = (HWND)param;
+    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    try
+    {
+        RaceSetup setup = Setup();
+        if (!stop && RaceStart(window, setup))
+        {
+            screen = Screen::Running;
+            LARGE_INTEGER last;
+            QueryPerformanceCounter(&last);
+            while (!stop)
+            {
+                if (ready) RaceFinish();
+                double dt = Since(last);
+                QueryPerformanceCounter(&last);
+                if (!RaceFrame(dt)) break;
+            }
+            screen = Screen::Done;
+        }
+        else screen = Screen::Plain;
+    }
+    catch (const std::exception&)
+    {
+        screen = Screen::Plain;
+    }
+    RaceStop();
+    if (SUCCEEDED(com)) CoUninitialize();
+    return 0;
+}
+
+// Сторож сам владеет окном и закрывает его, даже если загрузка или Present встали.
 static DWORD WINAPI Splash(LPVOID)
 {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     HINSTANCE instance = GetModuleHandleW(nullptr);
     WNDCLASSW kind = {};
     kind.lpfnWndProc = Proc;
@@ -503,31 +300,78 @@ static DWORD WINAPI Splash(LPVOID)
     kind.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     kind.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(103));
     kind.lpszClassName = ClassName;
+    kind.hbrBackground = CreateSolidBrush(Ink);
     RegisterClassW(&kind);
     HWND window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_APPWINDOW, ClassName, L"Full Lock", WS_POPUP,
         0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), nullptr, nullptr, instance, nullptr);
+    if (!window) return 0;
     ShowWindow(window, SW_SHOW);
-    HDC first = GetDC(window);          // сначала тёмный экран, ролик открывается чуть дольше
-    Fill(first, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), Ink);
+    HDC first = GetDC(window);          // сначала тёмный экран с названием, гонка открывается чуть дольше
+    Plain(window, first);
     ReleaseDC(window, first);
 
-    expected = ReadExpected();
-    tip = PickTip();
-    filmed = film.Open(FilmFolder());
-    line = filmed ? film.LineTime() : expected;
-    if (filmed) film.Seek(0.0);
-    QueryPerformanceCounter(&last);
-    UpdateWindow(window);
-    SetTimer(window, 1, 15, nullptr);
+    HANDLE render = CreateThread(nullptr, 0, RenderSplash, window, 0, nullptr);
+    if (render) CloseHandle(render);
+    else screen = Screen::Plain;
 
-    MSG message;
-    while (GetMessageW(&message, nullptr, 0, 0) > 0)
+    MSG message = {};
+    bool plain = false;
+    while (Since(began) < GiveUp)
     {
-        TranslateMessage(&message);
-        DispatchMessageW(&message);
+        Screen state = screen.load();
+        if (state == Screen::Done || (ready && Since(signalled) >= (state == Screen::Plain ? 0.3 : Longest))) break;
+        if (state == Screen::Plain && !plain)
+        {
+            plain = true;
+            InvalidateRect(window, nullptr, FALSE);
+        }
+        if (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+        {
+            if (message.message == WM_QUIT) break;
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+            continue;
+        }
+        FocusGame(window);
+        MsgWaitForMultipleObjects(0, nullptr, FALSE, 15, QS_ALLINPUT);
     }
-    if (film.reader) film.reader->Release();
-    CoUninitialize();
+    stop = true;
+    ShowWindow(window, SW_HIDE);
+    DestroyWindow(window);
+    return 0;
+}
+
+// Проверка без экрана: заезд считается в невидимом окне, кадры пишутся в PNG.
+//   FullLock.exe -loadshot <папка> [машина]
+static int Shots(const wchar_t* folder, const wchar_t* car)
+{
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    WNDCLASSW kind = {};
+    kind.lpfnWndProc = DefWindowProcW;
+    kind.hInstance = GetModuleHandleW(nullptr);
+    kind.lpszClassName = L"ApexShots";
+    RegisterClassW(&kind);
+    HWND window = CreateWindowExW(0, kind.lpszClassName, L"", WS_POPUP, 0, 0, 1920, 1080, nullptr, nullptr, kind.hInstance, nullptr);
+    RaceSetup setup = Setup();
+    if (car) setup.car = car;
+    setup.seed = 7;
+    if (!RaceStart(window, setup)) return 2;
+    CreateDirectoryW(folder, nullptr);
+    double clock = 0.0, finished = -1.0;
+    int shot = 0;
+    for (int frame = 0; frame < 60 * 14; frame++)
+    {
+        if (finished < 0.0 && clock >= 9.0) { RaceFinish(); finished = clock; }
+        if (!RaceFrame(1.0 / 60.0)) break;
+        clock += 1.0 / 60.0;
+        if (frame % 30 == 15)
+        {
+            wchar_t name[MAX_PATH];
+            swprintf_s(name, L"%s\\load%02d.png", folder, shot++);
+            RaceShot(name);
+        }
+    }
+    RaceStop();
     return 0;
 }
 
@@ -535,12 +379,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR commandLine, int show)
 {
     QueryPerformanceFrequency(&frequency);
     QueryPerformanceCounter(&began);
-    last = began;
-    if (!wcsstr(commandLine, L"-batchmode") && !wcsstr(commandLine, L"-nographics"))
+    int count = 0;
+    LPWSTR* words = CommandLineToArgvW(GetCommandLineW(), &count);
+    for (int i = 1; words && i + 1 < count; i++)
+        if (wcscmp(words[i], L"-loadshot") == 0) return Shots(words[i + 1], i + 2 < count ? words[i + 2] : nullptr);
+    // Те же проверки, что в DemoRun.Modes: они не посылают WM_CLOSE.
+    const wchar_t* modes[] = { L"-demo", L"-capture", L"-keytest", L"-gputest", L"-benchmark", L"-garagetest",
+        L"-laps", L"-drift", L"-look", L"-menutest", L"-racetest", L"-script", L"-perf", L"-loadingshot" };
+    bool automatic = false, batch = false;
+    for (int i = 1; words && i < count; i++)
+    {
+        if (!_wcsicmp(words[i], L"-batchmode") || !_wcsicmp(words[i], L"-nographics")) batch = true;
+        for (const wchar_t* mode : modes) if (!_wcsicmp(words[i], mode)) automatic = true;
+    }
+    LocalFree(words);
+    if (!batch)
     {
         MoveSaves();
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        CloseHandle(CreateThread(nullptr, 0, Splash, nullptr, 0, nullptr));
+        if (!automatic)
+            if (HANDLE splash = CreateThread(nullptr, 0, Splash, nullptr, 0, nullptr)) CloseHandle(splash);
     }
     // UnityPlayer.dll грузим уже после окна: она большая.
     typedef int (*UnityMain)(HINSTANCE, LPCWSTR, LPWSTR, int);

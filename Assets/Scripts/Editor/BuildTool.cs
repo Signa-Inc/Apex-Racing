@@ -15,7 +15,8 @@ namespace ApexRacing.EditorTools
     //   Unity.exe -batchmode -quit -projectPath <путь> -executeMethod ApexRacing.EditorTools.BuildTool.BuildFromCommandLine
     public static partial class BuildTool
     {
-        private const string OutputPath = "Builds/Windows/FullLock.exe";
+        // -out <путь к exe> — собрать в другую папку: например, пока игра из Builds/Windows запущена.
+        private static string OutputPath = "Builds/Windows/FullLock.exe";
 
         [MenuItem("Tools/Apex Racing/Apply Project Settings")]
         public static void ApplyProjectSettings()
@@ -57,7 +58,10 @@ namespace ApexRacing.EditorTools
         public static void BuildFromCommandLine()
         {
             if (Environment.GetCommandLineArgs().Contains("-rebuildScene")) ProvingGroundBuilder.Build();
-            bool release = Environment.GetCommandLineArgs().Contains("-release");
+            string[] args = Environment.GetCommandLineArgs();
+            int place = Array.IndexOf(args, "-out");
+            if (place >= 0) OutputPath = args[place + 1];
+            bool release = args.Contains("-release");
             bool succeeded = Build(release ? ScriptingImplementation.IL2CPP : ScriptingImplementation.Mono2x);
             EditorApplication.Exit(succeeded ? 0 : 1);
         }
@@ -66,6 +70,10 @@ namespace ApexRacing.EditorTools
         {
             ApplyProjectSettings();
             SlimAssets.Apply();
+            // -launcher: своя заставка вместо окна Unity. Пока только по просьбе: Защитник Windows принимает такой exe за угрозу (PLAN.md).
+            bool launcher = Environment.GetCommandLineArgs().Contains("-launcher");
+            if (launcher) LoadingExport.Run();              // машины и обочина для гонки на экране загрузки
+            else UnityEditor.AssetDatabase.DeleteAsset(LoadingExport.Folder);
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, backend);
 
             var options = new BuildPlayerOptions
@@ -79,7 +87,7 @@ namespace ApexRacing.EditorTools
             BuildReport report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"[BUILD] {report.summary.result}, errors: {report.summary.totalErrors}, size: {report.summary.totalSize / 1048576} MB");
             if (report.summary.result != BuildResult.Succeeded) return false;
-            UseLauncher();
+            if (launcher) UseLauncher();
             // Замер FPS двойным щелчком, без командной строки.
             System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(OutputPath), "Benchmark FPS.bat"),
                 "@echo off\r\ncd /d \"%~dp0\"\r\nstart \"\" /wait FullLock.exe -benchmark\r\ntype benchmark.txt\r\npause\r\n");

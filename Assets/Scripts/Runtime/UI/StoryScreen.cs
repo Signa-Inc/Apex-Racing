@@ -30,10 +30,13 @@ namespace ApexRacing
 
         private readonly GameSession session;
         private readonly Font numberFont;
-        private readonly VisualElement sheet, body, left, right, portrait, facts, oddsLine, oddsBar, tabLine;
+        private readonly VisualElement sheet, bar, body, left, right, portrait, facts, oddsLine, oddsBar, tabLine, stage;
+        private static readonly Color Veil = new Color(0.03f, 0.032f, 0.036f, 0.86f);
+        private Color dim;                              // пелена поверх гаража на остальных вкладках
+        private bool previewing;                        // в гараже стоит машина, на которую смотрят, а не та, на которой едут
         private readonly ScrollView list;
         private readonly Label title, place, money, caption, who, about, forecast, oddsTitle, oddsValue;
-        private readonly PlateButton go, back;
+        private readonly PlateButton go, back, shop;
         private readonly BigRow[] tabs = new BigRow[TabNames.Length];
         private readonly StoryTalk talk;
         private readonly List<Row> rows = new List<Row>();
@@ -54,8 +57,13 @@ namespace ApexRacing
             sheet = PanelSheet.Create(this);
             sheet.style.flexDirection = FlexDirection.Column;
 
+            dim = style.backgroundColor.value;
+            bar = new VisualElement();
+            bar.style.flexShrink = 0f;
+            sheet.Add(bar);
+
             // Шапка: глава и деньги.
-            VisualElement head = PanelSheet.Line(sheet);
+            VisualElement head = PanelSheet.Line(bar);
             head.style.marginBottom = 12f;
             var names = new VisualElement();
             names.style.flexGrow = 1f;
@@ -77,7 +85,7 @@ namespace ApexRacing
             purse.Add(money);
             purse.Add(Text("на счету", 18f, Soft));
 
-            tabLine = PanelSheet.Line(sheet);
+            tabLine = PanelSheet.Line(bar);
             tabLine.style.marginBottom = 16f;
             tabLine.style.marginLeft = -12f;
             for (int i = 0; i < tabs.Length; i++)
@@ -99,6 +107,18 @@ namespace ApexRacing
             list.style.flexGrow = 1f;
             list.style.minHeight = 0f;
             left.Add(list);
+
+            // Свободное место в середине: там стоит машина, перетаскиванием её крутят.
+            stage = new VisualElement { name = "story-stage" };
+            stage.RegisterCallback<PointerDownEvent>(e => stage.CapturePointer(e.pointerId));
+            stage.RegisterCallback<PointerUpEvent>(e => stage.ReleasePointer(e.pointerId));
+            stage.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                if (stage.HasPointerCapture(e.pointerId)) session.chaseCamera.Orbit(e.deltaPosition.x * 0.25f, e.deltaPosition.y * 0.15f, 0f);
+            });
+            stage.RegisterCallback<WheelEvent>(e => session.chaseCamera.Orbit(0f, 0f, Mathf.Clamp(e.delta.y, -3f, 3f) * 0.04f));
+            stage.RegisterCallback<GeometryChangedEvent>(e => FrameCar());
+            body.Add(stage);
 
             right = new VisualElement();
             right.style.flexShrink = 0f;
@@ -160,6 +180,11 @@ namespace ApexRacing
             forecast.style.whiteSpace = WhiteSpace.Normal;
             forecast.style.marginTop = 8f;
             right.Add(forecast);
+            shop = new PlateButton("В мастерскую", () => Show(Tab.Parts), false, 56f) { name = "story-shop" };
+            shop.style.alignSelf = Align.FlexStart;
+            shop.style.marginTop = 8f;
+            shop.style.marginLeft = -12f;
+            right.Add(shop);
 
             VisualElement buttons = PanelSheet.Line(right);
             buttons.style.marginTop = 24f;
@@ -177,20 +202,53 @@ namespace ApexRacing
         }
 
         // Широкий экран: условия справа от списка. Вертикальный: под ним.
+        // На вкладке машин между списком и условиями стоит сама машина: пелену убираем, а под текст кладём плашки.
         private void Arrange(Vector2 size)
         {
             if (!(size.x > 1f && size.y > 1f)) return;
-            bool wide = size.x > size.y && size.x >= Wide;
+            bool wide = size.x > size.y && size.x >= Wide, view = tab == Tab.Cars;
             body.style.flexDirection = wide ? FlexDirection.Row : FlexDirection.Column;
-            left.style.width = wide ? Length.Percent(56f) : Length.Percent(100f);
+            left.style.width = wide ? Length.Percent(view ? 36f : 56f) : Length.Percent(100f);
             left.style.flexGrow = wide ? 0f : 1f;
             left.style.flexShrink = 1f;
-            right.style.width = wide ? Length.Percent(40f) : StyleKeyword.Auto;
-            right.style.marginLeft = wide ? Length.Percent(4f) : PanelSheet.Inset;
-            right.style.marginTop = wide ? 0f : 24f;
+            right.style.width = wide ? Length.Percent(view ? 31f : 40f) : StyleKeyword.Auto;
+            right.style.marginLeft = wide ? Length.Percent(view ? 0f : 4f) : view ? 0f : PanelSheet.Inset;
+            right.style.marginTop = wide ? 0f : view ? 12f : 24f;
             title.style.fontSize = size.x > size.y ? 76f : 58f;      // в узком экране рядом стоят деньги, длинное название иначе обрезается
             float face = wide ? 200f : 150f;
             portrait.style.width = portrait.style.height = face;
+
+            stage.style.display = view ? DisplayStyle.Flex : DisplayStyle.None;
+            stage.style.flexGrow = wide ? 1f : 0f;
+            stage.style.height = wide ? StyleKeyword.Auto : Length.Percent(30f);
+            stage.style.flexShrink = 0f;
+            // В узком экране машина сверху, под ней список.
+            if (wide) stage.PlaceBehind(right);
+            else stage.SendToBack();
+            style.backgroundColor = view ? Color.clear : dim;
+            foreach (VisualElement plate in new[] { bar, left, right })
+            {
+                plate.style.backgroundColor = view ? Veil : Color.clear;
+                Padding(plate, view ? 16f : 0f, view ? 12f : 0f);
+                Round(plate, 4f);
+            }
+        }
+
+        private void FrameCar()
+        {
+            Rect screen = worldBound, free = stage.worldBound;
+            if (tab != Tab.Cars || !IsOpen || !(screen.width > 1f) || !(free.width > 1f)) return;
+            session.chaseCamera.SetShowroomArea(new Rect((free.x - screen.x) / screen.width, (free.y - screen.y) / screen.height,
+                free.width / screen.width, free.height / screen.height));
+        }
+
+        // Ушли с вкладки машин: в гараже снова машина, на которой едут, а камера там же, где в меню.
+        private void StopPreview()
+        {
+            if (!previewing) return;
+            previewing = false;
+            Story.Sit();
+            session.menu.PlaceCar();
         }
 
         // --- Открыть и закрыть ---
@@ -271,6 +329,7 @@ namespace ApexRacing
         {
             panel?.visualTree.UnregisterCallback<NavigationMoveEvent>(Navigate, TrickleDown.TrickleDown);
             panel?.visualTree.UnregisterCallback<NavigationSubmitEvent>(Submit, TrickleDown.TrickleDown);
+            StopPreview();
             style.display = DisplayStyle.None;
         }
 
@@ -302,7 +361,9 @@ namespace ApexRacing
 
         private void Show(Tab next)
         {
+            if (next != Tab.Cars) StopPreview();
             tab = next;
+            if (layout.width > 1f) Arrange(layout.size);
             for (int i = 0; i < tabs.Length; i++) tabs[i].Mark(i == (int)tab);
             title.text = $"Глава {chapter + 1}. {Chapter.title}";
             place.text = Save.Finished(chapter) ? $"{Chapter.place}. {Chapter.next}" : $"{Chapter.place}. {Chapter.crew}: побед {Chapter.events.Count(Save.Won)} из {Chapter.events.Length}";
@@ -317,6 +378,7 @@ namespace ApexRacing
             else if (tab == Tab.Engines) first = Mathf.Max(0, rows.FindIndex(r => r.engine.number == Mounted));
             else if (tab == Tab.Cars) first = Mathf.Max(0, rows.FindIndex(r => r.car.id == Save.car));
             Choose(first, true);
+            if (tab == Tab.Cars) stage.schedule.Execute(FrameCar);
         }
 
         private void Fill()
@@ -515,7 +577,13 @@ namespace ApexRacing
             // В мастерской видно, хватит ли этой машины на следующего соперника.
             StoryEvent rival = race ? row.story : row.part >= 100 ? null : Save.NextIn(chapter);
             ShowOdds(rival, !race, row.car != null ? row.car.id : Save.car);
-            portrait.style.display = row.part >= 100 ? DisplayStyle.None : DisplayStyle.Flex;
+            portrait.style.display = row.part >= 100 || row.car != null ? DisplayStyle.None : DisplayStyle.Flex;
+            // Машину, на которую смотрят, сразу ставим в гараж, даже если она ещё не куплена.
+            if (row.car != null && IsOpen)
+            {
+                previewing = true;
+                Story.Look(row.car.id);
+            }
             if (race) DescribeRace(row.story);
             else if (row.part >= 100)
             {
@@ -583,13 +651,47 @@ namespace ApexRacing
         {
             DisplayStyle shown = one != null ? DisplayStyle.Flex : DisplayStyle.None;
             oddsTitle.style.display = oddsLine.style.display = forecast.style.display = shown;
+            shop.style.display = DisplayStyle.None;
             if (one == null) return;
             int grade = StoryBook.GradeOf(one);
             oddsTitle.text = ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. Сложность заезда" : "Сложность заезда";
             oddsValue.text = StoryOdds.Names[grade];
+            // Сложность рассчитана на машину с деталями. Если эта не дотягивает, говорим об этом прямо и зовём в мастерскую.
+            float behind = Behind(one, car, out StoryOdds odds);
+            bool weak = behind > 0f;
+            if (weak) oddsTitle.text = "Сложность для прокачанной машины";
+            forecast.style.color = weak ? Bad : Soft;
+            int spent = 0;
+            if (weak && car == Save.car && tab == Tab.Rivals) Save.Advise(car, out spent);
+            shop.style.display = spent > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             oddsValue.style.color = OddsColors[grade];
             for (int i = 0; i < oddsBar.childCount; i++) oddsBar[i].style.backgroundColor = i <= grade ? OddsColors[grade] : new Color(0.5f, 0.5f, 0.5f, 0.4f);
-            forecast.text = "Рита: " + Hint(one, car);
+            forecast.text = "Рита: " + (weak ? Shortfall(one, car, odds, behind) : Hint(one, car));
+        }
+
+        // На сколько секунд эта машина медленнее соперника по расчёту. 0 — не медленнее, или сравнивать нечего.
+        private float Behind(StoryEvent one, string car, out StoryOdds odds)
+        {
+            odds = null;
+            if (one.side || one.loan != null || one.Drift) return 0f;
+            odds = Story.OddsOf(one, car);
+            return odds.own > odds.rival * 1.008f ? odds.own - odds.rival : 0f;
+        }
+
+        // Чего не хватает и что это даст: сколько машина проедет с деталями на деньги, что уже есть.
+        private string Shortfall(StoryEvent one, string car, StoryOdds odds, float behind)
+        {
+            string lead = $"так не выиграть: эта машина медленнее на {Seconds(behind)}";
+            int[] stages = Save.Advise(car, out int spent);
+            if (spent == 0) return lead + ". Денег на детали пока нет: заработай на подработке или возьми машину сильнее";
+            StorySave.OwnedCar own = Save.Owned(car);
+            if (one.kind != RaceKind.Drag || own == null) return $"{lead}. Купи детали в мастерской, на счету {StoryMode.Money(Save.money)}";
+            int[] was = own.stages;
+            own.stages = stages;
+            float better = Story.OddsOf(one, car).own;
+            own.stages = was;
+            string parts = string.Join(", ", Enumerable.Range(0, stages.Length).Where(i => stages[i] > was[i]).Select(i => StoryParts.All[i].title.ToLower()));
+            return $"{lead}. Поставь за {StoryMode.Money(spent)} {parts}, станет {Seconds(better)}";
         }
 
         // car — машина, на которую игрок сейчас смотрит, даже если она ещё не куплена.

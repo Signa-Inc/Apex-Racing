@@ -14,7 +14,7 @@ namespace ApexRacing.Tests
         private static readonly string[] Everyone = Array.ConvertAll(CarLibrary.All, car => car.id);
 
         // Игрок держит газ на ручнике и отпускает его через reaction после зелёного. late — на сколько секунд он опаздывает с каждой передачей.
-        private sealed class Duel : IDisposable
+        internal sealed class Duel : IDisposable
         {
             public readonly CarLab lab;
             public readonly DragRace race;
@@ -26,18 +26,18 @@ namespace ApexRacing.Tests
             private float over;
             private readonly GameObject lamps;
 
-            public Duel(CarSpec mine, CarSpec other, float reaction, float rivalReaction, float late = 0f, bool flights = false, int length = 0)
+            public Duel(CarSpec mine, CarSpec other, float reaction, float rivalReaction, float late = 0f, bool flights = false, int length = 0, float grip = Grip, bool arcade = true)
             {
                 (this.reaction, this.late) = (reaction, late);
                 lab = new CarLab(mine);
                 me = lab.car;
-                me.gripBoost = Grip;
+                me.gripBoost = grip;
                 driver = me.gameObject.AddComponent<KeyboardDriver>();
                 driver.Attach(me);
-                driver.Arcade = true;
+                driver.Arcade = arcade;
                 foe = new GameObject("Rival", typeof(Rigidbody)).AddComponent<Vehicle>();
                 foe.Setup(other);
-                foe.gripBoost = Grip;
+                foe.gripBoost = grip;
                 foe.Assists.launchControl = true;
                 lamps = new GameObject("Tree");
                 DragTree tree = lamps.AddComponent<DragTree>();
@@ -81,6 +81,28 @@ namespace ApexRacing.Tests
         [SetUp] public void Calm() => DragStunt.Forced[0] = DragStunt.Forced[1] = DragStunt.Kind.None;
         [TearDown] public void Free() => DragStunt.Forced[0] = DragStunt.Forced[1] = null;
 
+        // Трогаться можно только с зелёного: за две сотых до него — уже фальстарт, хотя машина ещё стоит.
+        [Test]
+        public void OnlyGreenStarts()
+        {
+            CarSpec spec = CarLibrary.Find("s15").Presets[0].Build(CarLibrary.Find("s15").Stock);
+            using (var early = new Duel(spec, spec, -0.02f, 0.3f))
+            {
+                for (int i = 0; i < 600 && !early.race.Player.foul; i++) early.Tick();
+                Assert.True(early.race.Player.foul);
+                Assert.Less(early.race.Clock, 0f);
+                Assert.Less(early.race.Player.reaction, 0f);
+            }
+            using (var fair = new Duel(spec, spec, 0f, 0.3f))
+            {
+                fair.Run();
+                Assert.False(fair.race.Player.foul);
+                Assert.Greater(fair.race.Player.reaction, 0.05f);
+                Assert.False(fair.race.Rival.foul);
+                Assert.True(fair.race.PlayerWon);        // на равных машинах решает реакция
+            }
+        }
+
         // «Профи»: на любой машине и на любой дистанции идеальный заезд выигрывает, но еле-еле, а ошибка проигрывает.
         [Test]
         public void ProfiIsHardButBeatable([ValueSource(nameof(Everyone))] string id, [Values(0, 1, 2)] int length)
@@ -108,19 +130,20 @@ namespace ApexRacing.Tests
                     }
                     long spent = watch.ElapsedMilliseconds;
                     Vector2 wait = RaceControl.DragReaction[3];
-                    float middle = (wait.x + wait.y) * 0.5f, late = middle + DragRace.Lead - real.start;
-                    using (var duel = new Duel(mine, foe, 0.08f - ideal.start, late, 0f, false, length))
+                    float middle = (wait.x + wait.y) * 0.5f, late = RaceControl.Release(middle, ideal.start, real.start);
+                    float press = middle - 0.015f;       // идеальный игрок чуть быстрее соперника «Профи»
+                    using (var duel = new Duel(mine, foe, press, late, 0f, false, length))
                     {
                         duel.Run();
                         DragRace.Runner a = duel.race.Player, b = duel.race.Rival;
                         float ahead = b.Total - a.Total;
                         Debug.Log($"[INFO] {id} {preset} {length}: стенд {ideal.time:0.00}, игрок {a.reaction:0.000} + {a.splits[4]:0.00} ({a.finishSpeed:0} км/ч); {other.id} стенд {real.time:0.00}, {b.reaction:0.000} + {b.splits[4]:0.00} ({b.finishSpeed:0}); запас {ahead:0.000}; {spent} мс");
                         Assert.AreEqual(ideal.time, a.splits[4], 0.05f, id);
-                        Assert.AreEqual(middle, b.reaction, 0.02f, id);
+                        Assert.AreEqual(middle + ideal.start, b.reaction, 0.02f, id);
                         Assert.That(ahead, Is.InRange(-0.02f, 0.13f), id);
                     }
                     if (length > 0 || mine.gearbox.forwardRatios.Length < 3) continue;
-                    using (var sloppy = new Duel(mine, foe, 0.08f - ideal.start, late, 0.25f))
+                    using (var sloppy = new Duel(mine, foe, press, late, 0.25f))
                     {
                         sloppy.Run();
                         Debug.Log($"[INFO] {id} {preset}: с опозданием на каждой передаче запас {sloppy.race.Rival.Total - sloppy.race.Player.Total:0.000}");

@@ -42,8 +42,7 @@ namespace ApexRacing
             for (int c = 0; c <= chapter; c++)
                 foreach (StoryEvent one in c < chapter ? StoryBook.Chapters[c].events : StoryBook.Chapters[c].events.Take(from))
                 {
-                    TakeBest(story, one);
-                    while (Shop(story)) { }
+                    PrepareStoryCar(story, one);
                     story.Save.Settle(one, true, out _);
                 }
 
@@ -53,8 +52,7 @@ namespace ApexRacing
                 chapter = StoryBook.IndexOf(one);
                 if (alone && (one.kind != RaceKind.Circuit || only != null && !only.Contains(one.id)))      // прямые меряет часть odds, дрифт от машины не зависит
                 {
-                    TakeBest(story, one);
-                    while (Shop(story)) { }
+                    PrepareStoryCar(story, one);
                     story.Save.Settle(one, true, out _);
                     continue;
                 }
@@ -63,8 +61,7 @@ namespace ApexRacing
                     session.OpenMenu();
                     yield return null;
                     session.OpenStory(chapter);
-                    TakeBest(story, one);
-                    while (Shop(story)) { }
+                    PrepareStoryCar(story, one);
                     StoryOdds odds = story.OddsOf(one);
                     tries++;
                     int money = story.Save.money;
@@ -109,11 +106,14 @@ namespace ApexRacing
             if (!alone) Check("прогресс записан", StorySave.Load().won.Count == story.Save.won.Count, story.Save.won.Count);
         }
 
-        // С третьей главы машин несколько: игрок возьмёт ту, на которой легче.
-        private static void TakeBest(StoryMode story, StoryEvent one)
+        // Автопрохождение тратит награды на приз прошлого босса. Для замера рук оставляем приз как есть.
+        private static void PrepareStoryCar(StoryMode story, StoryEvent one, bool measure = false)
         {
-            if (one.Drift || StoryBook.IndexOf(one) < 2) return;
-            story.Save.car = story.Save.cars.Select(c => c.id).OrderBy(id => { story.Save.car = id; return story.OddsOf(one).own; }).First();
+            if (one.loan != null) return;
+            StoryEvent gift = StoryBook.PrizeBefore(one);
+            story.Save.car = gift?.prize ?? StoryBook.FirstCar;
+            if (measure && gift != null) return;
+            while (Shop(story)) { }
         }
 
         // Деталь, которая за свои деньги больше всего поднимает рейтинг. Если рейтинг ничто не поднимает — самая дешёвая.
@@ -144,7 +144,7 @@ namespace ApexRacing
             StoryMode story = session.story;
             foreach (StoryEvent one in StoryBook.Events.Where(e => e.kind == RaceKind.Drag && !e.side))
             {
-                string car = new[] { "s15", "s15", "rx7", "s1", "s1", "r35", "r35", "gemera", "revuelto", "revuelto" }[StoryBook.IndexOf(one)];
+                string car = StoryBook.PrizeBefore(one)?.prize ?? StoryBook.FirstCar;
                 if (story.Save.Owned(car) == null) story.Save.cars.Add(new StorySave.OwnedCar { id = car });
                 story.Save.car = car;
                 for (int i = 0; i < StoryParts.All.Length; i++) story.Save.Current.stages[i] = stage;
@@ -176,31 +176,27 @@ namespace ApexRacing
             }
         }
 
-        // Тот же расчёт, что в тесте StoryCanBeFinishedWithoutGrinding, но в собранной игре: запас каждого заезда и поправка lag (в реализме realLag), с которой он равен заданному.
+        // Поправка к расчёту времени на призовой или одолженной машине.
         private void StorySolve()
         {
             StorySave save = session.story.Save;
             foreach (StoryEvent one in StoryBook.Chapters.SelectMany(c => c.events))
             {
                 RacingLine line = one.kind == RaceKind.Circuit ? session.race.LineOf(session.CourseNamed(one.course).path) : null;
-                CarSpec Usual(string id)
-                {
-                    StorySave.Modest = true;
-                    CarSpec spec = save.SpecFor(one, id);
-                    StorySave.Modest = false;
-                    return spec;
-                }
                 if (line != null)
                 {
                     // Дотягивает ли машина соперника до мерки: сколько процентов круга ей не хватает.
                     float mark = line.LapEstimate(StoryParts.Yardstick(one), GameSession.GripBoost, RacingLine.Usual);
                     Debug.Log($"[MATCH] {(GameOptions.Arcade ? "А" : "Р")} {one.id} " + string.Join(" ", one.Rivals.Select(id => FormattableString.Invariant($"{id}:{(line.LapEstimate(RaceControl.MatchPace(line, CarLibrary.Find(one.loan ?? StoryBook.Person(id).car), mark, one.Dirt, GameSession.GripBoost), GameSession.GripBoost, RacingLine.Usual) / mark - 1f) * 100f:+0.0;-0.0}"))));
                 }
-                if (!one.Drift) save.car = save.cars.Select(c => c.id).OrderBy(id => StoryOdds.For(Usual(id), one, line).own).First();
-                while (Shop(session.story)) { }
+                PrepareStoryCar(session.story, one, true);
                 if (!one.Drift)
                 {
-                    CarSpec mine = Usual(save.car);
+                    bool first = StoryBook.IndexOf(one) == 0;
+                    StorySave.Modest = first;
+                    CarSpec mine;
+                    try { mine = save.SpecFor(one, save.car); }
+                    finally { StorySave.Modest = false; }
                     float Ease() => StoryOdds.Ease(StoryOdds.For(mine, one, line), one.kind);
                     float before = Ease(), lag = one.lag, real = one.realLag, low = -0.15f, high = 0.3f;
                     for (int i = 0; i < 18; i++)
@@ -210,7 +206,7 @@ namespace ApexRacing
                         if (Ease() < one.ease) low = middle; else high = middle;
                     }
                     (one.lag, one.realLag) = (lag, real);
-                    Debug.Log(FormattableString.Invariant($"[LAG] {(GameOptions.Arcade ? "А" : "Р")} {one.id} {one.kind} {save.car} {string.Join("", save.Current.stages)} запас {before:0.000} нужно {one.ease:0.00} поправка {low:0.0000}"));
+                    Debug.Log(FormattableString.Invariant($"[LAG] {(GameOptions.Arcade ? "А" : "Р")} {one.id} {one.kind} {one.loan ?? save.car} запас {before:0.000} нужно {one.ease:0.00} поправка {low:0.0000}"));
                 }
                 save.Settle(one, true, out _);
             }
@@ -228,8 +224,7 @@ namespace ApexRacing
             string[] only = filter >= 0 ? args[filter + 1].Split(',') : null;
             foreach (StoryEvent one in StoryBook.Chapters.SelectMany(c => c.events))
             {
-                TakeBest(story, one);
-                while (Shop(story)) { }
+                PrepareStoryCar(story, one, true);
                 int money = story.Save.money;
                 if (one.kind == RaceKind.Circuit && (only == null || only.Contains(one.id)))
                 {
@@ -241,9 +236,9 @@ namespace ApexRacing
                     one.leaves = new string[0];
                     one.knockout = false;
                     one.top = 1;
-                    StorySave.Modest = true;
-                    story.Begin(one);
-                    StorySave.Modest = false;
+                    StorySave.Modest = StoryBook.IndexOf(one) == 0;
+                    try { story.Begin(one); }
+                    finally { StorySave.Modest = false; }
                     CircuitRace.Racer[] foes = session.race.Circuit.racers.Where(r => !r.IsPlayer).OrderBy(r => r.order).ToArray();
                     bool sharp = GameOptions.Arcade && one.sharp;
                     for (int i = 0; i < foes.Length; i++)
@@ -310,7 +305,7 @@ namespace ApexRacing
             if (race.Drag != null)
             {
                 Press(Key.W, Key.Space);
-                while (race.Drag.Clock < 0.18f) yield return null;       // до метки машина катится ещё около 0,12 с, выходит реакция 0,3
+                while (race.Drag.Clock < 0.3f) yield return null;        // реакция обычного игрока после зелёного
                 Press(Key.W);
                 Time.timeScale = 3f;
                 // Азот — на прямой, когда машина уже держится за дорогу.

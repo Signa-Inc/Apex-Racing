@@ -763,8 +763,8 @@ namespace ApexRacing
         // Время кадра без окна: рисуем в текстуру и ждём, пока видеокарта закончит.
         private IEnumerator GpuTest()
         {
-            Application.targetFrameRate = -1;
-            QualitySettings.vSyncCount = 0;
+            // Иначе AutoQuality может вернуть VSync после Start или при смене уровня.
+            GameOptions.Set(GameOptions.Find("vsync"), 0);
             var target = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
             var small = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var request = new RenderPipeline.StandardRequest { destination = target };
@@ -808,8 +808,7 @@ namespace ApexRacing
 
         private IEnumerator Benchmark()
         {
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = -1;
+            GameOptions.Set(GameOptions.Find("vsync"), 0);
             yield return new WaitForSeconds(5f);
             int frames = 0;
             float time = 0f, slowest = 0f;

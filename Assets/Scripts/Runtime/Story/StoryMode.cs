@@ -54,6 +54,9 @@ namespace ApexRacing
             session.SitStory(info, setup);
         }
 
+        // Поставить в гараж любую машину сюжета, чтобы рассмотреть. Save.car не меняется.
+        public void Look(string car) => Sit(CarLibrary.Find(car), Save.SetupOf(car, false));
+
         public void Leave()
         {
             Order = null;

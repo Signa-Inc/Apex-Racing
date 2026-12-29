@@ -229,6 +229,12 @@ namespace ApexRacing
         }
 
         private bool lampReady;
+        private Color originalEmission;
+
+        private void OnDestroy()
+        {
+            if (lampReady && headlight != null) headlight.SetColor(EmissionId, originalEmission);
+        }
 
         private void Update()
         {
@@ -238,14 +244,20 @@ namespace ApexRacing
             bool night = session.dayTime.Dusk;
             if (!lampReady || Night != night)
             {
+                if (!lampReady) originalEmission = headlight.GetColor(EmissionId);
                 lampReady = true;
                 Night = night;
                 headlight.SetColor(EmissionId, Night ? CarVisual.LampGlow : Color.black);
             }
             if (Count == 0 && !Puppet) return;
             Vector3 center = session.chaseCamera.transform.position;
+            float reach = GameOptions.TrafficLightReach;
             foreach (TrafficCar car in cars)
-                if (car.gameObject.activeSelf) car.headlight.enabled = Night && (car.transform.position - center).sqrMagnitude < 85f * 85f;
+            {
+                if (!car.gameObject.activeSelf) continue;
+                bool lightOn = Night && (car.transform.position - center).sqrMagnitude < reach * reach;
+                if (car.headlight.enabled != lightOn) car.headlight.enabled = lightOn;
+            }
         }
     }
 }

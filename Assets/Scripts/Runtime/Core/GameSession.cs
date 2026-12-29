@@ -118,7 +118,23 @@ namespace ApexRacing
             if (changed && race.Kind != RaceKind.None) race.Restart();     // посреди заезда правила менять нечестно
         }
 
-        private void OnDestroy() => GameOptions.Changed -= UseDriving;
+        private void OnDestroy()
+        {
+            GameOptions.Changed -= UseDriving;
+            SaveLoadingLook();
+        }
+
+        // Цвета своей машины для гонки на экране загрузки: запускающий файл читает их до того, как поднимется игра.
+        private void SaveLoadingLook()
+        {
+            CarLook look = (freeSetup ?? Setup)?.look;
+            if (DemoRun.Active || look == null) return;
+            float[] numbers = { look.paint.r, look.paint.g, look.paint.b, look.second.r, look.second.g, look.second.b,
+                look.rims.r, look.rims.g, look.rims.b, look.livery > 0 ? 1f : 0f, look.wing ? 1f : 0f };
+            string line = string.Join(" ", System.Array.ConvertAll(numbers, n => n.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)));
+            try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.persistentDataPath, "loading.txt"), line); }
+            catch (System.IO.IOException) { }       // загрузка покажет заводские цвета
+        }
 
         // Поверх меню открыто окно: стрелки и Enter — для него.
         public bool InMenuPanel => OptionsOpen || MapOpen || gallery != null && gallery.IsOpen || credits != null && credits.IsOpen || online != null && online.IsOpen || storyScreen != null && storyScreen.IsOpen || racePanel != null && racePanel.IsOpen;
@@ -292,7 +308,9 @@ namespace ApexRacing
             if (hud.Paused && hud.PauseKeys(keys)) return;
             if (keys.escapeKey.wasPressedThisFrame) hud.SetPaused(!hud.Paused);
             if (hud.Paused) return;
-            if (race.ShowResults && (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame))
+            bool enter = keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame;
+            if (enter && chaseCamera.TryGetComponent(out PhotoFinish shot) && shot.Showing) shot.Skip();    // сначала закрываем снимок
+            else if (race.ShowResults && enter)
             {
                 if (race.Order != null && story.Last != null && story.Last.victory) BackToStory();
                 else race.Restart();
@@ -314,14 +332,16 @@ namespace ApexRacing
             if (blocked > 1.5f)
             {
                 blocked = -4f;
-                driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    держи {Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
+                driftHud.Say($"{Controls.Name(Act.Stop)}: сдать назад    {(HoldToReturn ? "держи " : "")}{Controls.Name(Act.Return)}: вернуться на дорогу", UiKit.Paper, null, 3f);
             }
             HoldReturn(Time.deltaTime);
             if (car.transform.position.y < -4f) ReturnToTrack();
             Swim();
         }
 
-        // Вернуться на дорогу можно только подержав клавишу: случайным нажатием или вместо руля этим не воспользуешься.
+        // Возврат на дорогу — одним нажатием. Вариант с удержанием (случайным нажатием или вместо руля им не воспользуешься)
+        // готов и выключен: включается здесь.
+        public static readonly bool HoldToReturn = false;
         private const float HoldDriving = 1.7f, HoldStuck = 1f, ReturnPause = 3f;
         private float held, returnWait;
         private bool returned;                       // пока клавишу не отпустят, второй раз не сработает
@@ -329,6 +349,11 @@ namespace ApexRacing
 
         private void HoldReturn(float dt)
         {
+            if (!HoldToReturn)
+            {
+                if (Controls.Pressed(Act.Return) && !driver.HandsOff) ReturnToTrack();
+                return;
+            }
             returnWait -= dt;
             bool down = Controls.Held(Act.Return) && !driver.HandsOff;
             if (!down) returned = false;

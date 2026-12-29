@@ -19,6 +19,11 @@ namespace ApexRacing
 
         public int Value { get; internal set; }
         public string ValueName => names[Value];
+
+        // Раньше эти эффекты настраивались отдельно. Уровень задаёт только их начальное значение.
+        internal bool Personal => id == "blur" || id == "bloom";
+        internal bool Chosen { get; set; }
+        internal bool FollowsLevel => levels != null && !Chosen;
     }
 
     // Все параметры графики и экрана. Экран параметров строится по этому списку сам.
@@ -33,7 +38,7 @@ namespace ApexRacing
             get
             {
                 for (int level = 0; level < LevelNames.Length; level++)
-                    if (All.All(o => o.levels == null || o.Value == o.levels[level])) return level;
+                    if (All.All(o => !o.FollowsLevel || o.Value == o.levels[level])) return level;
                 return -1;
             }
         }
@@ -46,6 +51,8 @@ namespace ApexRacing
         // Готовые числа для тех, кто рисует: дым, фонари, камера.
         public static float SmokeRate { get; private set; } = 1f;
         public static float LampReach { get; private set; } = 230f;
+        public static float TrafficLightReach { get; private set; } = 85f;
+        public static bool ClearCoat { get; private set; } = true;
         public static float FieldOfView { get; private set; }
         public static float Brightness { get; private set; }
         public static float SteeringSpeed { get; private set; } = 1f;
@@ -71,7 +78,7 @@ namespace ApexRacing
         private static bool blurOn, blurHeld;
         public static bool ShowMap { get; private set; } = true;
         public static bool DragCamera { get; private set; } = true;     // в драге камера следит за соперником
-        public static bool PhotoFinish { get; private set; } = true;    // плотный финиш крупно и в замедлении
+        public static bool PhotoFinish { get; private set; } = true;    // снимок с линии после плотного финиша
         public static bool ShowTiming { get; private set; }     // замер разгона слева вверху
         public static int DriftPoints { get; private set; } = 1; // 0 — никогда, 1 — на дрифт-трассе и с конфигом для дрифта, 2 — всегда
         public static int AssistIcons { get; private set; } = 2; // 0 — нет, 1 — только когда помогают, 2 — всегда
@@ -82,6 +89,8 @@ namespace ApexRacing
         public static event Action Changed;
 
         private const string LevelKey = "graphics-level", AutoKey = "graphics-auto", Prefix = "option-";
+        // Снимок при выходе из «Авто» не должен превращаться в личный выбор эффекта.
+        private static string LevelOptionKey(GameOption option) => (option.Personal ? "graphics-snapshot-" : Prefix) + option.id;
         private static UniversalRenderPipelineAsset pipeline;
         private static UniversalAdditionalCameraData cameraData;
         private static Volume volume;
@@ -106,7 +115,7 @@ namespace ApexRacing
 
             new GameOption { id = "dragCamera", group = Game, title = "Камера в драге", hint = "Пока соперник рядом, камера отходит вбок так, чтобы видеть обе машины",
                 names = new[] { "Обычная", "За соперником" }, standard = 1, apply = i => DragCamera = i == 1 },
-            new GameOption { id = "photoFinish", group = Game, title = "Фотофиниш в драге", hint = "Если машины идут вплотную, финиш показан крупно и в замедлении",
+            new GameOption { id = "photoFinish", group = Game, title = "Фотофиниш", hint = "Если машины пересекли черту вплотную, перед итогами показан снимок с линии финиша",
                 names = new[] { "Нет", "Есть" }, standard = 1, apply = i => PhotoFinish = i == 1 },
 
             new GameOption { id = "start", group = Control, title = "Старт без пробуксовки", hint = "Есть — машина сама дозирует газ на старте. Нет — колёса срываются с места, дымят и теряют время",
@@ -115,23 +124,27 @@ namespace ApexRacing
             new GameOption { id = "traction", group = Control, title = "Контроль тяги (TCS)", hint = "Убирает газ, когда ведущие колёса буксуют на ходу", names = OwnOnOff, apply = i => TractionMode = i },
             new GameOption { id = "stability", group = Control, title = "Стабилизация (ESP)", hint = "Подтормаживает колесо, когда машину начинает разворачивать", names = OwnOnOff, apply = i => StabilityMode = i },
             new GameOption { id = "scale", group = Picture, title = "Чёткость изображения", hint = "Сильнее всего влияет на FPS: меньше 100% быстрее, больше 100% чётче, чем экран",
-                names = Scales.Select(s => $"{s * 100f:0}%").ToArray(), levels = new[] { 1, 3, 5, 5 }, apply = i => pipeline.renderScale = Scales[i] },
+                names = Scales.Select(s => $"{s * 100f:0}%").ToArray(), levels = new[] { 1, 3, 5, 5 }, apply = _ => ApplyScale() },
             new GameOption { id = "upscale", group = Picture, title = "Улучшение при низкой чёткости", hint = "Работает, когда чёткость меньше 100%. FSR быстрее, STP аккуратнее и сам сглаживает края",
                 names = new[] { "Простое", "FSR", "STP" }, levels = new[] { 1, 1, 0, 0 }, works = () => Scales[Get("scale")] < 1f,
                 apply = _ => ApplyEdges() },
             new GameOption { id = "edges", group = Picture, title = "Сглаживание краёв", hint = "TAA мягче всех, SMAA чётче, FXAA самое быстрое",
-                names = new[] { "Нет", "FXAA", "SMAA", "TAA" }, levels = new[] { 2, 2, 2, 2 }, works = () => !Stp, apply = _ => ApplyEdges() },
+                names = new[] { "Нет", "FXAA", "SMAA", "TAA" }, levels = new[] { 1, 1, 2, 2 }, works = () => !Stp, apply = _ => ApplyEdges() },
             new GameOption { id = "msaa", group = Picture, title = "Сглаживание машин и оград (MSAA)", hint = "Ровные края машины и ограждений. С TAA и STP не нужно",
-                names = new[] { "Нет", "2×", "4×", "8×" }, levels = new[] { 0, 1, 2, 2 }, works = () => !Temporal, apply = _ => ApplyEdges() },
+                names = new[] { "Нет", "2×", "4×", "8×" }, levels = new[] { 0, 0, 2, 2 }, works = () => !Temporal, apply = _ => ApplyEdges() },
+            new GameOption { id = "coat", group = Picture, title = "Лак на кузове", hint = "Дополнительный блик на краске игрока и соперников. Базовые отражения остаются и без лака",
+                names = new[] { "Нет", "Есть" }, levels = new[] { 0, 0, 1, 1 }, apply = i => ClearCoat = i == 1 },
             new GameOption { id = "textures", group = Picture, title = "Качество текстур", hint = "Меньше — экономит память видеокарты",
                 names = new[] { "Низкое", "Среднее", "Полное" }, levels = new[] { 1, 2, 2, 2 }, apply = i => QualitySettings.globalTextureMipmapLimit = 2 - i },
             new GameOption { id = "aniso", group = Picture, title = "Чёткость дороги вдали", hint = "Анизотропная фильтрация. Почти ничего не стоит",
                 names = new[] { "Нет", "4×", "8×", "16×" }, levels = new[] { 1, 2, 3, 3 }, apply = ApplyAniso },
-            new GameOption { id = "detail", group = Picture, title = "Мелкие предметы вдали", hint = "Как далеко видны конусы, столбики и другая мелочь",
+            new GameOption { id = "detail", group = Picture, title = "Детализация вдали", hint = "Как далеко видны мелкие предметы, подробные модели деревьев и других машин",
                 names = new[] { "Мало", "Средне", "Много", "Все" }, levels = new[] { 0, 1, 2, 3 },
                 apply = i =>
                 {
                     DetailReach = new[] { 120f, 200f, 350f, 600f }[i];
+                    // При штатном PC-значении 2 даже небольшие на экране машины получают ближнюю сетку.
+                    QualitySettings.lodBias = new[] { 1f, 1.35f, 2f, 2f }[i];
                     var distances = new float[32]; // ноль — до самого горизонта
                     distances[DetailLayer] = new[] { 90f, 140f, 220f, 320f }[i];
                     distances[PoleLayer] = new[] { 260f, 380f, 520f, 700f }[i];
@@ -154,24 +167,28 @@ namespace ApexRacing
             new GameOption { id = "headlightShadows", group = Effects, title = "Тени от фар", hint = "Видны ночью: конусы и столбы отбрасывают тень",
                 names = new[] { "Нет", "Есть" }, levels = new[] { 0, 0, 1, 1 }, works = () => Get("shadows") > 0, apply = i => HeadlightShadows = i == 1 && Get("shadows") > 0 },
             new GameOption { id = "occlusion", group = Effects, title = "Мягкие тени в углах (SSAO)", hint = "Мягкая тень под машиной и в стыках",
-                names = new[] { "Нет", "Простое", "Полное" }, levels = new[] { 0, 1, 1, 2 }, apply = ApplyOcclusion },
+                names = new[] { "Нет", "Простое", "Полное" }, levels = new[] { 0, 0, 1, 2 }, apply = ApplyOcclusion },
             new GameOption { id = "smoke", group = Effects, title = "Дым из-под шин", hint = "Больше клубов из-под шин. Заметно нагружает в дрифте",
                 names = new[] { "Мало", "Средне", "Много", "Очень много" }, levels = new[] { 0, 1, 2, 3 },
                 apply = i => SmokeRate = new[] { 0.4f, 0.7f, 1f, 1.25f }[i] },
-            new GameOption { id = "lamps", group = Effects, title = "Свет фонарей вдали", hint = "Сколько столбов вдоль трассы светят ночью",
+            new GameOption { id = "lamps", group = Effects, title = "Свет фонарей вдали", hint = "Дальность фонарей вдоль трассы. На низких уровнях фары машин потока освещают дорогу только вблизи",
                 names = new[] { "90 м", "150 м", "230 м", "320 м" }, levels = new[] { 0, 1, 2, 3 },
-                apply = i => LampReach = new[] { 90f, 150f, 230f, 320f }[i] },
+                apply = i =>
+                {
+                    LampReach = new[] { 90f, 150f, 230f, 320f }[i];
+                    TrafficLightReach = new[] { 40f, 60f, 85f, 85f }[i];
+                } },
             new GameOption { id = "blur", group = Effects, title = "Размытие на скорости", hint = "Смазывает дорогу, машина остаётся резкой",
-                names = new[] { "Нет", "Слабое", "Сильное" }, standard = 1,
+                names = new[] { "Нет", "Слабое", "Сильное" }, levels = new[] { 0, 0, 1, 1 },
                 apply = i => Effect<MotionBlur>(e => { blurOn = i > 0; e.active = blurOn && !blurHeld; e.intensity.Override(i == 2 ? 0.34f : 0.18f); e.clamp.Override(0.03f); }) },
             new GameOption { id = "bloom", group = Effects, title = "Сияние огней", hint = "Ореол вокруг фар, солнца и огня",
-                names = new[] { "Нет", "Есть", "Сильное" }, standard = 1,
+                names = new[] { "Нет", "Есть", "Сильное" }, levels = new[] { 0, 1, 1, 1 },
                 apply = i => Effect<Bloom>(e => { e.active = i > 0; e.intensity.Override(i == 2 ? 0.8f : 0.35f); }) },
             new GameOption { id = "vignette", group = Effects, title = "Тёмные края кадра", hint = "Как в кино. Выключи, если мешает",
                 names = new[] { "Нет", "Есть" }, standard = 1, apply = i => Effect<Vignette>(e => e.active = i == 1) },
 
             new GameOption { id = "mirror", group = Effects, title = "Отражения города на машине", hint = "В городе лак отражает улицу вокруг, а не только небо",
-                names = new[] { "Нет", "Раз в секунду", "Всегда" }, levels = new[] { 0, 1, 2, 2 }, apply = i => Mirror = i },
+                names = new[] { "Нет", "Раз в секунду", "Всегда" }, levels = new[] { 0, 0, 2, 2 }, apply = i => Mirror = i },
             new GameOption { id = "wet", group = Effects, title = "Отражения на дороге", hint = "Ночью дорога чуть влажная, в ней видны огни, витрины и машины",
                 names = new[] { "Нет", "Простые", "Чёткие", "Ультра" }, levels = new[] { 0, 1, 2, 3 }, apply = i => RoadMirror = i },
 
@@ -221,14 +238,18 @@ namespace ApexRacing
             cameraData = camera.GetUniversalAdditionalCameraData();
             volume = sceneVolume;
             sun = sceneSun;
+            squeeze = 1f;
             DeviceLevel = DefaultLevel();
             // Раньше «Авто» не было. Кто настраивал графику по одному параметру, у того она останется своей.
-            Auto = DemoRun.Active ? DemoRun.AutoGraphics : PlayerPrefs.GetInt(AutoKey, All.Any(o => o.levels != null && PlayerPrefs.HasKey(Prefix + o.id)) ? 0 : 1) == 1;
-            int level = Mathf.Clamp(DemoRun.Active ? DefaultLevel() : PlayerPrefs.GetInt(LevelKey, DefaultLevel()), 0, LevelNames.Length - 1);
+            Auto = DemoRun.Active ? DemoRun.AutoGraphics : PlayerPrefs.GetInt(AutoKey,
+                All.Any(o => o.levels != null && !o.Personal && PlayerPrefs.HasKey(Prefix + o.id)) ? 0 : 1) == 1;
+            int level = Mathf.Clamp(DemoRun.Active ? DeviceLevel : PlayerPrefs.GetInt(LevelKey, DeviceLevel), 0, LevelNames.Length - 1);
             foreach (GameOption option in All)
             {
+                option.Chosen = option.Personal && !DemoRun.Active && PlayerPrefs.HasKey(Prefix + option.id);
                 int value = option.levels != null ? option.levels[level] : option.standard;
-                if (!DemoRun.Active) value = PlayerPrefs.GetInt(Prefix + option.id, value);
+                if (!DemoRun.Active && (!Auto || !option.FollowsLevel))
+                    value = PlayerPrefs.GetInt(option.FollowsLevel ? LevelOptionKey(option) : Prefix + option.id, value);
                 option.Value = Mathf.Clamp(value, 0, option.names.Length - 1);
             }
             ApplyAll();
@@ -236,7 +257,8 @@ namespace ApexRacing
 
         public static void Set(GameOption option, int value)
         {
-            if (Auto && option.levels != null) LeaveAuto();
+            if (option.Personal) option.Chosen = true;
+            if (Auto && option.FollowsLevel) LeaveAuto();
             option.Value = Mathf.Clamp(value, 0, option.names.Length - 1);
             ApplyAll(); // параметры зависят друг от друга, а применяются мгновенно
             if (DemoRun.Active) return;
@@ -248,7 +270,9 @@ namespace ApexRacing
         public static void Switch(string id)
         {
             GameOption option = Find(id);
-            option.Value = (option.Value + 1) % option.names.Length;
+            int next = (option.Value + 1) % option.names.Length;
+            if (option.levels != null) { Set(option, next); return; }
+            option.Value = next;
             option.apply(option.Value);
             Changed?.Invoke();
             if (DemoRun.Active) return;
@@ -260,10 +284,11 @@ namespace ApexRacing
         private static void LeaveAuto()
         {
             Auto = false;
+            squeeze = 1f;
             if (DemoRun.Active) return;
             PlayerPrefs.SetInt(AutoKey, 0);
             foreach (GameOption option in All)
-                if (option.levels != null) PlayerPrefs.SetInt(Prefix + option.id, option.Value);
+                if (option.FollowsLevel) PlayerPrefs.SetInt(LevelOptionKey(option), option.Value);
         }
 
         public static void SetAuto()
@@ -272,8 +297,6 @@ namespace ApexRacing
             Changed?.Invoke();
             if (DemoRun.Active) return;
             PlayerPrefs.SetInt(AutoKey, 1);
-            foreach (GameOption option in All)
-                if (option.levels != null) PlayerPrefs.DeleteKey(Prefix + option.id);
             PlayerPrefs.Save();
         }
 
@@ -282,12 +305,13 @@ namespace ApexRacing
         {
             var before = Array.ConvertAll(All, o => o.Value);
             foreach (GameOption option in All)
-                if (option.levels != null) option.Value = option.levels[LevelNames.Length - 1];
+                if (option.FollowsLevel) option.Value = option.levels[LevelNames.Length - 1];
             for (int i = 0; i < steps.Length; i++)
                 if (steps[i])
                     foreach ((string id, int value) in AutoQuality.Steps[i].sets)
                     {
                         GameOption option = Find(id);
+                        if (!option.FollowsLevel) continue;
                         // Чёткость ниже полной: тогда и растягивать её надо как следует.
                         option.Value = id == "upscale" ? value : Mathf.Min(option.Value, value);
                     }
@@ -303,16 +327,17 @@ namespace ApexRacing
         public static void SetLevel(int level)
         {
             Auto = false;
+            squeeze = 1f;
             foreach (GameOption option in All)
-                if (option.levels != null) option.Value = option.levels[level];
+                if (option.FollowsLevel) option.Value = option.levels[level];
             foreach (GameOption option in All)
-                if (option.levels != null) option.apply(option.Value);
+                if (option.FollowsLevel) option.apply(option.Value);
             Changed?.Invoke();
             if (DemoRun.Active) return;
             PlayerPrefs.SetInt(AutoKey, 0);
             PlayerPrefs.SetInt(LevelKey, level);
             foreach (GameOption option in All)
-                if (option.levels != null) PlayerPrefs.DeleteKey(Prefix + option.id);
+                if (option.FollowsLevel) PlayerPrefs.DeleteKey(LevelOptionKey(option));
             PlayerPrefs.Save();
         }
 
@@ -323,6 +348,21 @@ namespace ApexRacing
         }
 
         // --- Что именно меняется ---
+
+        // «Авто» временно поджимает чёткость поверх настройки, когда кадры начинают проседать.
+        private static float squeeze = 1f;
+        public static float Squeeze
+        {
+            get => squeeze;
+            set
+            {
+                if (Mathf.Approximately(squeeze, value)) return;
+                squeeze = value;
+                ApplyScale();
+            }
+        }
+
+        private static void ApplyScale() => pipeline.renderScale = Mathf.Max(0.5f, Scales[Get("scale")] * squeeze);
 
         // STP и TAA собирают картинку из нескольких кадров, поэтому MSAA при них выключаем.
         private static void ApplyEdges()
@@ -347,7 +387,7 @@ namespace ApexRacing
             pipeline.mainLightShadowmapResolution = size[value];
             pipeline.additionalLightsShadowmapResolution = Mathf.Max(2048, size[value]);
             // Четвёртый слой заставляет ещё раз рисовать весь город, а на вид ничего не меняет.
-            pipeline.shadowCascadeCount = value <= 1 ? 2 : 3;
+            pipeline.shadowCascadeCount = value <= 1 ? 1 : value == 2 ? 2 : 3;
             pipeline.cascade3Split = new Vector2(0.075f, 0.28f);
             sun.shadows = value == 0 ? LightShadows.None : value == 1 ? LightShadows.Hard : LightShadows.Soft;
             sun.GetUniversalAdditionalLightData().softShadowQuality = value >= 3 ? SoftShadowQuality.Medium : SoftShadowQuality.Low;     // самое мягкое стоит десятую часть кадра

@@ -9,6 +9,7 @@ namespace ApexRacing
         public Material smokeMaterial;
 
         private const float FullRate = 50f;     // клубов в секунду на колесо
+        public static float Thick { get; set; } = 1f;      // для съёмки: дым гуще обычного
         private static readonly Color Smoke = new Color(0.86f, 0.87f, 0.9f);
         private static readonly Color Dust = new Color(0.60f, 0.52f, 0.41f);
 
@@ -51,7 +52,7 @@ namespace ApexRacing
                 }
                 if (amount <= 0.02f) { waiting[i] = 0f; continue; }
 
-                waiting[i] += FullRate * Mathf.Lerp(0.35f, 1f, amount) * GameOptions.SmokeRate * dt;
+                waiting[i] += FullRate * Mathf.Lerp(0.35f, 1f, amount) * GameOptions.SmokeRate * Thick * dt;
                 Vector3 tread = vehicle.RollDirection(wheel) * (-wheel.spinSpeed * wheel.Radius * 0.12f); // шина отбрасывает дым назад
                 for (; waiting[i] >= 1f; waiting[i] -= 1f)
                 {
@@ -69,7 +70,7 @@ namespace ApexRacing
                         startLifetime = Random.Range(1.6f, 3.4f) * (dirt ? 1.3f : 1f) * Mathf.Lerp(0.7f, 1.15f, amount),
                         rotation = Random.Range(0f, 360f),
                         angularVelocity = Random.Range(-28f, 28f),
-                        startColor = color
+                        startColor = new Color(color.r, color.g, color.b, Mathf.Min(0.8f, color.a * Thick))
                     };
                     particles.Emit(emit, 1);
                 }

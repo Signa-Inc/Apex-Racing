@@ -25,3 +25,8 @@ __pycache__/
 # Оригинал McLaren P1 (лицензия Sketchfab Standard): в игре есть, в открытый репозиторий не кладём
 /Assets/Art/Cars/P1/P1.fbx
 /Assets/Art/Cars/P1/P1_far.fbx
+
+# Выгрузка для гонки на экране загрузки: собирается заново перед каждым билдом
+/Assets/StreamingAssets/Loading/
+/Assets/StreamingAssets/Loading.meta
+/Tools/Launcher/RaceShaders.h

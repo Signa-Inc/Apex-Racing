@@ -138,7 +138,7 @@ namespace ApexRacing
             return stages;
         }
 
-        // Мерка силы соперников: машина (в первых главах Silvia S15) со всеми деталями такой ступени.
+        // Мерка силы соперников: машина со всеми деталями такой ступени.
         public static CarSpec Yardstick(float stage, string car = "s15", bool dirt = false)
         {
             CarInfo info = CarLibrary.Find(car);
@@ -149,6 +149,15 @@ namespace ApexRacing
         public static CarSetup Lent(StoryEvent one) => Setup(CarLibrary.Find(one.loan), Even(one.loanStage), one.Drift, 0, one.Dirt);
 
         public static CarSpec Yardstick(StoryEvent one) => Yardstick(one.Power, one.mark, one.Dirt);
+
+        // Приз как его отдали, без покупок. На одолженной машине у всех одна настройка.
+        public static CarSpec EntryCar(StoryEvent one)
+        {
+            if (one.loan != null) return Lent(one).Build(CarLibrary.Find(one.loan).Stock);
+            StoryEvent gift = StoryBook.PrizeBefore(one);
+            CarInfo info = CarLibrary.Find(gift?.prize ?? StoryBook.FirstCar);
+            return Setup(info, Even(Mathf.RoundToInt(gift?.prizeStage ?? 0f)), one.Drift, 0, one.Dirt).Build(info.Stock);
+        }
 
         // Одно число, чтобы сравнить машины до старта: разгон и сцепление в поворотах.
         public static int Rating(CarSpec car)

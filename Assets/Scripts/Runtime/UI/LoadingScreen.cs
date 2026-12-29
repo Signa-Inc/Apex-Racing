@@ -28,7 +28,7 @@ namespace ApexRacing
         // Клавиши берём из настроек: игрок мог их поменять.
         private static string[] Tips => new[]
         {
-            $"Если подержать {Controls.Name(Act.Return)}, машина вернётся на дорогу, а после пропущенных ворот встанет прямо перед ними",
+            $"{(GameSession.HoldToReturn ? "Если подержать" : "Клавиша")} {Controls.Name(Act.Return)}{(GameSession.HoldToReturn ? "," : "")} {(GameSession.HoldToReturn ? "машина вернётся на дорогу" : "возвращает машину на дорогу")}, а после пропущенных ворот ставит прямо перед ними",
             $"{Controls.Name(Act.Camera)} меняет камеру, {Controls.Name(Act.LookBack)} показывает, кто сзади",
             $"{Controls.Name(Act.Map)} открывает карту: на ней видны все заезды долины",
             $"{Controls.Name(Act.Gearbox)} на ходу меняет коробку: автомат или ручная",

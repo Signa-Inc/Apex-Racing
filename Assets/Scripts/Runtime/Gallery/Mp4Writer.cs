@@ -45,7 +45,7 @@ namespace ApexRacing
         private bool started;
 
         // rate — частота звука (44100 или 48000, два канала); 0 — без звука.
-        public Mp4Writer(string path, int width, int height, int fps, int rate)
+        public Mp4Writer(string path, int width, int height, int fps, int rate, int bits = 12_000_000)
         {
             (this.width, this.height, this.fps, this.rate) = (width, height, fps, rate);
             flipped = new byte[width * height * 4];
@@ -54,7 +54,7 @@ namespace ApexRacing
             Check(MFCreateSinkWriterFromURL(path, IntPtr.Zero, IntPtr.Zero, out writer));
 
             IntPtr output = VideoType(H264);
-            Int(output, Bitrate, 12_000_000);
+            Int(output, Bitrate, bits);
             picture = AddStream(output);
             IntPtr input = VideoType(Rgb32);
             Int(input, Stride, width * 4);

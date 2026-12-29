@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEngine;
 
 namespace ApexRacing
@@ -173,6 +174,36 @@ namespace ApexRacing
             return stage >= StoryParts.Stages ? 0 : StoryParts.Price(part, stage + 1, StoryBook.Car(car).price);
         }
 
+        // Какие детали купить на свои деньги: каждый раз ту, что за свою цену больше всего поднимает рейтинг. Ничего не покупает.
+        public int[] Advise(string id, out int spent)
+        {
+            CarInfo info = CarLibrary.Find(id);
+            OwnedCar own = Owned(id);
+            int[] stages = own != null ? (int[])own.stages.Clone() : new int[StoryParts.All.Length];
+            int price = StoryBook.Car(id).price, engine = own?.engine ?? 0;
+            spent = 0;
+            while (true)
+            {
+                float[] now = Array.ConvertAll(stages, s => (float)s);
+                int rating = StoryParts.Rating(StoryParts.Setup(info, now, false, engine).Build(info.Stock)), best = -1, cost = 0;
+                float most = 0f;
+                for (int i = 0; i < stages.Length; i++)
+                {
+                    if (stages[i] >= StoryParts.Stages) continue;
+                    int ask = StoryParts.Price(i, stages[i] + 1, price);
+                    if (ask > money - spent) continue;
+                    now[i]++;
+                    float value = (0.3f + StoryParts.Rating(StoryParts.Setup(info, now, false, engine).Build(info.Stock)) - rating) / ask;
+                    now[i]--;
+                    if (value <= most) continue;
+                    (most, best, cost) = (value, i, ask);
+                }
+                if (best < 0) return stages;
+                stages[best]++;
+                spent += cost;
+            }
+        }
+
         public bool BuyPart(int part)
         {
             int price = NextPrice(part);
@@ -213,18 +244,21 @@ namespace ApexRacing
         }
 
         public CarSetup SetupOf(string id, bool drift, bool dirt = false) => Owned(id) is OwnedCar own
-            ? StoryParts.Setup(CarLibrary.Find(id), Fitted(own.stages), drift, own.engine, dirt)
+            ? StoryParts.Setup(CarLibrary.Find(id), Fitted(own), drift, own.engine, dirt)
             : StoryParts.Setup(CarLibrary.Find(id), StoryParts.Even(0f), drift, 0, dirt);      // ещё не куплена: приедет заводской
         // Для замеров и подбора соперников: обычный игрок покупает с умом, но не идеально. Пока детали не лучшие, каждая в среднем на четверть ступени слабее.
         // Прямая зависит от деталей намного сильнее круга, и без этой поправки драг выходил бы на деле труднее соседних заездов.
         public static bool Modest;
-        private static float[] Fitted(int[] stages)
+        private static float[] Fitted(OwnedCar own)
         {
-            float[] result = Array.ConvertAll(stages, s => (float)s);
+            float[] result = Array.ConvertAll(own.stages, s => (float)s);
             if (!Modest) return result;
+            // Игрок выбирал только докупленные детали.
+            StoryEvent gift = StoryBook.Events.FirstOrDefault(e => e.prize == own.id);
+            int given = Mathf.RoundToInt(gift?.prizeStage ?? 0f);
             int tires = StoryParts.IndexOf("tires");               // состав шин меняется целыми ступенями
             for (int i = 0; i < result.Length; i++)
-                if (i != tires && result[i] > 0f && result[i] < StoryParts.Stages) result[i] -= 0.25f;
+                if (i != tires && result[i] > given && result[i] < StoryParts.Stages) result[i] -= 0.25f;
             return result;
         }
 

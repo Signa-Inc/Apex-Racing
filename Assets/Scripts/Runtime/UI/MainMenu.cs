@@ -193,7 +193,7 @@ namespace ApexRacing
                 new Mode { title = "Гонка", about = "Против соперников. Трассу, число машин и круги выберешь перед стартом", track = () => session.race.RoadCourse.path, go = () => session.OpenRacePanel(RaceKind.Circuit) },
                 new Mode { title = "На время", about = "Один на трассе. Рядом едет призрак твоего лучшего круга", track = () => session.race.RoadCourse.path, go = () => session.OpenRacePanel(RaceKind.Trial) },
                 new Mode { title = "Ралли", about = "Грунт, холмы и трамплины. Гонка с соперниками или заезд на время, на любой машине", track = () => session.rally.path, go = () => session.OpenRacePanel(RaceKind.Circuit, true) },
-                new Mode { title = "Драг", size = "402 м – 1,6 км", about = "Четверть, половина или целая миля по прямой. Соперник каждый раз новый, сложность выберешь перед стартом. Держи газ и ручник, на зелёный отпусти ручник", go = () => session.OpenRacePanel(RaceKind.Drag) },
+                new Mode { title = "Драг", size = "402 м – 1,6 км", about = "Четверть, половина или целая миля по прямой. Соперник каждый раз новый, сложность выберешь перед стартом. Держи газ и ручник, отпусти ручник на зелёный: раньше — фальстарт", go = () => session.OpenRacePanel(RaceKind.Drag) },
                 new Mode { title = "Дрифт", about = "Соревнование за очки или спокойная тренировка. Очки дают за угол и скорость, длинный занос их умножает", track = () => session.driftCourse.Path, go = () => session.OpenRacePanel(RaceKind.Drift) },
                 new Mode { title = "Свободная езда", about = "Город с пригородом и промзоной, село, горный перевал, лес, ралли или пустой автодром", track = () => session.CourseIn(RaceControl.FreeAreas[session.race.FreePlace.Value]).path, go = () => session.OpenRacePanel(RaceKind.None) },
                 new Mode { title = "Карта", about = "Весь мир сверху: выбери место и поезжай прямо туда", go = session.OpenMap },
@@ -482,10 +482,15 @@ namespace ApexRacing
             window.style.width = shown * plateStep;
             foreach (Plate number in numbers) number.style.width = 62f;
             ShowChosen();
-            session.chaseCamera.SetShowroomArea(wide
+            carArea = wide
                 ? Rect.MinMaxRect(Mathf.Min(0.3f, 520f / size.x), 0.1f, 1f - 420f / size.x, 1f - 210f / size.y)
-                : new Rect(0.04f, 0.07f, 0.92f, 0.36f));
+                : new Rect(0.04f, 0.07f, 0.92f, 0.36f);
+            PlaceCar();
         }
+
+        // Где на экране стоит машина, когда открыто меню. Другие экраны сдвигают камеру и потом возвращают.
+        private Rect carArea = new Rect(0.04f, 0.07f, 0.92f, 0.36f);
+        public void PlaceCar() => session.chaseCamera.SetShowroomArea(carArea);
 
         // Пока открыты параметры, карточка меню не должна просвечивать под ними.
         public void ShowCard(bool on)

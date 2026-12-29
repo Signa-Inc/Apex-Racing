@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 
 namespace ApexRacing
@@ -20,14 +21,25 @@ namespace ApexRacing
         // Во сколько раз больше очков набирает.
         private static readonly float[] DriftEdge = { 1.8f, 1.2f, 0.85f, 0.6f };
         private const float Hands = StoryMode.Skill;           // игрок на круге едет как соперник средней силы
-        private const float Start = 0.3f;                      // с: так уходит со старта обычный игрок
+        private const float Start = 0.3f;                      // с после зелёного: так реагирует обычный игрок
 
         public static StoryOdds Of(StoryMode story, StoryEvent one, RaceControl race, Course course, string car = null)
         {
             StorySave save = story.Save;
             // Подработку Рита подбирает под машину, и вид заезда заранее не известен.
             if (one.side) return new StoryOdds { grade = 2 };
-            return For(save.SpecFor(one, car ?? save.car), one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift, save.HabitOf(one.kind));
+            CarSpec mine = save.SpecFor(one, car ?? save.car);
+            if (one.kind == RaceKind.Drag) return Measured(race.StoryBench, mine, one, one.RivalsFor(save.Sold).First(), save.HabitOf(one.kind));
+            return For(mine, one, one.kind == RaceKind.Circuit ? race.LineOf(course.path) : null, save.drift, save.HabitOf(one.kind));
+        }
+
+        // Секунды прямой на экране берём из прогона той же физикой: прикидка в аркаде ошибалась почти на секунду, и игрок не понимал, почему проиграл.
+        public static StoryOdds Measured(DragBench bench, CarSpec mine, StoryEvent one, string rival, float habit = 0f)
+        {
+            float grip = GameSession.GripBoost;
+            CarSpec foe = RaceControl.StoryDragCar(CarLibrary.Find(one.loan ?? StoryBook.Person(rival).car), StoryParts.Yardstick(one), one);
+            float own = bench.Player(mine, one.length, grip, GameOptions.Arcade, KeyboardDriver.AssistsFor(mine)).time;
+            return Grade(own, bench.Rival(foe, one.length, grip).time + one.start - Start, DragEdge, habit);
         }
 
         public static StoryOdds For(CarSpec mine, StoryEvent one, RacingLine line, float drift = FirstDrift, float habit = 0f)

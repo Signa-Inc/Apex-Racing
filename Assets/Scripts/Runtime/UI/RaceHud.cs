@@ -115,6 +115,7 @@ namespace ApexRacing
             center.Add(big);
 
             BuildResults(root);
+            BuildPhoto(root);
             race.Changed += Watch;
             Watch();
         }
@@ -167,6 +168,59 @@ namespace ApexRacing
             storyButtons.Add(new PlateButton("Повтор", session.RestartRace, false));
             storyButtons.Add(new PlateButton("Реплей", session.OpenReplay, false));
             storyButtons.Add(new PlateButton("К сюжету", session.LeaveRace, false));
+        }
+
+        private VisualElement photoShade, photoFrame, photoLine;
+        private Image photoImage;
+        private Label photoCaption;
+
+        private void BuildPhoto(VisualElement root)
+        {
+            photoShade = new VisualElement { name = "photo-finish", pickingMode = PickingMode.Ignore };
+            Place(photoShade, left: 0f, right: 0f, top: 0f, bottom: 0f);
+            photoShade.style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 0.94f);
+            photoShade.style.alignItems = Align.Center;
+            photoShade.style.justifyContent = Justify.Center;
+            photoShade.style.visibility = Visibility.Hidden;
+            root.Insert(root.childCount - 1, photoShade);
+
+            photoShade.Add(Big("Фотофиниш", 72f, Paper));
+            photoFrame = new VisualElement();
+            photoFrame.style.width = Length.Percent(72f);
+            photoFrame.style.maxWidth = 1280f;
+            photoFrame.style.marginTop = 16f;
+            photoFrame.style.overflow = Overflow.Hidden;
+            photoShade.Add(photoFrame);
+            photoImage = new Image { scaleMode = ScaleMode.StretchToFill };
+            Place(photoImage, left: 0f, right: 0f, top: 0f, bottom: 0f);
+            photoFrame.Add(photoImage);
+            photoLine = new VisualElement();
+            Place(photoLine, top: 0f, bottom: 0f);
+            photoLine.style.width = 2f;
+            photoLine.style.backgroundColor = Accent;
+            photoFrame.Add(photoLine);
+            // Снимок всегда 16:9, какой бы ширины ни вышла рамка.
+            photoFrame.RegisterCallback<GeometryChangedEvent>(change =>
+            {
+                float height = change.newRect.width * 9f / 16f;
+                if (Mathf.Abs(change.newRect.height - height) > 0.5f) photoFrame.style.height = height;
+            });
+            photoCaption = Big("", 48f, Paper);
+            photoCaption.style.marginTop = 16f;
+            photoCaption.style.whiteSpace = WhiteSpace.Normal;
+            photoCaption.style.unityTextAlign = TextAnchor.MiddleCenter;
+            photoCaption.style.maxWidth = Length.Percent(92f);
+            photoShade.Add(photoCaption);
+        }
+
+        private void ShowPhoto(PhotoFinish shot)
+        {
+            photoShade.style.visibility = shot != null ? Visibility.Visible : Visibility.Hidden;
+            if (shot == null) return;
+            photoImage.image = shot.Picture;
+            photoImage.MarkDirtyRepaint();
+            photoLine.style.left = Length.Percent(shot.LineAt * 100f);
+            photoCaption.text = shot.Caption;
         }
 
         private Label turnLabel;                // подсказка перед стартом в дрифте
@@ -275,7 +329,10 @@ namespace ApexRacing
             }
             turnLabel.style.display = (turn || ShowMissed()) && bigLeft <= 0f ? DisplayStyle.Flex : DisplayStyle.None;
             info.style.visibility = active && !race.ShowResults ? Visibility.Visible : Visibility.Hidden;
-            results.style.visibility = race.ShowResults && !session.hud.Paused && !(session.chaseCamera.TryGetComponent(out DragCamera shot) && shot.Showing) ? Visibility.Visible : Visibility.Hidden;
+            // Снимок фотофиниша идёт первым, таблица с кнопками — после него.
+            bool photo = session.chaseCamera.TryGetComponent(out PhotoFinish shot) && shot.Showing;
+            results.style.visibility = race.ShowResults && !session.hud.Paused && !photo ? Visibility.Visible : Visibility.Hidden;
+            ShowPhoto(photo && !session.hud.Paused ? shot : null);
             if (!active) return;
             if (race.ShowResults && !told) FillStory();
             told = race.ShowResults;
@@ -365,7 +422,7 @@ namespace ApexRacing
             if (gates == null || !gates.Missed) return false;
             Vector3 to = gates.Target.place - session.car.transform.position;
             to.y = 0f;
-            turnLabel.text = $"Контрольная точка пропущена\n<size=26>Вернись к красным флагам: {to.magnitude:0} м, или держи {Controls.Name(Controls.Find(Act.Return).Key)}</size>";
+            turnLabel.text = $"Контрольная точка пропущена\n<size=26>Вернись к красным флагам: {to.magnitude:0} м, или {(GameSession.HoldToReturn ? "держи" : "нажми")} {Controls.Name(Controls.Find(Act.Return).Key)}</size>";
             turnLabel.style.color = Paper;
             Back(true);
             return true;

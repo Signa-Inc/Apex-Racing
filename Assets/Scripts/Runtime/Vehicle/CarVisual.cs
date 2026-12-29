@@ -35,6 +35,7 @@ namespace ApexRacing
         private readonly Dictionary<string, List<Material>> variants = new Dictionary<string, List<Material>>();
         private readonly List<Light> neon = new List<Light>();
         private Vehicle vehicle;
+        private Material coatedPaint, basicPaint;
         private Light brakeLamp;
         private Texture2D livery;
         private Color32[] mask, painted;
@@ -46,6 +47,19 @@ namespace ApexRacing
         {
             vehicle = GetComponent<Vehicle>();
             CopyMaterials();
+            if (materials.TryGetValue("CarPaint", out Material paint))
+            {
+                Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+                if (lit != null && paint.shader != lit)
+                {
+                    coatedPaint = new Material(paint);
+                    basicPaint = new Material(paint);
+                    basicPaint.DisableKeyword("_CLEARCOAT");
+                    basicPaint.shader = lit;
+                    ApplyPaintQuality();
+                    GameOptions.Changed += ApplyPaintQuality;
+                }
+            }
             foreach (CarModel model in models) model.gameObject.SetActive(false);
             UseModel(models[0].id);
             foreach (float along in new[] { 1.35f, 0f, -1.35f }) neon.Add(Lamp("Neon", new Vector3(0f, 0.16f, along), 2.4f));
@@ -59,6 +73,18 @@ namespace ApexRacing
             CarLights.MarkCar(gameObject);
             CarLights.Aim(brakeLamp, CarLights.World | CarLights.Cars);
             foreach (Light lamp in neon) CarLights.Aim(lamp, CarLights.World | CarLights.Cars);
+        }
+
+        // Ссылку на краску хранят все модели и временно скрытые материалы призрака.
+        // Меняем её содержимое на месте, включая исходные ключевые слова и параметры лака.
+        private void ApplyPaintQuality()
+        {
+            Material paint = materials["CarPaint"];
+            Material target = GameOptions.ClearCoat ? coatedPaint : basicPaint;
+            if (paint.shader == target.shader) return;
+            if (target == basicPaint) paint.DisableKeyword("_CLEARCOAT");
+            paint.shader = target.shader;
+            paint.CopyPropertiesFromMaterial(target);
         }
 
         private static readonly HashSet<string> Mutable = new HashSet<string>
@@ -89,6 +115,7 @@ namespace ApexRacing
         {
             CarModel next = System.Array.Find(models, m => m.id == id) ?? models[0];
             if (next == Model) return;
+            if (solid.Count > 0) ShowGhost(null);
             if (Model != null) Model.gameObject.SetActive(false);
             Model = next;
             Model.gameObject.SetActive(true);
@@ -133,11 +160,20 @@ namespace ApexRacing
             {
                 bool matte = look.finish == 2, stickers = look.livery > 0 && Model.liveryMask != null;
                 if (stickers) PaintLivery(look.paint, look.second);
-                paint.SetTexture(BaseMapId, stickers ? livery : null);
-                paint.SetColor(BaseColorId, stickers ? Color.white : look.paint);
-                paint.SetFloat(MetallicId, look.finish == 1 ? 0.5f : 0f);
-                paint.SetFloat(SmoothnessId, matte ? 0.25f : 0.5f);
-                paint.SetFloat(CoatId, matte ? 0f : 0.45f);
+                void Paint(Material target)
+                {
+                    target.SetTexture(BaseMapId, stickers ? livery : null);
+                    target.SetColor(BaseColorId, stickers ? Color.white : look.paint);
+                    target.SetFloat(MetallicId, look.finish == 1 ? 0.5f : 0f);
+                    target.SetFloat(SmoothnessId, matte ? 0.25f : 0.5f);
+                    if (target.HasProperty(CoatId)) target.SetFloat(CoatId, matte ? 0f : 0.45f);
+                }
+                Paint(paint);
+                if (coatedPaint != null)
+                {
+                    Paint(coatedPaint);
+                    Paint(basicPaint);
+                }
             }
             Tone("CarRim", BaseColorId, look.rims);
             Tone("CarCaliper", BaseColorId, look.calipers);
@@ -193,6 +229,7 @@ namespace ApexRacing
         }
 
         public float ParkedTurn { get; set; }     // в гараже передние колёса можно красиво вывернуть
+        public float ParkedSpeed { get; set; } = 5f;   // как быстро они к этому идут; для съёмки — мгновенно
         public bool ShowBrake { get; set; }       // зажечь стоп-сигналы для кадра
         private float shownTurn;
         public bool Parked { get; set; }          // стоит в гараже: подвеска в покое, колёса прямо
@@ -203,7 +240,7 @@ namespace ApexRacing
             bool frozen = Time.timeScale == 0f;
             float follow = frozen ? 1f : 1f - Mathf.Exp(-Time.deltaTime * 60f);
             Transform[] hubs = Model.hubs, rims = Model.rims;
-            shownTurn = Parked ? Mathf.Lerp(shownTurn, ParkedTurn, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 5f)) : 0f;
+            shownTurn = Parked ? Mathf.Lerp(shownTurn, ParkedTurn, 1f - Mathf.Exp(-Time.unscaledDeltaTime * ParkedSpeed)) : 0f;
             for (int i = 0; i < 4; i++)
             {
                 Wheel wheel = vehicle.Wheels[i];
@@ -272,17 +309,23 @@ namespace ApexRacing
             Tone("CarGlassRed", EmissionId, rear * 0.22f);
             // В гараже до стены и пола пара метров: дорожная яркость там слепит, поэтому фары горят вполнакала.
             Tone("CarHeadlight", EmissionId, !LightsOn ? Color.black : Parked ? LampGlow * 0.6f : LampGlow);
-            if (LightsOn) LookAhead();
+            if (LightsOn && !Parked) LookAhead();
+            LightShadows shadows = GameOptions.HeadlightShadows && !simpleLights ? LightShadows.Soft : LightShadows.None;
             foreach (Light lamp in Model.headlights)
             {
-                lamp.enabled = LightsOn;
+                if (lamp.enabled != LightsOn) lamp.enabled = LightsOn;
+                if (!LightsOn) continue;
                 if (roadLamp <= 0f) roadLamp = lamp.intensity;
-                lamp.intensity = Parked ? 16f : roadLamp * roadShare;
-                lamp.shadows = GameOptions.HeadlightShadows && !simpleLights ? LightShadows.Soft : LightShadows.None;
+                float power = Parked ? 16f : roadLamp * roadShare;
+                if (lamp.intensity != power) lamp.intensity = power;
+                if (lamp.shadows != shadows) lamp.shadows = shadows;
             }
-            if (carLamp != null) carLamp.enabled = LightsOn && !Parked;
-            brakeLamp.enabled = braking || LightsOn;
-            brakeLamp.intensity = braking ? 2.6f : 0.2f;
+            bool beam = LightsOn && !Parked;
+            if (carLamp != null && carLamp.enabled != beam) carLamp.enabled = beam;
+            bool tail = braking || LightsOn;
+            if (brakeLamp.enabled != tail) brakeLamp.enabled = tail;
+            float brakePower = braking ? 2.6f : 0.2f;
+            if (tail && brakeLamp.intensity != brakePower) brakeLamp.intensity = brakePower;
             Tone("CarGlass", BaseColorId, new Color(0.004f, 0.005f, 0.006f, InsideView ? 0.12f : TintAlpha[tint]));
         }
 
@@ -299,6 +342,9 @@ namespace ApexRacing
 
         private void OnDestroy()
         {
+            GameOptions.Changed -= ApplyPaintQuality;
+            if (coatedPaint != null) Destroy(coatedPaint);
+            if (basicPaint != null) Destroy(basicPaint);
             foreach (Material material in materials.Values) Destroy(material);
             if (livery != null) Destroy(livery);
         }

@@ -143,12 +143,11 @@ namespace ApexRacing
 
         // Соперник в драге: во сколько раз дольше он едет, чем машина игрока в идеальном заезде, его реакция и сколько газа даёт на старте.
         public static readonly float[] DragPace = { 1.06f, 1.025f, 1.008f, 1.001f };
-        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.28f, 0.48f), new Vector2(0.15f, 0.25f), new Vector2(0.07f, 0.12f) };
+        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.3f, 0.45f), new Vector2(0.2f, 0.28f), new Vector2(0.13f, 0.17f) };
         public static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
 
         // Фальстарт: старт повторяют. Второй подряд и дальше — ещё и штраф ко времени.
         private const float FoulPause = 2f, FoulPenalty = 0.5f;
-        private const float Early = 0.05f;                 // с: первые сантиметры машина проходит быстрее прикидки, замерено
         private int fouls;
         private float foulTime;
 
@@ -160,6 +159,7 @@ namespace ApexRacing
             Prepare(RaceKind.Drag);
             GameObject lens = session.chaseCamera.gameObject;
             if (!lens.TryGetComponent(out DragCamera _)) lens.AddComponent<DragCamera>().session = session;
+            WatchFinish();
             int length = Order != null ? Order.story.length : DragLength.Value;
             for (int i = 0; i < dragFinishes.Length; i++) dragFinishes[i].SetActive(i == length);
             fouls = afterFoul ? fouls + 1 : 0;
@@ -168,8 +168,7 @@ namespace ApexRacing
             if (Order != null)
             {
                 dragInfo = Order.cars[0];
-                float distance = DragRace.Lengths[length];
-                dragSpec = DragEstimate.Match(dragInfo, DragEstimate.Time(Order.mark, GameSession.GripBoost, distance) * (1f + Order.story.Lag), GameSession.GripBoost, distance);
+                dragSpec = StoryDragCar(dragInfo, Order.mark, Order.story);
             }
             else if (!afterFoul && !(keep && PickKey(level, length) == pickedFor) || dragInfo == null) PickDragRival(level, length);
             CarInfo info = dragInfo;
@@ -181,11 +180,12 @@ namespace ApexRacing
             rival.Assists.launchControl = level > 0;
             OwnLaunch = session.car.Assists.launchControl;
             HoldLaunch();
-            // У соперника сюжета своя реакция, и на газ он давит как игрок. Пока машина проедет первые 30 см, время уже идёт.
-            float reaction = Order == null ? UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y) + DragRace.Lead - dragRun.start
-                : Order.story.start + UnityEngine.Random.Range(-0.03f, 0.03f) + DragRace.Lead - DragEstimate.Time(spec, GameSession.GripBoost, DragRace.RollOut) + Early;
+            // Соперник тоже трогается только после зелёного. Разницу в том, чья машина быстрее сдвигается с места, гасим:
+            // в реакции решают пальцы, а машины соперничают на самой прямой.
+            float release = Order == null ? Release(UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y), ownStart, dragRun.start)
+                : StoryDragRelease(StoryBench, session.car.Spec, spec, Order.story, UnityEngine.Random.Range(-0.03f, 0.03f));
             Drag = new DragRace(tree, session.car, rival, name, startLine, Vector3.forward,
-                UnityEngine.Random.Range(2.6f, 4.4f), reaction, Order == null ? DragLaunch[level] : 1f, Order == null, length, session.dragway.points[session.dragway.points.Length - 1].z - startLine.z - DragRace.Lengths[length] - 20f);       // в сюжете случай победителя не решает
+                UnityEngine.Random.Range(2.6f, 4.4f), release, Order == null ? DragLaunch[level] : 1f, Order == null, length, session.dragway.points[session.dragway.points.Length - 1].z - startLine.z - DragRace.Lengths[length] - 20f);       // в сюжете случай победителя не решает
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
             Drag.Finished += () => Finish(Drag.PlayerWon ? 1 : 2);
             Drag.Flew += runner => { if (runner == Drag.Player) session.driver.HandsOff = true; };
@@ -195,6 +195,20 @@ namespace ApexRacing
             Ready();
         }
 
+        // Машина соперника сюжета в драге и когда он отпускает тормоз. Этим же пользуются проверки, которые проезжают заезд без экрана.
+        public static CarSpec StoryDragCar(CarInfo info, CarSpec mark, StoryEvent one)
+        {
+            float distance = DragRace.Lengths[one.length];
+            return DragEstimate.Match(info, DragEstimate.Time(mark, GameSession.GripBoost, distance) * (1f + one.Lag), GameSession.GripBoost, distance);
+        }
+
+        public static float StoryDragRelease(DragBench bench, CarSpec mine, CarSpec rival, StoryEvent one, float jitter) =>
+            Release(one.start + jitter, bench.Player(mine, one.length, GameSession.GripBoost, GameOptions.Arcade, KeyboardDriver.AssistsFor(mine)).start,
+                bench.Rival(rival, one.length, GameSession.GripBoost).start);
+
+        // press — реакция соперника после зелёного; own и his — за сколько машины игрока и соперника трогаются до метки (замерено стендом).
+        public static float Release(float press, float own, float his) => Mathf.Max(0.02f, press + own - his);
+
         // Кто приедет, заранее не известно: каждый раз другая машина, а силы подогнаны под твою.
         public CarInfo ForcedRival { get; set; }           // проверкам нужна определённая
         public int RivalPower { get; private set; }       // л.с.
@@ -202,8 +216,13 @@ namespace ApexRacing
         private CarInfo dragInfo;
         private CarSpec dragSpec;
 
-        private DragBench bench;
+        // Подбор может остановиться посреди прогона. У сюжета своя полоса и свои машины.
+        private DragBench bench, storyBench;
+        private static DragBench NewBench(string name) => new DragBench(SceneManager.CreateScene(name, new CreateSceneParameters(LocalPhysicsMode.Physics3D)));
+        public DragBench Bench => bench ??= NewBench("Drag bench");
+        public DragBench StoryBench => storyBench ??= NewBench("Story drag bench");
         private DragBench.Run dragRun;                     // как соперник едет на деле
+        private float ownStart;                            // с: за сколько машина игрока сдвигается с места
 
         // Подбор соперника — это несколько полных заездов в расчёте, секунда-две. Поэтому начинаем его заранее, пока открыто меню или идут итоги.
         private DragBench.Fit nextRival;
@@ -238,12 +257,14 @@ namespace ApexRacing
 
         private IEnumerator Pick(int level, int length)
         {
-            bench ??= new DragBench(SceneManager.CreateScene("Drag bench", new CreateSceneParameters(LocalPhysicsMode.Physics3D)));
+            _ = Bench;
             // Время идеального заезда на машине игрока. Считается один раз на каждую настройку.
             CarSpec mine = session.car.Spec;
             bool arcade = GameOptions.Arcade;
             for (IEnumerator ride = bench.PlayerSteps(mine, length, GameSession.GripBoost, arcade, session.car.Assists); ride.MoveNext();) yield return null;
-            float target = bench.Player(mine, length, GameSession.GripBoost, arcade, session.car.Assists).time * DragPace[level];
+            DragBench.Run own = bench.Player(mine, length, GameSession.GripBoost, arcade, session.car.Assists);
+            ownStart = own.start;
+            float target = own.time * DragPace[level];
             CarInfo last = dragInfo;
             var fit = new DragBench.Fit();
             for (int i = 0; i < 3; i++)
@@ -319,6 +340,7 @@ namespace ApexRacing
             Circuit.Dropped += racer => { if (!racer.IsPlayer) StartCoroutine(Fade(racer.car)); };
             if (Order == null) Circuit.Keep(Line, session.Info.id, LevelNow, sharp, Course.id == "rally");      // в сюжете темп задан самой историей
             UseGhosts();
+            WatchFinish();
             session.driver.Held = true;
             Circuit.Tick += tick => { if (tick == 0) session.driver.Held = false; };
             Circuit.Finished += () => Finish(Circuit.Player.place);
@@ -375,6 +397,14 @@ namespace ApexRacing
             for (int lane = 0; lane < 2; lane++)
                 if (lamp > DragTree.Amber3) tree.Set(lane, lamp, true);
                 else for (int bulb = DragTree.Amber1; bulb <= lamp; bulb++) tree.Set(lane, bulb, true);
+        }
+
+        private PhotoFinish photo;
+
+        private void WatchFinish()
+        {
+            if (!session.chaseCamera.TryGetComponent(out photo)) photo = session.chaseCamera.gameObject.AddComponent<PhotoFinish>();
+            photo.session = session;
         }
 
         // Режим призраков в настройках: столкновений в заезде нет. В дрифте соперники проезжают насквозь всегда.
@@ -446,26 +476,25 @@ namespace ApexRacing
         public bool RidingOn { get; private set; }
         private RivalDriver chauffeur;
 
-        // Дальше машина игрока едет сама, спокойно и по дороге. Руль вернётся со следующим заездом или в меню.
+        // Дальше машина игрока едет сама и на всё, что может: интересно посмотреть. Руль вернётся со следующим заездом или в меню.
         private void RideOn()
         {
             if (RidingOn || Kind == RaceKind.None) return;
             RidingOn = true;
             session.driver.HandsOff = true;
-            if (Drag != null) return;                 // на полосе машина тормозит сама, см. DragRace
+            if (Drag != null) return;                 // на полосе машину ведёт сам драг, см. DragRace
             TrackPath road = Path;
             var all = rivals.Where(r => r.gameObject.activeSelf).Append(session.car).ToArray();
             if (chauffeur == null && !session.car.TryGetComponent(out chauffeur)) chauffeur = session.car.gameObject.AddComponent<RivalDriver>();
-            Relax(chauffeur);
-            void Relax(RivalDriver pilot) => Cruise(pilot, road, all);
+            Race(chauffeur, road, all);
         }
 
-        private void Cruise(RivalDriver pilot, TrackPath road, Vehicle[] all)
+        private void Race(RivalDriver pilot, TrackPath road, Vehicle[] all)
         {
             Vehicle car = pilot.GetComponent<Vehicle>();
             pilot.others = all;
-            pilot.Begin(LineOf(road), RealSkills[0], road.Across(car.transform.position, road.NearestIndex(car.transform.position)));
-            pilot.Go = pilot.Calm = true;
+            pilot.Begin(LineOf(road), (GameOptions.Arcade ? Skills : RealSkills)[3], road.Across(car.transform.position, road.NearestIndex(car.transform.position)), GameOptions.Arcade);
+            pilot.Go = true;
         }
 
         private void TakeWheel()
@@ -517,6 +546,7 @@ namespace ApexRacing
             Contest?.Leave();
             Contest = null;
             ShowResults = false;
+            if (photo != null) photo.Clear();
             session.driver.Held = session.driver.NoSteer = false;
             session.driver.HandsOff = false;
             session.car.slipstream = 0f;
@@ -608,6 +638,7 @@ namespace ApexRacing
             if (Drag != null && Drag.Player.Finished) RideOn();
             Trial?.Update(dt);
             Circuit?.Update(dt);
+            if (photo != null && (Drag != null || Circuit != null)) photo.Step(dt);
             Contest?.Update(dt);
             if (Kind == RaceKind.Circuit) UpdateSlipstream();
         }

@@ -4,7 +4,8 @@ using UnityEngine;
 namespace ApexRacing
 {
     // Качество «Авто»: на ходу следит за временем кадра и держит не меньше 44–50 FPS.
-    // Сначала убирает то, чего на глаз почти не видно, а чёткость и мягкие тени — в самом конце.
+    // Просадку за полсекунды гасит чёткостью картинки, она возвращается, когда снова есть запас.
+    // При долгой просадке сначала убирает малозаметные эффекты.
     // Когда устройство справляется с запасом, возвращает всё обратно в обратном порядке.
     public class AutoQuality : MonoBehaviour
     {
@@ -15,17 +16,18 @@ namespace ApexRacing
             public Step(bool gpu, params (string, int)[] sets) { this.gpu = gpu; this.sets = sets; }
         }
 
-        // От «Ультра» вниз. Порядок — по замерам: сколько миллисекунд даёт шаг и насколько меняется картинка.
+        // От «Ультра» вниз. Позиции шагов сохраняются в graphics-steps.
         public static readonly Step[] Steps =
         {
             new Step(false, ("shadows", 3)), new Step(true, ("occlusion", 1)), new Step(true, ("wet", 2)), new Step(false, ("detail", 2)),
-            new Step(false, ("shadowDistance", 2)), new Step(true, ("smoke", 2), ("lamps", 2)), new Step(false, ("shadows", 2)), new Step(false, ("mirror", 1)),
-            new Step(true, ("wet", 1)), new Step(true, ("msaa", 1)), new Step(false, ("shadowDistance", 1)), new Step(false, ("detail", 1)),
-            new Step(true, ("scale", 4), ("upscale", 1)), new Step(true, ("scale", 3)), new Step(true, ("occlusion", 0)), new Step(true, ("msaa", 0)),
-            new Step(false, ("shadows", 1), ("headlightShadows", 0)), new Step(true, ("scale", 2)), new Step(false, ("mirror", 0), ("lamps", 1), ("smoke", 1)),
-            new Step(false, ("shadowDistance", 0), ("detail", 0)), new Step(true, ("scale", 1))
+            new Step(false, ("shadowDistance", 2)), new Step(true, ("smoke", 2), ("lamps", 2)), new Step(false, ("shadows", 2), ("headlightShadows", 0)), new Step(false, ("mirror", 1)),
+            new Step(true, ("wet", 1), ("coat", 0)), new Step(true, ("msaa", 1), ("edges", 1), ("aniso", 2)),
+            new Step(false, ("shadowDistance", 1), ("blur", 0)), new Step(false, ("detail", 1), ("mirror", 0), ("lamps", 1)),
+            new Step(true, ("scale", 4), ("upscale", 1)), new Step(true, ("scale", 3)), new Step(true, ("occlusion", 0)), new Step(true, ("msaa", 0), ("wet", 0)),
+            new Step(false, ("shadows", 1)), new Step(true, ("scale", 2), ("bloom", 0)), new Step(false, ("lamps", 0), ("smoke", 1)),
+            new Step(false, ("shadowDistance", 0), ("detail", 0)), new Step(true, ("scale", 1), ("aniso", 1), ("smoke", 0))
         };
-        private static readonly int[] Starts = { 13, 10, 6, 0 };       // с чего начать на слабом, среднем, хорошем и сильном устройстве
+        private static readonly int[] Starts = { 16, 10, 6, 0 };       // с чего начать на слабом, среднем, хорошем и сильном устройстве
 
         private const float Window = 1.2f;               // с: столько копим кадры, прежде чем судить
         private const float Slow = 1f / 44f, Goal = 1f / 48f, Spare = 1f / 69f;
@@ -42,6 +44,11 @@ namespace ApexRacing
         private int slow, spare, over, under, raised = -1;
         private bool steady, wasAuto;
 
+        // Быстрый регулятор чёткости.
+        private const float Beat = 0.5f, Dip = 1f / 43f, Easy = 1f / 56f, Least = 0.6f;
+        private readonly List<float> recent = new List<float>(), recentCards = new List<float>();
+        private float beat, easy;
+
         public float FrameTime { get; private set; }     // с, середина последнего окна
         public string State => string.Concat(System.Array.ConvertAll(on, s => s ? "1" : "0")) + (steady ? $", ровно {SteadyFps}" : "");
 
@@ -51,14 +58,23 @@ namespace ApexRacing
             Follow();
         }
 
-        private void OnDestroy() => GameOptions.Changed -= KeepPace;
+        private void OnDestroy()
+        {
+            GameOptions.Changed -= KeepPace;
+            GameOptions.Squeeze = 1f;
+        }
 
         // Игрок включил или выключил «Авто».
         private void Follow()
         {
             wasAuto = GameOptions.Auto;
             steady = false;
-            Clear();
+            slow = spare = over = under = 0;
+            driven = quiet = 0f;
+            raised = -1;
+            System.Array.Clear(blockedUntil, 0, blockedUntil.Length);
+            ResetSamples();
+            GameOptions.Squeeze = 1f;
             if (!wasAuto) { KeepPace(); return; }
             int start = Starts[GameOptions.DeviceLevel];
             string saved = DemoRun.Active ? "" : PlayerPrefs.GetString(Key, "");
@@ -74,7 +90,7 @@ namespace ApexRacing
             // Меню, пауза, загрузка и свёрнутая игра ничего не говорят о том, как идёт езда.
             if (!session.Driving || Time.timeScale == 0f || !(Application.isFocused || DemoRun.Active) || Time.unscaledDeltaTime > 0.25f)
             {
-                Clear();
+                ResetSamples();
                 quiet = 1f;
                 return;
             }
@@ -82,17 +98,52 @@ namespace ApexRacing
             driven += Time.unscaledDeltaTime;
             passed += Time.unscaledDeltaTime;
             frames.Add(Time.unscaledDeltaTime);
+            recent.Add(Time.unscaledDeltaTime);
             if (FrameTimingManager.GetLatestTimings(1, timing) > 0 && timing[0].gpuFrameTime > 0.0)
             {
                 float card = (float)timing[0].gpuFrameTime * 0.001f;
                 cards.Add(card);
+                recentCards.Add(card);
                 works.Add(Mathf.Max(card, (float)System.Math.Max(timing[0].cpuMainThreadFrameTime, timing[0].cpuRenderThreadFrameTime) * 0.001f));
             }
+            if ((beat += Time.unscaledDeltaTime) >= Beat) Sharpness();
             if (passed < Window) return;
             FrameTime = Middle(frames);
             bool known = works.Count > frames.Count / 2;
             Judge(FrameTime, known ? Middle(works) : FrameTime, known ? Middle(cards) : FrameTime, known);
-            Clear();
+            ClearWindow();
+        }
+
+        // Четыре кадра из пяти должны укладываться: редкий рывок не повод мылить картинку.
+        private void Sharpness()
+        {
+            float frame = Most(recent), card = recentCards.Count > recent.Count / 2 ? Most(recentCards) : -1f;
+            beat = 0f;
+            recent.Clear();
+            recentCards.Clear();
+            if (frame > Dip)
+            {
+                easy = 0f;
+                // Видеокарта не занята — держит процессор, и чёткость тут ни при чём.
+                if (card >= 0f && card < frame * 0.6f || GameOptions.Squeeze <= Least) return;
+                GameOptions.Squeeze = Mathf.Max(Least, GameOptions.Squeeze - (frame > 1f / 35f ? 0.15f : 0.08f));
+                quiet = 0.2f;
+            }
+            // При собственном ограничении в 50 FPS без таймингов GPU 56 кадров недостижимы.
+            else if (GameOptions.Squeeze < 1f && (card >= 0f ? card < Easy : frame < (steady ? 1.05f / SteadyFps : Easy)))
+            {
+                if ((easy += Beat) < 4f) return;
+                easy = 0f;
+                GameOptions.Squeeze = Mathf.Min(1f, GameOptions.Squeeze + 0.05f);
+                quiet = 0.2f;
+            }
+            else easy = 0f;
+        }
+
+        private static float Most(List<float> list)
+        {
+            list.Sort();
+            return list[(list.Count * 4 - 1) / 5];
         }
 
         // frame — время кадра на экране, work — сколько из него устройство занято делом, card — доля видеокарты.
@@ -162,12 +213,21 @@ namespace ApexRacing
             Application.targetFrameRate = hold ? SteadyFps : -1;
         }
 
-        private void Clear()
+        // Окна 1,2 с и 0,5 с идут независимо. Не теряем часть такта и накопленный запас.
+        private void ClearWindow()
         {
             frames.Clear();
             works.Clear();
             cards.Clear();
             passed = 0f;
+        }
+
+        private void ResetSamples()
+        {
+            ClearWindow();
+            recent.Clear();
+            recentCards.Clear();
+            beat = easy = 0f;
         }
 
         private static float Middle(List<float> list)

@@ -52,7 +52,7 @@ namespace ApexRacing
             for (int frame = 0; frame < FilmRate * 60 && after < 2.5f; frame++)
             {
                 DragRace drag = race.Drag;
-                bool go = drag.Clock > -0.12f + late, gas = !(lift && raised >= 0f && Time.time - raised > 0.3f && Time.time - raised < 1.3f);
+                bool go = drag.Clock > 0.1f + late, gas = !(lift && raised >= 0f && Time.time - raised > 0.3f && Time.time - raised < 1.3f);
                 if (drag.Player.Finished || drag.Player.Crashed) Press();
                 else if (!go) Press(Key.W, Key.Space);
                 else if (!gas) Press();

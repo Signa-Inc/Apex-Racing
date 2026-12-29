@@ -48,6 +48,8 @@ namespace ApexRacing
 
         public const float CountdownTime = 4f;
 
+        public Vector3 Line { get; }                // черта старта и финиша
+
         public Phase State { get; private set; }
         public readonly List<Racer> racers = new List<Racer>();
         public Racer Player { get; private set; }
@@ -78,6 +80,7 @@ namespace ApexRacing
         public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill, float temper = 0f, bool sharp = false, bool ghosts = false)
         {
             Laps = laps;
+            Line = start;
             int count = rivals.Count + 1;
             int startIndex = path.NearestIndex(start);
             Vehicle[] all = ghosts ? rivals.ToArray() : rivals.Append(player).ToArray();   // сквозь призрака объезжать нечего
@@ -137,9 +140,9 @@ namespace ApexRacing
                 racer.laps.Step(dt, racer.car.transform.position);
                 racer.Note(Clock);
                 if (racer.finishTime <= 0f) racer.bestLap = racer.laps.BestLap;
-                if (pace != null && racer.brain != null) racer.brain.Cap = pace.Cap(racer.order, racer.laps.Progress, racer.ahead, Clock);
+                // После финиша никого не придерживаем: гонка на экране продолжается в полную силу.
+                if (pace != null && racer.brain != null) racer.brain.Cap = State == Phase.Finished || racer.finishTime > 0f ? float.MaxValue : pace.Cap(racer.order, racer.laps.Progress, racer.ahead, Clock);
                 if (racer.laps.Lap <= Laps) continue;
-                if (racer.brain != null) racer.brain.Calm = true;
                 if (racer.finishTime <= 0f) racer.finishTime = Clock - racer.laps.LapTime;
             }
             if (State == Phase.Running) DropOut();

@@ -104,7 +104,7 @@ namespace ApexRacing
             driver.Arcade = arcade;
             DragStunt.Kind?[] forced = (DragStunt.Kind?[])DragStunt.Forced.Clone();
             DragStunt.Forced[0] = DragStunt.Forced[1] = DragStunt.Kind.None;
-            var race = new DragRace(tree, left, right, "", Line, Vector3.forward, 1f, -Early + DragRace.Lead, launch, false, length);
+            var race = new DragRace(tree, left, right, "", Line, Vector3.forward, 1f, -Early, launch, false, length);
             (DragStunt.Forced[0], DragStunt.Forced[1]) = (forced[0], forced[1]);
             left.FreshTires();
             right.FreshTires();
@@ -128,6 +128,14 @@ namespace ApexRacing
             left.gameObject.SetActive(false);
             right.gameObject.SetActive(false);
             known[key] = new Run { time = runner.Finished ? runner.splits[DragRace.Splits - 1] : 60f, start = runner.reaction + Early };
+        }
+
+        // Сколько на деле едет соперник на такой машине: за сколько трогается и время от ухода со старта до финиша.
+        public Run Rival(CarSpec spec, int length, float grip, float launch = 1f)
+        {
+            string key = RivalKey(spec, length, grip, launch);
+            if (!known.ContainsKey(key)) Rush(Drive(key, null, spec, length, grip, false, null, launch));
+            return known[key];
         }
 
         // Готовит машину соперника так, чтобы на деле она ехала target секунд. guess — во сколько раз прикидка длиннее правды.
