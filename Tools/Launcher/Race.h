@@ -6,11 +6,8 @@
 struct RaceSetup
 {
     std::wstring folder;             // <игра>_Data\StreamingAssets\Loading\, с косой чертой на конце
-    std::wstring car;                // машина игрока, например s15; пусто — любая
+    std::wstring car;                // левая машина для проверки кадрами, например s15; пусто — случайная
     std::wstring tip;                // подсказка из прошлого запуска
-    float paint[3], second[3];       // цвета раскраски игрока (sRGB); paint[0] < 0 — оставить заводские
-    float rims[3];
-    bool livery, wing;
     unsigned seed;                   // каждый запуск заезд свой
 };
 
@@ -18,6 +15,7 @@ bool RaceStart(HWND window, const RaceSetup& setup);      // false — нет ф
 void RaceFinish();                                        // игра готова: впереди появляются ворота финиша
 bool RaceFrame(double seconds);                           // рисует кадр; false — заезд доехал и экран погас
 void RaceStop();
+unsigned long RaceError();                                 // где оборвалось: строка Race.cpp или код Windows; 0 — не обрывалось
 
 // Для проверки без экрана: кадр в файл PNG.
 bool RaceShot(const wchar_t* file);

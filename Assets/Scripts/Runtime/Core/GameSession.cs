@@ -121,19 +121,6 @@ namespace ApexRacing
         private void OnDestroy()
         {
             GameOptions.Changed -= UseDriving;
-            SaveLoadingLook();
-        }
-
-        // Цвета своей машины для гонки на экране загрузки: запускающий файл читает их до того, как поднимется игра.
-        private void SaveLoadingLook()
-        {
-            CarLook look = (freeSetup ?? Setup)?.look;
-            if (DemoRun.Active || look == null) return;
-            float[] numbers = { look.paint.r, look.paint.g, look.paint.b, look.second.r, look.second.g, look.second.b,
-                look.rims.r, look.rims.g, look.rims.b, look.livery > 0 ? 1f : 0f, look.wing ? 1f : 0f };
-            string line = string.Join(" ", System.Array.ConvertAll(numbers, n => n.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)));
-            try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.persistentDataPath, "loading.txt"), line); }
-            catch (System.IO.IOException) { }       // загрузка покажет заводские цвета
         }
 
         // Поверх меню открыто окно: стрелки и Enter — для него.

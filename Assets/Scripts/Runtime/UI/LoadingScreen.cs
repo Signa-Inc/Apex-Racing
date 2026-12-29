@@ -43,6 +43,7 @@ namespace ApexRacing
             Application.runInBackground = true;         // свернул игру на время загрузки — она всё равно загрузится
             float began = Time.realtimeSinceStartup;
             bool covered = LauncherOpen();
+            Debug.Log($"[LOADING] окно загрузки: {(covered ? "есть" : "нет")}");
             Build(covered);
             yield return null;
             yield return null;
@@ -54,6 +55,11 @@ namespace ApexRacing
             while (!world.isDone)
             {
                 Show(Mathf.MoveTowards(shown, world.progress, Time.unscaledDeltaTime * 1.5f));
+                if (covered && !LauncherOpen())         // окно сдалось раньше, чем мир готов, — показываем свою полосу
+                {
+                    covered = false;
+                    plain.style.display = DisplayStyle.Flex;
+                }
                 yield return null;
             }
             Debug.Log($"[LOADING] {Time.realtimeSinceStartup - began:0.0} с");
@@ -68,8 +74,10 @@ namespace ApexRacing
                 if (covered)
                 {
                     CloseLauncher();
-                    for (float until = Time.realtimeSinceStartup + LauncherTime; LauncherOpen() && Time.realtimeSinceStartup < until;)
+                    float sent = Time.realtimeSinceStartup;
+                    while (LauncherOpen() && Time.realtimeSinceStartup < sent + LauncherTime)
                         yield return null;
+                    Debug.Log(LauncherOpen() ? "[LOADING] окно загрузки не закрылось" : $"[LOADING] окно закрылось за {Time.realtimeSinceStartup - sent:0.0} с");
                 }
                 for (float passed = 0f; passed < FadeTime; passed += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
                 {
@@ -84,7 +92,7 @@ namespace ApexRacing
         private static void SaveTips()
         {
             try { File.WriteAllLines(Path.Combine(Application.persistentDataPath, "tips.txt"), Tips); }
-            catch (IOException) { }                     // без подсказки загрузка не хуже
+            catch (System.Exception e) when (e is IOException || e is System.UnauthorizedAccessException) { }   // без подсказки загрузка не хуже
         }
 
         private void Build(bool covered)
@@ -134,13 +142,30 @@ namespace ApexRacing
         }
 
 #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-        [DllImport("user32", CharSet = CharSet.Unicode)] private static extern System.IntPtr FindWindow(string kind, string title);
+        [DllImport("user32", CharSet = CharSet.Unicode)] private static extern System.IntPtr FindWindowEx(System.IntPtr parent, System.IntPtr after, string kind, string title);
+        [DllImport("user32")] private static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+        [DllImport("kernel32")] private static extern uint GetCurrentProcessId();
         [DllImport("user32")] private static extern bool PostMessage(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);
 
-        private static bool LauncherOpen() => FindWindow("ApexLoading", null) != System.IntPtr.Zero;
+        // Только своё окно: у второй запущенной копии игры окно того же вида.
+        private static System.IntPtr Launcher()
+        {
+            for (System.IntPtr window = System.IntPtr.Zero; (window = FindWindowEx(System.IntPtr.Zero, window, "ApexLoading", null)) != System.IntPtr.Zero;)
+            {
+                GetWindowThreadProcessId(window, out uint owner);
+                if (owner == GetCurrentProcessId()) return window;
+            }
+            return System.IntPtr.Zero;
+        }
+
+        private static bool LauncherOpen() => Launcher() != System.IntPtr.Zero;
 
         // WM_CLOSE: окно доведёт заезд до финиша, потемнеет и закроется само.
-        private static void CloseLauncher() => PostMessage(FindWindow("ApexLoading", null), 0x0010, System.IntPtr.Zero, System.IntPtr.Zero);
+        private static void CloseLauncher()
+        {
+            System.IntPtr window = Launcher();
+            if (window != System.IntPtr.Zero) PostMessage(window, 0x0010, System.IntPtr.Zero, System.IntPtr.Zero);
+        }
 #else
         private static bool LauncherOpen() => false;
         private static void CloseLauncher() { }

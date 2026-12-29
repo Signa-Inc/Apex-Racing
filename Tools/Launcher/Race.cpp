@@ -310,13 +310,12 @@ namespace
     };
 
     Racer racers[2];
-    float rivalPaint[3];
+    float paints[2][3];
     Dice dice;
     double clockNow;
     float travel, speed, gap, gapSpeed, gapWanted, nextSwap;
-    float shotEnds, shotBegan, fade, finishAt = -1.0f, crossedAt = -1.0f;
-    int shot = -1, gear = 1, lead = 0;
-    float shotSide = 1.0f, shotPlace;         // shotPlace — где в мире стоит неподвижная камера
+    float fade, finishAt = -1.0f, crossedAt = -1.0f;
+    int gear = 1, lead = 0;
     float shiftFlash;
 
     struct View
@@ -327,25 +326,6 @@ namespace
     View view;
 
     const float Lane = 3.1f;
-
-    void ChooseShot(int wanted = -1)
-    {
-        const int Shots = 8;
-        int next = wanted;
-        if (next < 0)
-        {
-            // Первый кадр всегда сбоку: сразу видно обе машины.
-            if (shot < 0) next = 0;
-            else
-                do next = (int)(dice.Next() * Shots) % Shots;
-                while (next == shot);
-        }
-        shot = next;
-        shotBegan = (float)clockNow;
-        shotEnds = shotBegan + dice.Range(1.7f, 2.8f);
-        shotSide = dice.Next() < 0.5f ? -1.0f : 1.0f;
-        if (shot == 5) shotPlace = travel + speed * (shotEnds - shotBegan) * 0.55f;      // пролетают мимо камеры у стены
-    }
 
     void Direct(float dt)
     {
@@ -362,12 +342,12 @@ namespace
         shiftFlash = std::max(0.0f, shiftFlash - dt);
         travel += speed * dt;
 
-        // Кто впереди: каждые пару секунд отставший вырывается вперёд.
+        // Кто впереди: каждые пару секунд отставший вырывается чуть вперёд.
         if (t > nextSwap && finishAt < 0.0f)
         {
             lead = 1 - lead;
-            gapWanted = (lead == 0 ? 1.0f : -1.0f) * dice.Range(1.8f, 5.5f);
-            nextSwap = t + dice.Range(1.4f, 2.6f);
+            gapWanted = (lead == 0 ? 1.0f : -1.0f) * dice.Range(1.0f, 3.6f);
+            nextSwap = t + dice.Range(1.6f, 3.0f);
         }
         float pull = (gapWanted - gap) * 7.0f - gapSpeed * 3.6f;
         gapSpeed += pull * dt;
@@ -394,58 +374,17 @@ namespace
             if (crossedAt < 0.0f && travel + leader + 2.2f >= finishAt) crossedAt = t;
             if (crossedAt >= 0.0f) fade = Clamp((t - crossedAt - 0.55f) / 0.45f, 0.0f, 1.0f);
         }
-        else if (t > shotEnds) ChooseShot();
     }
 
+    // Одна камера без склеек: спереди слева от левой машины, смотрит назад на обе. Она держится за левую, кто бы ни вёл,
+    // поэтому по правой сразу видно, кто быстрее: то выезжает вперёд, то отстаёт.
     void Frame3D()
     {
-        float t = (float)clockNow, since = t - shotBegan;
-        const Racer& a = racers[0];
-        const Racer& b = racers[1];
-        const Racer& near_ = shotSide < 0.0f ? a : b;       // та, что ближе к камере с этой стороны
-        float front = std::max(a.z, b.z), back = std::min(a.z, b.z), side = shotSide;
-        switch (shot)
-        {
-        case 0:     // сбоку, чуть наезжаем
-            view = { { side * 9.4f, 1.25f, 1.5f - since * 0.8f }, { 0.0f, 0.65f, 0.3f }, 38.0f };
-            break;
-        case 1:     // спереди в три четверти
-            view = { { side * (5.6f - since * 0.5f), 0.95f, front + 7.5f }, { 0.0f, 0.6f, back }, 40.0f };
-            break;
-        case 2:     // низко сзади
-            view = { { side * 1.3f, 0.62f + since * 0.08f, back - 6.4f + since * 0.5f }, { 0.0f, 0.75f, front + 4.0f }, 52.0f };
-            break;
-        case 3:     // с крана
-            view = { { side * (8.0f - since), 6.6f - since * 0.6f, back - 9.0f }, { 0.0f, 0.2f, front + 1.0f }, 40.0f };
-            break;
-        case 4:     // у колеса
-            view = { { near_.x + side * 1.9f, 0.42f, near_.z + 2.6f - since * 0.35f }, { near_.x + side * 0.5f, 0.5f, near_.z - 0.6f }, 44.0f };
-            break;
-        case 5:     // камера у стены: машины проносятся мимо
-        {
-            float z = shotPlace - travel;
-            view = { { side * 9.2f, 0.9f, z }, { 0.0f, 0.6f, (a.z + b.z) * 0.5f }, 34.0f + Clamp(std::fabs(z) * 0.0f, 0.0f, 10.0f) };
-            break;
-        }
-        case 6:     // между машинами
-            view = { { 0.0f, 1.0f, back - 7.5f + since * 0.9f }, { 0.0f, 0.75f, front + 6.0f }, 60.0f };
-            break;
-        case 7:     // из-за крыши одной на другую
-        {
-            const Racer& from = side < 0.0f ? a : b;
-            const Racer& to = side < 0.0f ? b : a;
-            view = { { from.x - side * 1.6f, 1.55f, from.z - 3.4f }, { Mix(from.x, to.x, 0.7f), 0.6f, to.z + 1.5f }, 46.0f };
-            break;
-        }
-        case 8:     // финиш: камера идёт за машинами, ворота растут впереди; перед ними она встаёт, а машины уносятся под вывеску
-        {
-            float z = finishAt - travel;
-            view = { { 0.6f, 1.9f, std::min(back - 8.0f, z - 13.0f) }, { 0.0f, 1.5f, std::max(front + 8.0f, z) }, 54.0f };
-            break;
-        }
-        }
-        // Тряска растёт со скоростью.
-        float shake = speed / 86.0f * (shot == 3 ? 0.006f : 0.014f);
+        float t = (float)clockNow;
+        const Racer& left = racers[0];
+        view = { { -Lane - 5.6f, 2.45f, left.z + 7.0f }, { 0.45f, 0.45f, left.z - 1.2f }, 42.0f };
+        // Лёгкая дрожь растёт со скоростью.
+        float shake = speed / 86.0f * 0.006f;
         view.eye.x += shake * (std::sin(t * 41.0f) + std::sin(t * 67.0f)) * 0.5f;
         view.eye.y += shake * (std::sin(t * 53.0f) + std::sin(t * 89.0f)) * 0.5f;
     }
@@ -478,23 +417,10 @@ namespace
         o.surface = { m.surface[0], m.surface[1], m.surface[2], m.texture >= 0 ? 1.0f : 0.0f };
         o.second = { 0, 0, 0, 0 };
         o.kind = { (float)m.kind, 0, 0, 0 };
-        if (racer == 0 && setup.paint[0] >= 0.0f)
+        if (racer >= 0 && (m.role == Body || m.role == Wing))
         {
-            // Машина игрока — в его цветах.
-            if (m.role == Body || m.role == Wing)
-            {
-                o.color = { Linear(setup.paint[0]), Linear(setup.paint[1]), Linear(setup.paint[2]), m.color[3] };
-                if (setup.livery && m.mask >= 0)
-                {
-                    o.second = { Linear(setup.second[0]), Linear(setup.second[1]), Linear(setup.second[2]), 1.0f };
-                    o.surface.w = 1.0f;
-                }
-            }
-            else if (m.role == Rim) o.color = { Linear(setup.rims[0]), Linear(setup.rims[1]), Linear(setup.rims[2]), m.color[3] };
-        }
-        else if (racer == 1 && (m.role == Body || m.role == Wing))
-        {
-            o.color = { Linear(rivalPaint[0]), Linear(rivalPaint[1]), Linear(rivalPaint[2]), m.color[3] };
+            // Машины разного цвета, чтобы издалека было видно, где какая.
+            o.color = { Linear(paints[racer][0]), Linear(paints[racer][1]), Linear(paints[racer][2]), m.color[3] };
             o.surface.w = 0.0f;
         }
         if (m.kind == 4) glowItems.push_back(item);
@@ -517,7 +443,8 @@ namespace
     void Roadside()
     {
         const float Segment = 6.0f, Section = 48.0f;
-        float from = travel + std::min(view.eye.z, view.at.z) - 90.0f, to = travel + std::max(view.eye.z, view.at.z) + 320.0f;
+        // Камера смотрит назад: далеко нужна обочина позади машин, а спереди только то, что вот-вот проедем.
+        float from = travel + view.at.z - 320.0f, to = travel + view.eye.z + 90.0f;
         for (long i = (long)std::floor(from / Segment); i * Segment < to; i++)
         {
             float z = i * Segment - travel;
@@ -568,7 +495,7 @@ namespace
             const Pack& pack = *r.pack;
             XMMATRIX place = XMMatrixRotationRollPitchYaw(r.pitch, 0.0f, r.roll) * XMMatrixTranslation(r.x, 0.0f, r.z);
             PutPart(pack, pack.Find("body"), place, true, i);
-            if (i != 0 || setup.wing) PutPart(pack, pack.Find("wing"), place, true, i);
+            PutPart(pack, pack.Find("wing"), place, true, i);
             const Part* wheels[4];
             for (int w = 0; w < 4; w++)
             {
@@ -764,15 +691,16 @@ namespace
 
         // Готовая картинка на экран: смаз скорости расходится из точки далеко впереди.
         c->ResolveSubresource(g.hdrOne.Get(), 0, g.hdrMany.Get(), 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        XMVECTOR ahead = XMVector3TransformCoord(XMVectorSet(view.eye.x * 0.3f, 0.8f, view.eye.z + 400.0f, 1.0f), camera * projection);
         XMVECTOR forward = XMVector3Normalize(at - eye);
         float along = std::fabs(XMVectorGetZ(forward));
+        float far_ = XMVectorGetZ(forward) < 0.0f ? -400.0f : 400.0f;
+        XMVECTOR ahead = XMVector3TransformCoord(XMVectorSet(view.eye.x * 0.3f, 0.8f, view.eye.z + far_, 1.0f), camera * projection);
         FinishData finish = {};
         finish.vanishX = along > 0.35f ? XMVectorGetX(ahead) * 0.5f + 0.5f : 0.5f;
         finish.vanishY = along > 0.35f ? 0.5f - XMVectorGetY(ahead) * 0.5f : 0.5f;
         finish.vanishX = Clamp(finish.vanishX, -0.5f, 1.5f);
         finish.vanishY = Clamp(finish.vanishY, -0.5f, 1.5f);
-        finish.rush = speed / 86.0f * (along > 0.35f ? 0.06f : 0.012f);
+        finish.rush = speed / 86.0f * (along > 0.35f ? 0.009f : 0.006f);      // сильнее — размажет сами машины, а их надо видеть
         finish.fade = fadeNow;
         Send(g.post.Get(), &finish, sizeof finish);
         c->OMSetRenderTargets(1, g.screen.GetAddressOf(), nullptr);
@@ -1055,13 +983,17 @@ namespace
     }
 }
 
+static unsigned long failed;
+static bool Fail(unsigned long where) { failed = where; return false; }
+unsigned long RaceError() { return failed; }
+
 bool RaceStart(HWND window, const RaceSetup& wanted)
 {
     setup = wanted;
     dice.state = Hash(setup.seed + 1);
-    if (!Device(window) || !Targets() || !Pipeline() || !Lettering()) return false;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g.images)))) return false;
-    if (!Load(scenery, setup.folder + L"scene.flp")) return false;
+    if (!Device(window) || !Targets() || !Pipeline() || !Lettering()) return Fail(__LINE__);
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g.images)))) return Fail(__LINE__);
+    if (!Load(scenery, setup.folder + L"scene.flp")) return Fail(__LINE__);
     Planes();
 
     // Пламя светится само: материал добавляется к выгруженным.
@@ -1072,9 +1004,9 @@ bool RaceStart(HWND window, const RaceSetup& wanted)
     std::vector<uint8_t> skyFile = ReadAll(setup.folder + L"sky.jpg");
     size_t skyLimit = 16 * 1024 * 1024;
     g.sky = Picture(skyFile.data(), skyFile.size(), true, skyLimit);
-    if (!g.sky) return false;
+    if (!g.sky) return Fail(__LINE__);
 
-    // Соперник — случайная машина из выгруженных.
+    // Каждый запуск две разные случайные машины разных цветов.
     std::vector<std::wstring> cars;
     WIN32_FIND_DATAW found;
     HANDLE list = FindFirstFileW((setup.folder + L"cars\\*.flp").c_str(), &found);
@@ -1087,17 +1019,17 @@ bool RaceStart(HWND window, const RaceSetup& wanted)
         } while (FindNextFileW(list, &found));
         FindClose(list);
     }
-    if (cars.empty()) return false;
+    if (cars.empty()) return Fail(__LINE__);
     std::sort(cars.begin(), cars.end());
-    std::wstring mine = std::find(cars.begin(), cars.end(), setup.car) != cars.end() ? setup.car : cars[(size_t)(dice.Next() * cars.size()) % cars.size()];
-    std::wstring other = mine;
-    for (int i = 0; i < 16 && other == mine && cars.size() > 1; i++) other = cars[(size_t)(dice.Next() * cars.size()) % cars.size()];
-    if (!Load(carA, setup.folder + L"cars\\" + mine + L".flp") || !Load(carB, setup.folder + L"cars\\" + other + L".flp")) return false;
+    size_t first = (size_t)(dice.Next() * cars.size()) % cars.size(), second = first;
+    if (cars.size() > 1) second = (first + 1 + (size_t)(dice.Next() * (cars.size() - 1)) % (cars.size() - 1)) % cars.size();
+    std::wstring mine = std::find(cars.begin(), cars.end(), setup.car) != cars.end() ? setup.car : cars[first];
+    if (!Load(carA, setup.folder + L"cars\\" + mine + L".flp") || !Load(carB, setup.folder + L"cars\\" + cars[second] + L".flp")) return Fail(__LINE__);
 
     static const float Paints[][3] = { { 0.78f, 0.05f, 0.03f }, { 0.96f, 0.72f, 0.04f }, { 0.02f, 0.16f, 0.6f },
         { 0.86f, 0.87f, 0.88f }, { 0.04f, 0.42f, 0.2f }, { 0.95f, 0.36f, 0.02f }, { 0.05f, 0.05f, 0.06f } };
-    const float* pick = Paints[(size_t)(dice.Next() * 7) % 7];
-    for (int i = 0; i < 3; i++) rivalPaint[i] = pick[i];
+    int one = (int)(dice.Next() * 7) % 7, two = (one + 1 + (int)(dice.Next() * 6) % 6) % 7;
+    for (int i = 0; i < 3; i++) { paints[0][i] = Paints[one][i]; paints[1][i] = Paints[two][i]; }
     racers[0] = { &carA };
     racers[1] = { &carB };
     clockNow = 0;
@@ -1109,8 +1041,6 @@ bool RaceStart(HWND window, const RaceSetup& wanted)
     nextSwap = 1.1f;
     finishAt = crossedAt = -1.0f;
     fade = 0;
-    shot = -1;
-    ChooseShot();
     return true;
 }
 
@@ -1118,10 +1048,9 @@ void RaceFinish()
 {
     if (finishAt >= 0.0f) return;
     finishAt = travel + std::max(speed, 30.0f) * 1.2f;
-    // Финиш выигрывает машина игрока.
-    lead = 0;
-    gapWanted = 2.6f;
-    ChooseShot(8);
+    // Кто выиграет, решает случай.
+    lead = dice.Next() < 0.5f ? 0 : 1;
+    gapWanted = lead == 0 ? 2.2f : -2.2f;
 }
 
 bool RaceFrame(double seconds)
@@ -1139,7 +1068,8 @@ bool RaceFrame(double seconds)
     dark = Clamp(dark, 0.0f, 1.0f);
     Render(dark);
     Overlay(dark);
-    if (!g.chain || FAILED(g.chain->Present(1, 0))) return false;
+    HRESULT shown = g.chain ? g.chain->Present(1, 0) : E_POINTER;
+    if (FAILED(shown)) return Fail((unsigned long)shown);
     return fade < 1.0f;
 }
 

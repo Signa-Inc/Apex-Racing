@@ -8,6 +8,7 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
+#include <dwmapi.h>
 #include <objbase.h>
 #include <shlobj.h>
 #include <shellapi.h>
@@ -20,6 +21,7 @@
 
 #include "Race.h"
 
+#pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "advapi32.lib")
@@ -106,55 +108,6 @@ static std::wstring PickTip()
     return tips.empty() ? L"" : tips[(size_t)(now.QuadPart % tips.size())];
 }
 
-// ───────────── что выбрано у игрока ─────────────
-
-// Настройки игры (PlayerPrefs) лежат в реестре как name_h<хеш>: ищем по началу имени.
-static std::wstring Pref(const wchar_t* name)
-{
-    HKEY key;
-    std::wstring result;
-    if (RegOpenKeyExW(HKEY_CURRENT_USER, GameKey, 0, KEY_READ, &key) != ERROR_SUCCESS) return result;
-    std::wstring start = std::wstring(name) + L"_h";
-    wchar_t found[256];
-    BYTE data[256];
-    for (DWORD i = 0;; i++)
-    {
-        DWORD length = 256, size = sizeof data - 1, type = 0;
-        LSTATUS status = RegEnumValueW(key, i, found, &length, nullptr, &type, data, &size);
-        if (status == ERROR_NO_MORE_ITEMS) break;
-        if (status != ERROR_SUCCESS || type != REG_BINARY || wcsncmp(found, start.c_str(), start.size()) != 0) continue;
-        data[size] = 0;
-        wchar_t wide[256];
-        if (MultiByteToWideChar(CP_UTF8, 0, (const char*)data, -1, wide, 256) > 0) result = wide;
-        break;
-    }
-    RegCloseKey(key);
-    return result;
-}
-
-// Цвета машины игра записала в прошлый раз (LoadingScreen.cs): тринадцать чисел в строку.
-static void ReadLook(RaceSetup& setup)
-{
-    setup.paint[0] = -1.0f;
-    setup.wing = true;
-    FILE* file = nullptr;
-    fs::path path = Known(FOLDERID_LocalAppDataLow) / L"SignaInc" / L"Full Lock" / L"loading.txt";
-    if (_wfopen_s(&file, path.c_str(), L"r") != 0 || !file) return;
-    float v[11];
-    int got = 0;
-    while (got < 11 && fscanf_s(file, "%f", &v[got]) == 1) got++;
-    fclose(file);
-    if (got < 11) return;
-    for (int i = 0; i < 3; i++)
-    {
-        setup.paint[i] = v[i];
-        setup.second[i] = v[3 + i];
-        setup.rims[i] = v[6 + i];
-    }
-    setup.livery = v[9] > 0.5f;
-    setup.wing = v[10] > 0.5f;
-}
-
 static std::wstring LoadingFolder()
 {
     wchar_t path[MAX_PATH];
@@ -169,6 +122,7 @@ enum class Screen { Loading, Running, Plain, Done };
 static std::atomic<Screen> screen{ Screen::Loading };
 static std::atomic<bool> ready{ false }, stop{ false };
 static LARGE_INTEGER began, frequency, signalled;
+static HANDLE splashThread, renderThread;
 
 static double Since(const LARGE_INTEGER& from)
 {
@@ -214,6 +168,42 @@ static void FocusGame(HWND window)
     if (game && IsWindowVisible(game)) SetForegroundWindow(game);
 }
 
+// Держим загрузку над окном игры: оно чёрное, пока мир не нарисован. WM_ACTIVATEAPP тут не годится: он приходит и тогда,
+// когда ввод берёт своё же окно из другого потока. Поэтому смотрим, чьё окно впереди: ушли в чужую программу — не лезем поверх неё.
+static void KeepOnTop(HWND window)
+{
+    static bool had = false;
+    HWND active = GetForegroundWindow();
+    if (!active) return;                // ввод как раз переходит от окна к окну
+    DWORD owner = 0;
+    GetWindowThreadProcessId(active, &owner);
+    const UINT still = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    bool topmost = (GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+    if (owner != GetCurrentProcessId())
+    {
+        if (had && topmost) SetWindowPos(window, active, 0, 0, 0, 0, still);
+        return;
+    }
+    had = true;
+    bool covered = false;               // окно игры оказалось выше: в полном экране оно тоже может быть «поверх всех»
+    for (HWND above = GetWindow(window, GW_HWNDPREV); above && !covered; above = GetWindow(above, GW_HWNDPREV))
+    {
+        DWORD other = 0;
+        GetWindowThreadProcessId(above, &other);
+        covered = other == owner && IsWindowVisible(above);
+    }
+    if (!topmost || covered) SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, still);
+}
+
+// Пока идёт загрузка, окно игры не видно ни на экране, ни в Alt+Tab: там остаётся только загрузка. Windows «укрывает»
+// окно, но рисовать и принимать ввод оно продолжает. Перед закрытием загрузки окно игры открываем.
+static void HideGame(BOOL hidden)
+{
+    HWND game = nullptr;
+    EnumWindows(FindGame, (LPARAM)&game);
+    if (game) DwmSetWindowAttribute(game, DWMWA_CLOAK, &hidden, sizeof hidden);
+}
+
 static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     switch (message)
@@ -234,9 +224,6 @@ static LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM w, LPARAM l)
             QueryPerformanceCounter(&signalled);
         }
         return 0;
-    case WM_ACTIVATEAPP:       // свернул или переключился — не лезем поверх чужих окон
-        SetWindowPos(window, w ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
@@ -248,13 +235,23 @@ static RaceSetup Setup()
 {
     RaceSetup setup = {};
     setup.folder = LoadingFolder();
-    setup.car = Pref(L"car");
     setup.tip = PickTip();
-    ReadLook(setup);
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     setup.seed = (unsigned)now.QuadPart;
     return setup;
+}
+
+// Загрузка пошла не так — строка в журнал рядом с настройками, иначе причину потом не узнать.
+static void Report(unsigned long where, const char* why)
+{
+    FILE* file = nullptr;
+    fs::path path = Known(FOLDERID_LocalAppDataLow) / L"SignaInc" / L"Full Lock" / L"loading.log";
+    if (_wfopen_s(&file, path.c_str(), L"a") != 0 || !file) return;
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    fprintf(file, "%04d-%02d-%02d %02d:%02d %s; код %lu (0x%08lX)\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, why, where, where);
+    fclose(file);
 }
 
 // Только этот поток обращается к гонке и видеокарте.
@@ -277,12 +274,18 @@ static DWORD WINAPI RenderSplash(LPVOID param)
                 QueryPerformanceCounter(&last);
                 if (!RaceFrame(dt)) break;
             }
-            screen = Screen::Done;
+            if (!ready && !stop) Report(RaceError(), "гонка: кадры оборвались");
+            screen = ready ? Screen::Done : Screen::Plain;      // гонка оборвалась сама (сбой видеокарты) — остаётся тёмный экран
         }
-        else screen = Screen::Plain;
+        else
+        {
+            if (!stop) Report(RaceError(), "гонка не запустилась");
+            screen = Screen::Plain;
+        }
     }
-    catch (const std::exception&)
+    catch (const std::exception& error)
     {
+        Report(RaceError(), error.what());
         screen = Screen::Plain;
     }
     RaceStop();
@@ -310,13 +313,12 @@ static DWORD WINAPI Splash(LPVOID)
     Plain(window, first);
     ReleaseDC(window, first);
 
-    HANDLE render = CreateThread(nullptr, 0, RenderSplash, window, 0, nullptr);
-    if (render) CloseHandle(render);
-    else screen = Screen::Plain;
+    renderThread = CreateThread(nullptr, 0, RenderSplash, window, 0, nullptr);
+    if (!renderThread) screen = Screen::Plain;
 
     MSG message = {};
     bool plain = false;
-    while (Since(began) < GiveUp)
+    while (!stop && Since(began) < GiveUp)
     {
         Screen state = screen.load();
         if (state == Screen::Done || (ready && Since(signalled) >= (state == Screen::Plain ? 0.3 : Longest))) break;
@@ -332,10 +334,14 @@ static DWORD WINAPI Splash(LPVOID)
             DispatchMessageW(&message);
             continue;
         }
+        HideGame(TRUE);
+        KeepOnTop(window);              // раньше, чем отдать ввод: занятая игра принимает его не сразу
         FocusGame(window);
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 15, QS_ALLINPUT);
     }
+    if (!ready && Since(began) >= GiveUp) Report(0, "игра не прислала сигнал, окно закрыто по времени");
     stop = true;
+    HideGame(FALSE);
     ShowWindow(window, SW_HIDE);
     DestroyWindow(window);
     return 0;
@@ -398,7 +404,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR commandLine, int show)
         MoveSaves();
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         if (!automatic)
-            if (HANDLE splash = CreateThread(nullptr, 0, Splash, nullptr, 0, nullptr)) CloseHandle(splash);
+            splashThread = CreateThread(nullptr, 0, Splash, nullptr, 0, nullptr);
     }
     // UnityPlayer.dll грузим уже после окна: она большая.
     typedef int (*UnityMain)(HINSTANCE, LPCWSTR, LPWSTR, int);
@@ -409,5 +415,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR commandLine, int show)
         MessageBoxW(nullptr, L"Не найден UnityPlayer.dll рядом с игрой.", L"Full Lock", MB_ICONERROR);
         return 1;
     }
-    return run(instance, nullptr, commandLine, show);
+    int code = run(instance, nullptr, commandLine, show);
+    // Игру закрыли, не дождавшись загрузки: сначала останавливаем заставку, иначе она рисует, пока всё разрушается.
+    stop = true;
+    if (splashThread) WaitForSingleObject(splashThread, 5000);
+    if (renderThread) WaitForSingleObject(renderThread, 5000);
+    return code;
 }

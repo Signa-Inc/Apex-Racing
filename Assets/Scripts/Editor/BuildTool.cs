@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.InteropServices;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
@@ -70,8 +69,8 @@ namespace ApexRacing.EditorTools
         {
             ApplyProjectSettings();
             SlimAssets.Apply();
-            // -launcher: своя заставка вместо окна Unity. Пока только по просьбе: Защитник Windows принимает такой exe за угрозу (PLAN.md).
-            bool launcher = Environment.GetCommandLineArgs().Contains("-launcher");
+            // -plain: сборка для съёмки и проверок со штатным запуском Unity, без своей заставки.
+            bool launcher = !Environment.GetCommandLineArgs().Contains("-plain");
             if (launcher) LoadingExport.Run();              // машины и обочина для гонки на экране загрузки
             else UnityEditor.AssetDatabase.DeleteAsset(LoadingExport.Folder);
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, backend);
@@ -114,47 +113,15 @@ namespace ApexRacing.EditorTools
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { AssetDatabase.LoadAssetAtPath<Texture2D>(path) }, IconKind.Any);
         }
 
-        // Вместо запускающего файла Unity ставим свой: он открывает экран загрузки сразу. Значок, манифест и версия переезжают из файла Unity.
+        // Вместо запускающего файла Unity ставим свой: он открывает экран загрузки сразу. Значок, манифест и версия уже внутри него
+        // (Launcher.rc): дописывать их в готовый exe нельзя, Защитник Windows принимает это за вирус.
         private static void UseLauncher()
         {
-            var taken = new System.Collections.Generic.List<(IntPtr type, IntPtr name, ushort language, byte[] data)>();
-            IntPtr stub = LoadLibraryEx(System.IO.Path.GetFullPath(OutputPath), IntPtr.Zero, 2);     // только как данные
-            if (stub == IntPtr.Zero) throw new BuildFailedException("Не открылся " + OutputPath);
-            foreach (int kind in new[] { 3, 14, 16, 24 })      // значок, набор значков, версия, манифест
-                EnumResourceNames(stub, (IntPtr)kind, (module, type, name, _) =>
-                {
-                    EnumResourceLanguages(module, type, name, (m, t, n, language, __) =>
-                    {
-                        IntPtr found = FindResourceEx(m, t, n, language);
-                        var data = new byte[SizeofResource(m, found)];
-                        Marshal.Copy(LockResource(LoadResource(m, found)), data, 0, data.Length);
-                        taken.Add((t, n, language, data));       // имена здесь — номера, их можно запомнить
-                        return true;
-                    }, IntPtr.Zero);
-                    return true;
-                }, IntPtr.Zero);
-            FreeLibrary(stub);
-
+            var built = System.Diagnostics.FileVersionInfo.GetVersionInfo(LauncherPath);
+            if (built.ProductVersion != PlayerSettings.bundleVersion)
+                throw new BuildFailedException($"Launcher.exe версии {built.ProductVersion}, а игра {PlayerSettings.bundleVersion}: запусти Tools/Launcher/build.bat");
             System.IO.File.Copy(LauncherPath, OutputPath, true);
-            IntPtr update = BeginUpdateResource(System.IO.Path.GetFullPath(OutputPath), false);
-            foreach (var item in taken) UpdateResource(update, item.type, item.name, item.language, item.data, (uint)item.data.Length);
-            if (!EndUpdateResource(update, false)) throw new BuildFailedException("Не записались значок и манифест");
-            Debug.Log($"[BUILD] Launcher: {taken.Count} resources");
         }
-
-        private delegate bool NameFound(IntPtr module, IntPtr type, IntPtr name, IntPtr state);
-        private delegate bool LanguageFound(IntPtr module, IntPtr type, IntPtr name, ushort language, IntPtr state);
-        [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern IntPtr LoadLibraryEx(string path, IntPtr file, uint flags);
-        [DllImport("kernel32")] private static extern bool FreeLibrary(IntPtr module);
-        [DllImport("kernel32", EntryPoint = "EnumResourceNamesW")] private static extern bool EnumResourceNames(IntPtr module, IntPtr type, NameFound found, IntPtr state);
-        [DllImport("kernel32", EntryPoint = "EnumResourceLanguagesW")] private static extern bool EnumResourceLanguages(IntPtr module, IntPtr type, IntPtr name, LanguageFound found, IntPtr state);
-        [DllImport("kernel32", EntryPoint = "FindResourceExW")] private static extern IntPtr FindResourceEx(IntPtr module, IntPtr type, IntPtr name, ushort language);
-        [DllImport("kernel32")] private static extern uint SizeofResource(IntPtr module, IntPtr resource);
-        [DllImport("kernel32")] private static extern IntPtr LoadResource(IntPtr module, IntPtr resource);
-        [DllImport("kernel32")] private static extern IntPtr LockResource(IntPtr data);
-        [DllImport("kernel32", CharSet = CharSet.Unicode)] private static extern IntPtr BeginUpdateResource(string path, bool deleteExisting);
-        [DllImport("kernel32", EntryPoint = "UpdateResourceW")] private static extern bool UpdateResource(IntPtr update, IntPtr type, IntPtr name, ushort language, byte[] data, uint size);
-        [DllImport("kernel32", EntryPoint = "EndUpdateResourceW")] private static extern bool EndUpdateResource(IntPtr update, bool discard);
     }
 
     public sealed class CityShadowBuild : IProcessSceneWithReport
