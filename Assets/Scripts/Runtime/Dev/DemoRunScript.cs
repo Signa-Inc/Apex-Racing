@@ -191,6 +191,14 @@ namespace ApexRacing
                     case "dragfilm": yield return DragFilm(words); break;
                     case "promo": yield return Promo(words); break;      // promo preview | film | film4k | drift
                     case "length": session.race.DragLength.Value = (int)Number(1); break;
+                    case "level": session.race.Level.Value = (int)Number(1); break;
+                    case "jump": session.race.JumpChance = Number(1); break;                            // jump 1 — соперник сорвёт старт
+                    case "foul":            // ждать, пока кто-нибудь не сорвёт старт
+                        while (session.race.Drag != null && !session.race.Drag.Jumped) yield return null;
+                        break;
+                    case "green":           // green 0.1 — ждать, пока часы прямой покажут столько секунд после зелёного
+                        while (session.race.Drag != null && session.race.Drag.Clock < Number(1)) yield return null;
+                        break;
                     case "orbit":           // orbit имя кадров радиус высота: кадры вокруг машины без интерфейса
                     {
                         var frame = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -315,7 +323,7 @@ namespace ApexRacing
                 Vehicle car = session.car;
                 string race = session.race.Kind.ToString();
                 if (session.race.Circuit != null) race += $" {session.race.Circuit.State} место {session.race.Circuit.Player.place} круг {session.race.Circuit.Player.laps.Lap}";
-                if (session.race.Drag != null) race += $" часы {session.race.Drag.Clock:0.0}";
+                if (session.race.Drag != null) race += $" часы {session.race.Drag.Clock:0.0} соперник впереди на {Vector3.Dot(session.race.Drag.Rival.car.transform.position - car.transform.position, session.dragway.Direction(0)):0.0} м";
                 Debug.Log($"[SCRIPT] {line}{trouble} → {session.Info.id} «{session.DisplayName(session.Setup)}» {session.Place} {car.transform.position:0.0}, {car.SpeedKmh:0} км/ч, передача {car.Powertrain.Gear}, "
                           + $"занос {car.SlipAngle:0}°, заезд {race}, экран: {ScreenName()}, время ×{Time.timeScale:0.##}");
             }

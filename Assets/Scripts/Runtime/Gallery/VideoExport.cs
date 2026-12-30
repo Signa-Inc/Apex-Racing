@@ -26,6 +26,7 @@ namespace ApexRacing
         private Action<string> done;
         private int channels, skip;
         private bool sound;
+        private int vsync, frameCap;
 
         public bool Begin(bool live, Action<string> finished)
         {
@@ -51,7 +52,13 @@ namespace ApexRacing
             picture = new Texture2D(Width, Height, TextureFormat.BGRA32, false);
             pixels = new byte[Width * Height * 4];
             session.chaseCamera.GetComponent<Camera>().aspect = Width / (float)Height;
+            // За шторой экран не нужен: кадр рисуется один раз, только в файл.
+            session.chaseCamera.GetComponent<Camera>().enabled = live;
             session.replay.Restart();
+            // Пока пишем, кадры не ждут монитора: видео готовится быстрее.
+            (vsync, frameCap) = (QualitySettings.vSyncCount, Application.targetFrameRate);
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
             Time.captureDeltaTime = 1f / Fps;
             sound = AudioRenderer.Start();
             Capturing = sound;
@@ -156,6 +163,7 @@ namespace ApexRacing
 
         private void Release()
         {
+            if (Active) (QualitySettings.vSyncCount, Application.targetFrameRate) = (vsync, frameCap);
             Active = false;
             writer?.Dispose();
             writer = null;
@@ -163,7 +171,12 @@ namespace ApexRacing
             if (sound) AudioRenderer.Stop();
             sound = false;
             Time.captureDeltaTime = 0f;
-            session.chaseCamera.GetComponent<Camera>().ResetAspect();
+            // Игру могли закрыть прямо во время записи: камеры тогда уже нет.
+            if (session != null && session.chaseCamera != null && session.chaseCamera.TryGetComponent(out Camera lens))
+            {
+                lens.ResetAspect();
+                lens.enabled = true;
+            }
             if (target != null) { target.Release(); Destroy(target); }
             if (picture != null) Destroy(picture);
         }

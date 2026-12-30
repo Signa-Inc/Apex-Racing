@@ -18,6 +18,8 @@ namespace ApexRacing
         private readonly Button save, uncut;
         private readonly Label cut;
         private readonly Label recorded, note;
+        private readonly VisualElement saving, done;        // штора на время записи и полоса готовности
+        private readonly Label saved;
         private readonly Button stop;
         private float noteLeft;
 
@@ -106,6 +108,36 @@ namespace ApexRacing
             recording.style.display = DisplayStyle.None;
             Add(recording);
 
+            // Видео с выбранной камеры пишется за шторой: саму запись не показываем, только сколько готово.
+            saving = new VisualElement { name = "video-saving" };
+            Place(saving, 0f, 0f, 0f, 0f);
+            saving.style.backgroundColor = new Color(0.03f, 0.032f, 0.036f, 1f);
+            saving.style.justifyContent = Justify.Center;
+            saving.style.alignItems = Align.Center;
+            Label heading = Big("Сохраняю видео", 56f, Paper);
+            saving.Add(heading);
+            var track = new VisualElement();
+            track.style.width = 560f;
+            track.style.maxWidth = Length.Percent(80f);
+            track.style.height = 10f;
+            track.style.marginTop = 24f;
+            track.style.backgroundColor = new Color(1f, 1f, 1f, 0.14f);
+            done = new VisualElement();
+            done.style.height = Length.Percent(100f);
+            done.style.backgroundColor = Paper;
+            track.Add(done);
+            saving.Add(track);
+            saved = Text("", 20f, Soft);
+            saved.style.marginTop = 14f;
+            saving.Add(saved);
+            var quit = MakeButton("Отмена", () => replay.Video.Cancel());
+            quit.name = "video-cancel";
+            quit.focusable = false;
+            quit.style.marginTop = 28f;
+            saving.Add(quit);
+            saving.style.display = DisplayStyle.None;
+            Add(saving);
+
             note = Text("", 20f, Paper);
             Padding(note, 16f, 10f);
             Round(note, 3f);
@@ -129,7 +161,7 @@ namespace ApexRacing
             Label title = Big("Сохранить повтор", 64f, Paper);
             title.style.whiteSpace = WhiteSpace.Normal;
             box.Add(title);
-            Way(box, "save-video", "Видео с этой камеры", "Повтор (или отмеченный фрагмент) запишется в MP4 с той камерой и машиной, что выбраны сейчас", () => StartVideo(false));
+            Way(box, "save-video", "Видео с этой камеры", "Повтор (или отмеченный фрагмент) сохранится в MP4 с той камерой и машиной, что выбраны сейчас. Смотреть запись не нужно", () => StartVideo(false));
             Way(box, "save-live", "Видео, камеру меняю сам", "Повтор пойдёт с начала фрагмента: переключай камеры (C), машины (V) и скорость, всё это попадёт в видео", () => StartVideo(true));
             Way(box, "save-game", "Сохранить в игре", "Фрагмент или весь повтор останется в «Галерее», смотреть можно с любой камеры", SaveInGame);
             var back = MakeButton("Отмена", () => ShowChoice(false));
@@ -158,6 +190,15 @@ namespace ApexRacing
             box.Add(text);
         }
 
+        // Мышь над кнопками, полосой или окном выбора: кадр ею не крутим.
+        public bool Covers(Vector2 mouse)
+        {
+            if (panel == null) return false;
+            for (VisualElement one = panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(mouse.x, Screen.height - mouse.y))) as VisualElement; one != null; one = one.parent)
+                if (one == this) return true;
+            return false;
+        }
+
         public void ShowChoice(bool on)
         {
             if (on) replay.Play(false);
@@ -169,6 +210,8 @@ namespace ApexRacing
             ShowChoice(false);
             if (!replay.Video.Begin(live, Done)) return;
             bar.style.display = live ? DisplayStyle.Flex : DisplayStyle.None;
+            saving.style.display = live ? DisplayStyle.None : DisplayStyle.Flex;
+            done.style.width = Length.Percent(0f);
             note.style.display = DisplayStyle.None;
             noteLeft = 0f;
         }
@@ -176,7 +219,7 @@ namespace ApexRacing
         private void Done(string message)
         {
             bar.style.display = DisplayStyle.Flex;
-            recording.style.display = DisplayStyle.None;
+            recording.style.display = saving.style.display = DisplayStyle.None;
             replay.Play(false);
             Say(message);
         }
@@ -207,7 +250,7 @@ namespace ApexRacing
             hintLeft = 0f;
             carBox.style.display = replay.CarCount > 1 ? DisplayStyle.Flex : DisplayStyle.None;
             style.display = DisplayStyle.Flex;
-            choice.style.display = recording.style.display = note.style.display = DisplayStyle.None;
+            choice.style.display = recording.style.display = note.style.display = saving.style.display = DisplayStyle.None;
             noteLeft = 0f;
             BringToFront();
             Refresh();
@@ -229,13 +272,19 @@ namespace ApexRacing
             hintLeft -= 0.05f;
             hidden.style.display = hintLeft > 0f ? DisplayStyle.Flex : DisplayStyle.None;
             bool record = replay.Recording;
-            recording.style.display = record ? DisplayStyle.Flex : DisplayStyle.None;
+            bool quiet = record && !replay.Video.Live;
+            recording.style.display = record && !quiet ? DisplayStyle.Flex : DisplayStyle.None;
+            if (quiet)
+            {
+                float ready = Mathf.Clamp01(replay.Video.Seconds / Mathf.Max(0.1f, replay.CutTo - replay.CutFrom));
+                done.style.width = Length.Percent(ready * 100f);
+                saved.text = $"{Mathf.RoundToInt(ready * 100f)} %";
+            }
             save.SetEnabled(!record);                       // пока пишется видео, второй раз не сохраняем
             note.style.top = record ? 120f : 32f;           // сообщение не должно ложиться на панель записи
             if (record)
             {
-                stop.style.display = DisplayStyle.Flex;
-                recorded.text = $"● Запись видео {Clock(replay.Video.Seconds)}" + (replay.Video.Live ? "" : $" из {Clock(replay.CutTo - replay.CutFrom)}");
+                recorded.text = $"● Запись видео {Clock(replay.Video.Seconds)}";
             }
             noteLeft -= 0.05f;
             if (noteLeft <= 0f) note.style.display = DisplayStyle.None;

@@ -132,12 +132,14 @@ namespace ApexRacing
         // --- Осмотреться: зажать любую кнопку мыши и вести ---
 
         public bool Looking { get; private set; }
+        public System.Func<bool> Grab { get; set; }      // повтор говорит, тянут ли мышью кадр
         private float lookYaw, lookPitch, lookIdle = 9f;
 
         private void LookAround()
         {
             Mouse mouse = Mouse.current;
-            bool can = !showroom && !Free && !Locked && Time.timeScale > 0f && mouse != null && !CarAudio.Muted;
+            // В повторе мышь слушаем и на паузе, но не когда ею жмут кнопки.
+            bool can = !showroom && !Free && mouse != null && !CarAudio.Muted && (Grab != null ? Grab() : !Locked && Time.timeScale > 0f);
             bool held = can && !LookingBack && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed);
             Look(held ? mouse.delta.ReadValue() * 0.18f : Vector2.zero, held);
         }

@@ -55,11 +55,11 @@ namespace ApexRacing
             Check("запись длиной с гонку", replay.Length > 28f && replay.Length < 36f, replay.Length);
             float highest = 0f, fastest = 0f;
             Vector3 before = car.transform.position;
-            string[] cameras = { "tv", "chase", "orbit", "wheel", "hood", "cockpit" };
-            for (int i = 0; i < 6; i++)
+            string[] cameras = { "cine", "chase", "orbit", "wheel", "hood", "cockpit", "mouse" };
+            for (int i = 0; i < cameras.Length; i++)
             {
                 replay.Shots.Choose(i);
-                replay.Seek(10f + i * 3f);
+                replay.Seek(10f + i * 2.6f);
                 before = car.transform.position;
                 for (float t = 0f; t < 1.2f; t += Time.deltaTime)
                 {
@@ -81,7 +81,7 @@ namespace ApexRacing
             yield return null;
             Check("конус в повторе стоит, а потом отлетает", standing < 0.5f && Vector3.Distance(cone.transform.position, stood) > 1f, Vector3.Distance(cone.transform.position, stood));
             replay.Play(true);
-            // Телевизионная камера: несколько планов подряд, машина всегда должна быть видна.
+            // «Кино»: несколько планов подряд, машина всегда должна быть видна.
             replay.Shots.Choose(0);
             replay.Seek(6f);
             int hidden = 0, all = 0;
@@ -93,9 +93,9 @@ namespace ApexRacing
                 if (seen.z < 0f || seen.x < 0.05f || seen.x > 0.95f || seen.y < 0.05f || seen.y > 0.95f || Physics.Linecast(view.transform.position, car.transform.position + Vector3.up * 0.6f, 1)) hidden++;
                 if (t < next || t > 16f) continue;
                 next += 5f;
-                yield return Shot(ui, "r2_tv" + (int)next);
+                yield return Shot(ui, "r2_cine" + (int)next);
             }
-            Check("ТВ-камера теряет машину, % времени", hidden < all * 0.06f, hidden * 100f / all);
+            Check("«Кино» теряет машину, % времени", hidden < all * 0.06f, hidden * 100f / all);
             Press(Key.V);
             yield return null;
             yield return null;

@@ -143,12 +143,16 @@ namespace ApexRacing
 
         // Соперник в драге: во сколько раз дольше он едет, чем машина игрока в идеальном заезде, его реакция и сколько газа даёт на старте.
         public static readonly float[] DragPace = { 1.06f, 1.025f, 1.008f, 1.001f };
-        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.3f, 0.45f), new Vector2(0.2f, 0.28f), new Vector2(0.13f, 0.17f) };
+        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.3f, 0.45f), new Vector2(0.2f, 0.28f), new Vector2(0.23f, 0.27f) };
         public static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
+        public const float ProfiReaction = 0.25f;     // с: на «Профи» с такой реакцией пальцев машины приезжают нос в нос
 
         // Фальстарт: старт повторяют. Второй подряд и дальше — ещё и штраф ко времени.
         private const float FoulPause = 2f, FoulPenalty = 0.5f;
-        private int fouls;
+        private int fouls, rivalFouls;
+
+        // Соперник тоже иногда не выдерживает и срывается раньше зелёного. Проверкам без игрока это мешает, там ноль.
+        public float JumpChance { get; set; } = DemoRun.Active ? 0f : 0.08f;
         private float foulTime;
 
         public void StartDrag() => StartDrag(false);
@@ -156,13 +160,15 @@ namespace ApexRacing
         // keep — заезд бросили на полпути и начали снова: соперник тот же, подбирать его второй раз незачем.
         private void StartDrag(bool afterFoul, bool keep = false)
         {
+            bool rivalJumped = afterFoul && Drag.Rival.foul;             // кто сорвал прошлый старт
             Prepare(RaceKind.Drag);
             GameObject lens = session.chaseCamera.gameObject;
             if (!lens.TryGetComponent(out DragCamera _)) lens.AddComponent<DragCamera>().session = session;
             WatchFinish();
             int length = Order != null ? Order.story.length : DragLength.Value;
             for (int i = 0; i < dragFinishes.Length; i++) dragFinishes[i].SetActive(i == length);
-            fouls = afterFoul ? fouls + 1 : 0;
+            fouls = !afterFoul ? 0 : rivalJumped ? fouls : fouls + 1;
+            rivalFouls = !afterFoul ? 0 : rivalJumped ? rivalFouls + 1 : rivalFouls;
             foulTime = 0f;
             int level = LevelNow;
             if (Order != null)
@@ -184,9 +190,12 @@ namespace ApexRacing
             // в реакции решают пальцы, а машины соперничают на самой прямой.
             float release = Order == null ? Release(UnityEngine.Random.Range(DragReaction[level].x, DragReaction[level].y), ownStart, dragRun.start)
                 : StoryDragRelease(StoryBench, session.car.Spec, spec, Order.story, UnityEngine.Random.Range(-0.03f, 0.03f));
+            if (UnityEngine.Random.value < JumpChance) release = -UnityEngine.Random.Range(0.6f, 1f);     // тормоз отпущен на жёлтых
             Drag = new DragRace(tree, session.car, rival, name, startLine, Vector3.forward,
                 UnityEngine.Random.Range(2.6f, 4.4f), release, Order == null ? DragLaunch[level] : 1f, Order == null, length, session.dragway.points[session.dragway.points.Length - 1].z - startLine.z - DragRace.Lengths[length] - 20f);       // в сюжете случай победителя не решает
+            if (Order == null && level == 3) Drag.Neck = ProfiReaction + ownStart;     // на табло в реакции есть и то, за сколько трогается машина
             Drag.Player.penalty = Mathf.Max(0, fouls - 1) * FoulPenalty;
+            Drag.Rival.penalty = Mathf.Max(0, rivalFouls - 1) * FoulPenalty;
             Drag.Finished += () => Finish(Drag.PlayerWon ? 1 : 2);
             Drag.Flew += runner => { if (runner == Drag.Player) session.driver.HandsOff = true; };
             // Рулить нельзя, и задеть друг друга машины не могут.
@@ -439,7 +448,7 @@ namespace ApexRacing
         public bool? OwnLaunch { get; private set; }
 
         // В настройке launch control переключили: теперь это и есть выбор игрока.
-        public float NextPenalty => fouls * FoulPenalty;   // чем кончится фальстарт, который случился сейчас
+        public float NextPenalty => (Drag != null && Drag.Rival.foul ? rivalFouls : fouls) * FoulPenalty;   // чем кончится фальстарт, который случился сейчас
 
         public void RememberLaunch(bool on)
         {
@@ -628,7 +637,7 @@ namespace ApexRacing
         {
             float dt = Time.fixedDeltaTime;
             Drag?.Update(dt);
-            if (Drag != null && Drag.Player.foul)
+            if (Drag != null && Drag.Jumped)
             {
                 session.driver.Held = true;
                 foulTime += dt;

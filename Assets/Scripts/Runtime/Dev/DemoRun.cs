@@ -284,6 +284,7 @@ namespace ApexRacing
             {
                 yield return null;
                 session.chaseCamera.Refresh();
+                if (view.TryGetComponent(out DragCamera side) && side.enabled) side.Frame();     // Refresh вернул обычный вид
                 RenderPipeline.SubmitRenderRequest(view, request);
             }
             Color32[] picture = Read(world), overlay = Read(ui);

@@ -154,7 +154,7 @@ namespace ApexRacing
             if (race.Drag != null)
             {
                 DragRace.Runner me = race.Drag.Player, foe = race.Drag.Rival;
-                return me.foul || foe.foul || !me.Finished || !foe.Finished ? null : (foe.Total + me.penalty) / me.Total - 1f;
+                return me.foul || foe.foul || !me.Finished || !foe.Finished ? null : (foe.Total - foe.penalty + me.penalty) / me.Total - 1f;
             }
             if (race.Circuit == null || race.Circuit.Player.finishTime <= 0f) return null;
             float[] foes = race.Circuit.racers.Where(r => !r.IsPlayer && r.finishTime > 0f).Select(r => r.finishTime).OrderBy(t => t).ToArray();

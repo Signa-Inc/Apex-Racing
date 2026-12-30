@@ -254,8 +254,10 @@ namespace ApexRacing
                 {
                     if (lamp == DragTree.Red)
                     {
-                        Flash("Фальстарт", Bad, 2f, foulSound);
-                        session.driftHud.Say(race.NextPenalty > 0f ? $"Старт повторяем. Штраф ко времени {Seconds(race.NextPenalty, "0.0")}" : "Старт повторяем. Дождись зелёного", Paper, null, 3f);
+                        bool his = race.Drag.Rival.foul;
+                        Flash(his ? "Фальстарт соперника" : "Фальстарт", his ? Good : Bad, 2f, foulSound);
+                        string again = his ? "Старт повторяем" : "Старт повторяем. Дождись зелёного";
+                        session.driftHud.Say(race.NextPenalty > 0f ? $"Старт повторяем. Штраф {(his ? "сопернику" : "ко времени")} {Seconds(race.NextPenalty, "0.0")}" : again, Paper, null, 3f);
                     }
                     else sounds.PlayOneShot(lamp == DragTree.Green ? goSound : tickSound, 0.6f);
                 };
@@ -572,7 +574,8 @@ namespace ApexRacing
             Row(false, "Реакция", player.elapsed < 0f ? "–" : Seconds(player.reaction), rival.elapsed < 0f ? "–" : Seconds(rival.reaction));
             for (int i = 0; i < DragRace.Splits; i++)
                 Row(false, drag.MarkNames[i], player.splits[i] > 0f ? Seconds(player.splits[i]) : "–", rival.splits[i] > 0f ? Seconds(rival.splits[i]) : "–");
-            if (player.penalty > 0f) Row(false, "Штраф за фальстарты", "+" + Seconds(player.penalty), "–");
+            if (player.penalty > 0f || rival.penalty > 0f)
+                Row(false, "Штраф за фальстарты", player.penalty > 0f ? "+" + Seconds(player.penalty) : "–", rival.penalty > 0f ? "+" + Seconds(rival.penalty) : "–");
             Row(false, $"Скорость на {drag.Marks[2]:0} м", $"{player.halfSpeed:0} км/ч", $"{rival.halfSpeed:0} км/ч");
             Row(false, "Скорость на финише", $"{player.finishSpeed:0} км/ч", $"{rival.finishSpeed:0} км/ч");
         }

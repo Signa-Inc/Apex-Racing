@@ -125,6 +125,8 @@ namespace ApexRacing
             yield return Click(ButtonNamed(root, "Драг"));
             yield return Shot(ui, "a5_drag_panel");
             yield return Click(root.Q<Button>("race-start"));
+            // Соперника могут ещё подбирать: тогда кнопка сама запустит заезд, когда он будет готов.
+            for (float t = 0f; t < 30f && race.Drag == null; t += Time.unscaledDeltaTime) yield return null;
             Check("драг начался из меню", race.Drag != null && !session.menu.IsOpen && Time.timeScale == 1f, 0f);
             yield return DragRun(ui);
         }

@@ -253,6 +253,7 @@ namespace ApexRacing
             speed = 3;
             liveView = session.chaseCamera.ViewIndex;
             session.chaseCamera.Locked = true;
+            session.chaseCamera.Grab = () => Shots.Held;
             CarVisual.Frozen = true;
             session.hud.SetDrivingVisible(false);
             if (screen == null)
@@ -276,6 +277,7 @@ namespace ApexRacing
             screen.Close();
             Shots.Stop();
             session.chaseCamera.Locked = false;
+            session.chaseCamera.Grab = null;
             session.chaseCamera.Watch(session.car, session.Info, liveView);
             CarVisual.Frozen = false;
             GiveBack();
@@ -453,7 +455,7 @@ namespace ApexRacing
                 else Close();
                 return;
             }
-            if (screen.Choosing || Recording && !video.Live) return;
+            if (screen.Choosing || Recording && !video.Live) return;     // пока видео пишется само, клавиши ждут
             if (keys.spaceKey.wasPressedThisFrame) Play(!Playing);
             if (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame) Seek(At - 5f);
             if (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame) Seek(At + 5f);
@@ -466,6 +468,8 @@ namespace ApexRacing
             if (keys.iKey.wasPressedThisFrame && !Recording) MarkStart();
             if (keys.oKey.wasPressedThisFrame && !Recording) MarkEnd();
         }
+
+        public bool OnPanel(Vector2 mouse) => screen.Covers(mouse);
 
         public void OpenPhoto()
         {

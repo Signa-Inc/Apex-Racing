@@ -58,7 +58,10 @@ namespace ApexRacing
         public Runner Rival { get; private set; }
         public float Clock { get; private set; }     // с, минус — до зелёного
         public Runner Solo { get; set; }             // на стенде едет только он
+        // «Профи»: при такой реакции игрока на табло машины пересекают черту вровень. Меньше нуля — соперник едет сам по себе.
+        public float Neck { get; set; } = -1f;
         public bool PlayerWon { get; private set; }
+        public bool Jumped => Player.foul || Rival.foul && Solo == null;     // старт сорван кем-то из двоих: его объявят заново
         public event Action<int> LampOn;             // 1..3 — жёлтые, 4 — зелёный, 5 — красный
         public event Action NoseUp;                  // машину игрока вот-вот оторвёт: пора отпускать газ
         public event Action<Runner> Flew;
@@ -104,7 +107,7 @@ namespace ApexRacing
 
         public void Update(float dt)
         {
-            if (Player.foul)                         // старт сорван: его объявят заново
+            if (Jumped)
             {
                 StopRival();
                 return;
@@ -112,6 +115,7 @@ namespace ApexRacing
             time += dt;
             Clock = time - greenAt;
             if (!Rival.Crashed && Solo != Player) DriveRival();
+            if (Neck >= 0f && Solo == null) StayClose();
             foreach (Runner runner in new[] { Player, Rival })
             {
                 if (Solo != null && Solo != runner) continue;
@@ -237,6 +241,19 @@ namespace ApexRacing
             Rival.car.throttle = 0f;
             Rival.car.brake = Rival.car.handbrake = 1f;
             Rival.car.nitro = false;
+        }
+
+        // Соперник держится нос в нос: чуть прибавляет или придерживает. Кто впереди у черты, решает реакция игрока:
+        // быстрее Neck — он, медленнее — соперник. Отпустил газ или взлетел — ждать его никто не будет.
+        private void StayClose()
+        {
+            Runner player = Player, rival = Rival;
+            if (player.elapsed <= 0f || player.Finished || rival.Finished || rival.elapsed <= 0f
+                || player.Crashed || rival.Crashed || player.car.throttle < 0.5f) return;
+            float lead = Mathf.Clamp(Neck - player.reaction, -0.1f, 0.1f) + 0.006f;        // с: на столько игрок должен опередить
+            float behind = player.travelled - lead * player.car.ForwardSpeed - rival.travelled;   // м до нужного места
+            float push = behind * 2f + (player.car.ForwardSpeed - rival.car.ForwardSpeed) * 2.8f;
+            rival.car.Body.AddForce(forward * Mathf.Clamp(push, -2.5f, 3f), ForceMode.Acceleration);
         }
 
         private void DriveRival()

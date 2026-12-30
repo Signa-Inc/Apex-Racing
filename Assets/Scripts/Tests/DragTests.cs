@@ -153,6 +153,34 @@ namespace ApexRacing.Tests
             EditorSceneManager.ClosePreviewScene(scene);
         }
 
+        // «Профи» в свободном заезде: даже если соперник на прямой чуть быстрее или медленнее, он приезжает нос в нос,
+        // а победителя решает реакция игрока: быстрее четверти секунды — выиграл.
+        [Test]
+        public void ProfiRivalStaysNoseToNose([Values("s15", "p911", "chiron")] string id, [Values(0.97f, 1f, 1.03f)] float pace)
+        {
+            CarInfo info = CarLibrary.Find(id);
+            CarSpec mine = info.Presets[0].Build(info.Stock);
+            var scene = EditorSceneManager.NewPreviewScene();
+            using (var bench = new DragBench(scene))
+            {
+                float distance = DragRace.Lengths[0];
+                DragBench.Run ideal = bench.Player(mine, 0, Grip, true, new DriverAssists());
+                CarSpec other = DragEstimate.Match(info, DragEstimate.Time(mine, Grip, distance) * pace, Grip, distance);
+                float release = RaceControl.Release(RaceControl.ProfiReaction, ideal.start, bench.Rival(other, 0, Grip).start);
+                foreach (float press in new[] { 0.19f, 0.31f })
+                    using (var duel = new Duel(mine, other, press, release))
+                    {
+                        duel.race.Neck = RaceControl.ProfiReaction + ideal.start;
+                        duel.Run();
+                        DragRace.Runner a = duel.race.Player, b = duel.race.Rival;
+                        Debug.Log($"[INFO] нос в нос {id} {pace}: игрок {a.reaction:0.000} + {a.splits[4]:0.00}, соперник {b.reaction:0.000} + {b.splits[4]:0.00}, разница {b.Total - a.Total:0.000}");
+                        Assert.That(Mathf.Abs(b.Total - a.Total), Is.LessThan(0.15f), id);
+                        Assert.AreEqual(press < RaceControl.ProfiReaction, duel.race.PlayerWon, id);
+                    }
+            }
+            EditorSceneManager.ClosePreviewScene(scene);
+        }
+
         // Сколько решает закись: вся с 50 км/ч, вся после 150 и никакой.
         [Test]
         public void NitroWeight([Values("s15", "vaz2107", "supra", "f40", "r35", "gt3", "chiron", "gemera")] string id)

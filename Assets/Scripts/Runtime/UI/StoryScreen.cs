@@ -646,20 +646,18 @@ namespace ApexRacing
         private static string Seconds(float time) => time.ToString("0.0", RussianNumbers) + " с";
         private static readonly System.Globalization.CultureInfo RussianNumbers = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
 
-        // Сложность у заезда всегда одна и та же. От машины зависит только подсказка Риты под ней.
+        // Сложность — для машины на экране, со всеми её деталями и настройками.
         private void ShowOdds(StoryEvent one, bool ahead, string car)
         {
             DisplayStyle shown = one != null ? DisplayStyle.Flex : DisplayStyle.None;
             oddsTitle.style.display = oddsLine.style.display = forecast.style.display = shown;
             shop.style.display = DisplayStyle.None;
             if (one == null) return;
-            int grade = StoryBook.GradeOf(one);
             oddsTitle.text = ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. Сложность заезда" : "Сложность заезда";
-            oddsValue.text = StoryOdds.Names[grade];
-            // Сложность рассчитана на машину с деталями. Если эта не дотягивает, говорим об этом прямо и зовём в мастерскую.
             float behind = Behind(one, car, out StoryOdds odds);
-            bool weak = behind > 0f;
-            if (weak) oddsTitle.text = "Сложность для прокачанной машины";
+            bool weak = behind > 0f;                        // эта машина медленнее соперника: зовём в мастерскую
+            int grade = (odds ?? Story.OddsOf(one, car)).grade;
+            oddsValue.text = StoryOdds.Names[grade];
             forecast.style.color = weak ? Bad : Soft;
             int spent = 0;
             if (weak && car == Save.car && tab == Tab.Rivals) Save.Advise(car, out spent);
@@ -681,7 +679,7 @@ namespace ApexRacing
         // Чего не хватает и что это даст: сколько машина проедет с деталями на деньги, что уже есть.
         private string Shortfall(StoryEvent one, string car, StoryOdds odds, float behind)
         {
-            string lead = $"так не выиграть: эта машина медленнее на {Seconds(behind)}";
+            string lead = $"эта машина медленнее на {Seconds(behind)}";
             int[] stages = Save.Advise(car, out int spent);
             if (spent == 0) return lead + ". Денег на детали пока нет: заработай на подработке или возьми машину сильнее";
             StorySave.OwnedCar own = Save.Owned(car);
