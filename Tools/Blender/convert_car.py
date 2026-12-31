@@ -6,6 +6,7 @@ from collections import defaultdict
 from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import turning
+import car_details
 
 # kinds: какой материал чем станет, первое совпадение главнее. Остальное описывается цветом и картинкой.
 # tire: материал шины, по нему находятся центры колёс. drop: моторы и всё, что под капотом.
@@ -388,6 +389,7 @@ json.dump(info, open(os.path.join(OUT, "car.json"), "w"), indent=1)
 for material in list(bpy.data.materials):
     if material not in flat.values(): material.name = "source " + material.name    # иначе новое имя получит хвост .001
 for kind, material in flat.items(): material.name = kind
+car_details.finish(name, made)
 for item in list(scene.objects):
     if item.name not in made: bpy.data.objects.remove(item)   # служебные фигуры загрузчика
 for item in scene.objects:

@@ -512,6 +512,18 @@ namespace ApexRacing.EditorTools
             all["Grey"] = ProvingGroundBuilder.Paint("CarGrey", new Color(0.06f, 0.06f, 0.063f), 0.35f);
             all["Chrome"] = ProvingGroundBuilder.Metal("CarChrome", new Color(0.75f, 0.76f, 0.78f), 0.82f);
             all["Leather"] = ProvingGroundBuilder.Paint(shape.folder + "_Leather", shape.leather, 0.35f);
+            // У GT500 часть граней шины и ступицы обращена внутрь. Общие материалы других машин не меняем.
+            if (shape.folder == "GT500")
+            {
+                foreach (string key in new[] { "Tire", "RimDark" })
+                {
+                    Material original = all[key];
+                    Material both = ProvingGroundBuilder.GetMaterial(original.name + " GT500", original.shader.name);
+                    both.CopyPropertiesFromMaterial(original);
+                    both.SetFloat("_Cull", (float)CullMode.Off);
+                    all[key] = both;
+                }
+            }
             foreach (ModelFacts.Finish finish in facts.materials)
             {
                 if (finish.name == "Paint") continue;

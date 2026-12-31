@@ -41,7 +41,18 @@ namespace ApexRacing
             Light lamp = Object.Instantiate(like, car);
             lamp.name = "Car Lamp";
             Vector3 place = car.InverseTransformPoint(like.transform.position);
-            lamp.transform.localPosition = new Vector3(0f, place.y, place.z);
+            // Середина бампера выступает дальше фар. Начинаем луч перед кузовом,
+            // иначе лампа без теней освещает собственную решётку и капот.
+            float front = place.z;
+            foreach (MeshRenderer part in like.transform.parent.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Bounds box = part.localBounds;
+                Matrix4x4 toCar = car.worldToLocalMatrix * part.localToWorldMatrix;
+                Vector3 size = box.extents;
+                float depth = Mathf.Abs(toCar.m20) * size.x + Mathf.Abs(toCar.m21) * size.y + Mathf.Abs(toCar.m22) * size.z;
+                front = Mathf.Max(front, toCar.MultiplyPoint3x4(box.center).z + depth);
+            }
+            lamp.transform.localPosition = new Vector3(0f, place.y, front + 0.03f);
             lamp.transform.localRotation = Quaternion.Euler(0.6f, 0f, 0f);
             lamp.shadows = LightShadows.None;
             lamp.enabled = false;
