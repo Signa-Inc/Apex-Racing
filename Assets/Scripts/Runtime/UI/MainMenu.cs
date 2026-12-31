@@ -16,6 +16,38 @@ namespace ApexRacing
         private const float Edge = 72f;
 
         public bool IsOpen { get; private set; }
+        private GameUpdate available;
+        private System.Uri feed;
+        private UpdateBox update;
+        private int dismissed = -1;
+        public bool UpdateOpen => update != null || dismissed == Time.frameCount;
+
+        private async void Start()
+        {
+            if (Application.isEditor || Application.platform != RuntimePlatform.WindowsPlayer) return;
+            feed = GameUpdate.Feed(System.Environment.GetCommandLineArgs(), Application.isBatchMode, DemoRun.Active);
+            if (feed == null) return;
+            string current = Application.version;
+            var stop = destroyCancellationToken;
+            try { available = await System.Threading.Tasks.Task.Run(() => GameUpdate.Check(feed, current, stop)); }
+            catch (System.Exception) { } // Сеть не нужна для запуска игры.
+        }
+
+        private void OfferUpdate()
+        {
+            // Не отбираем мышь во время нажатия кнопки или поворота камеры.
+            if (Mouse.current is Mouse mouse && (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed)) return;
+            screen.SetEnabled(false);
+            update = new UpdateBox(available, feed, destroyCancellationToken, () =>
+            {
+                dismissed = Time.frameCount;
+                update.RemoveFromHierarchy();
+                update = null;
+                screen.SetEnabled(true);
+            });
+            available = null;
+            screen.parent.Add(update);
+        }
 
         // Куда можно поехать: крупная строка слева, справа рисунок трассы и пара слов о ней.
         private class Mode
@@ -434,8 +466,14 @@ namespace ApexRacing
         private void Update()
         {
             if (IsOpen && flash != null) flash.style.opacity = session.chaseCamera.CutFlash;
+            if (!IsOpen || UpdateOpen || modes == null || session.InMenuPanel || cover.style.display == DisplayStyle.Flex) return;
+            if (available != null && modes == top)
+            {
+                OfferUpdate();
+                if (UpdateOpen) return;
+            }
             Keyboard keys = Keyboard.current;
-            if (!IsOpen || keys == null || modes == null || session.InMenuPanel || cover.style.display == DisplayStyle.Flex) return;
+            if (keys == null) return;
             if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) Choose(chosen + 1);
             if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) Choose(chosen - 1);
             int step = keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame ? 1 : keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame ? -1 : 0;

@@ -4,18 +4,28 @@
 ; (в том числе старого, под названием Apex Racing). Сохранения лежат не в папке игры, обновление их не трогает.
 
 #ifndef Version
-  #define Version "15.3"
+  #define Version "15.4"
 #endif
-#define Id "8C1E5F7A-4B1D-4E5B-9B63-7D0E2F1C6A54"
+#ifndef Id
+  #define Id "8C1E5F7A-4B1D-4E5B-9B63-7D0E2F1C6A54"
+#endif
+#ifndef AppName
+  #define AppName "Full Lock"
+#endif
+#ifndef GameDir
+  #define GameDir "..\..\Builds\Windows"
+#endif
 
 [Setup]
 AppId={{{#Id}}
-AppName=Full Lock
+AppName={#AppName}
 AppVersion={#Version}
-AppVerName=Full Lock {#Version}
+AppVerName={#AppName} {#Version}
 AppPublisher=Signa Inc
 AppPublisherURL=https://t.me/Signa_Inc
-DefaultDirName={localappdata}\Programs\Full Lock
+DefaultDirName={localappdata}\Programs\{#AppName}
+Uninstallable=KeepRegistration
+CreateUninstallRegKey=KeepRegistration
 ; Без прав администратора: игра ставится только для своего пользователя.
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -56,18 +66,19 @@ Type: files; Name: "{app}\ApexRacing.exe"
 Type: filesandordirs; Name: "{app}\FullLock_Data"
 
 [Files]
-Source: "..\..\Builds\Windows\*"; DestDir: "{app}"; Excludes: "*DoNotShip*,benchmark.txt"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#GameDir}\*"; DestDir: "{app}"; Excludes: "*DoNotShip*,benchmark.txt"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "..\..\CREDITS.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\Audio\EngineLab\Responses\LICENSE"; DestDir: "{app}\Licenses"; DestName: "engine-sim.txt"; Flags: ignoreversion
 Source: "..\Audio\Recordings\LICENSE"; DestDir: "{app}\Licenses"; DestName: "engine-audio.txt"; Flags: ignoreversion
 Source: "..\Licenses\OFL.txt"; DestDir: "{app}\Licenses"; DestName: "fonts-OFL.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Full Lock"; Filename: "{app}\FullLock.exe"; Tasks: startmenu
-Name: "{autodesktop}\Full Lock"; Filename: "{app}\FullLock.exe"; Tasks: desktop
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\FullLock.exe"; Tasks: startmenu; Check: not FromGame
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\FullLock.exe"; Tasks: desktop; Check: not FromGame
 
 [Run]
 Filename: "{app}\FullLock.exe"; Description: "Запустить игру"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\FullLock.exe"; WorkingDir: "{app}"; Parameters: "{code:RestartArgs}"; Flags: nowait; Check: FromGame
 
 [Code]
 const
@@ -82,11 +93,71 @@ var
   SearchStarted: Cardinal;
 
 function GetTickCount: Cardinal; external 'GetTickCount@kernel32.dll stdcall';
+function OpenProcess(Access: Cardinal; Inherit: Boolean; PID: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Timeout: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function FromGame: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:GAMEPID|}') <> '');
+end;
+
+// У распакованной копии нет записи в реестре. Установка в другой папке должна остаться нетронутой.
+function KeepRegistration: Boolean;
+var
+  Previous: String;
+begin
+  Result := True;
+  if not FromGame then Exit;
+  Result := RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#Id}' + '}_is1', 'InstallLocation', Previous)
+    and (CompareText(RemoveBackslashUnlessRoot(Previous), RemoveBackslashUnlessRoot(WizardDirValue)) = 0);
+end;
+
+function RestartArgs(Param: String): String;
+var
+  Port: Integer;
+begin
+  Result := '';
+  Port := StrToIntDef(ExpandConstant('{param:TESTPORT|}'), 0);
+  if (Port > 0) and (Port <= 65535) then
+    Result := '-updatefeed http://127.0.0.1:' + IntToStr(Port) + '/latest';
+end;
 
 function IsGame(Dir: String): Boolean;
 begin
   Result := (FileExists(Dir + '\ApexRacing.exe') and DirExists(Dir + '\ApexRacing_Data'))
          or (FileExists(Dir + '\FullLock.exe') and DirExists(Dir + '\FullLock_Data'));
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  PID: Integer;
+  Game: THandle;
+begin
+  Result := '';
+  if not FromGame then Exit;
+  if (CompareText(WizardDirValue, ExpandConstant('{param:DIR|}')) <> 0) or not IsGame(WizardDirValue) then
+  begin
+    Result := 'Не удалось подтвердить папку игры. Запустите обновление заново.';
+    Exit;
+  end;
+  PID := StrToIntDef(ExpandConstant('{param:GAMEPID|}'), 0);
+  Result := 'Не удалось дождаться выхода из игры. Закройте Full Lock и повторите обновление.';
+  if PID <= 0 then Exit;
+  Game := OpenProcess($00100000, False, PID);  // SYNCHRONIZE
+  if Game = 0 then
+  begin
+    if DLLGetLastError = 87 then Result := '';  // процесс уже завершился
+    Exit;
+  end;
+  try
+    if WaitForSingleObject(Game, 60000) = 0 then Result := '';
+  finally
+    CloseHandle(Game);
+  end;
 end;
 
 procedure Remember(Dir: String);
@@ -224,20 +295,20 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   // Тихая установка (/SILENT) берёт папку из прошлого раза или из /DIR, искать и спрашивать некого.
-  if WizardSilent then Result := PageID = FoundPage.ID
+  if WizardSilent then Result := (PageID = ModePage.ID) or (PageID = FoundPage.ID)
   else Result := ((PageID = FoundPage.ID) and not Updating) or ((PageID = wpSelectDir) and Updating)
     or ((PageID = wpSelectTasks) and AlreadyInstalled);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = FoundPage.ID then Search;
+  if not WizardSilent and (CurPageID = FoundPage.ID) then Search;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
-  if CurPageID <> FoundPage.ID then Exit;
+  if WizardSilent or (CurPageID <> FoundPage.ID) then Exit;
   if FoundList.ItemIndex < 0 then
   begin
     MsgBox('Укажите папку с игрой или вернитесь назад и выберите «Установить игру».', mbError, MB_OK);

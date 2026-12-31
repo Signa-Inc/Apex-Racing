@@ -208,6 +208,7 @@ namespace ApexRacing
             Cursor.visible = replay.IsOpen || photo.IsOpen || race.ShowResults || hud.Paused || garage.IsOpen || menu.IsOpen || OptionsOpen || PanelOnRoad;
             // За рулём указатель спрятан и закреплён: камеру можно крутить сколько угодно, он не уйдёт за край окна.
             Cursor.lockState = Cursor.visible || DemoRun.Active ? CursorLockMode.None : CursorLockMode.Locked;
+            if (menu.UpdateOpen) return;
             Keyboard keys = Keyboard.current;
             if (keys == null || keys.altKey.isPressed) return; // Alt+Tab и Alt+F4 — не для игры
 
