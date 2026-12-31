@@ -25,6 +25,17 @@ namespace ApexRacing.Tests
         }
 
         [Test]
+        public void CleanScreenKeepsExistingKeys()
+        {
+            Assert.AreEqual(Key.I, Controls.Find(Act.Clean).standard);
+            Controls.Bind[] binds = Binds((Act.Horn, Key.I));
+            Controls.FindRoom(binds, Act.Clean);
+            Assert.AreEqual(Key.I, Of(binds, Act.Horn));
+            Assert.IsTrue(Controls.Allowed(Of(binds, Act.Clean)));
+            Assert.That(Array.ConvertAll(binds, b => b.Key), Is.Unique);
+        }
+
+        [Test]
         public void OldCameraKeyMovesToV()
         {
             Controls.Bind[] binds = Binds((Act.Camera, Key.B));

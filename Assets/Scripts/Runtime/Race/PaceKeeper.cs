@@ -54,25 +54,35 @@ namespace ApexRacing
         private readonly int count;
 
         // back — на сколько метров игрок стоит позади линии старта.
-        public PaceKeeper(RacingLine line, Vehicle player, string car, int laps, float back, int level, bool sharp, bool jumps = false)
+        public PaceKeeper(RacingLine line, Vehicle player, string car, int laps, float back, int level, bool sharp, bool jumps = false, RaceOrder order = null)
         {
             count = line.Count;
             spacing = line.path.spacing;
             this.back = back;
-            whole = laps * count * spacing + back;
+            whole = laps * (order == null ? count * spacing : LapCounter.LengthOf(line.path)) + back;
             bool dirt = line.path.grip < 0.9f, stock = player.Spec.engine.powerScale < 1.05f && player.Spec.engine.boostBar < player.Spec.engine.stockBoostBar * 1.05f;
             pace = Paces[level] * Truth(car, dirt, sharp);
             if (jumps && !sharp) pace *= Jumps;
             if (car == "s1" && sharp && !dirt && stock) pace *= LazyS1;
             step = Steps[level];
+            if (order != null)
+            {
+                // На кольце сюжета график строится по заданной машине, даже если игрок приехал на другой.
+                pace = StoryPlayer.Mistakes * Truth(car, dirt, sharp) * (1f + order.story.margin);
+                if (jumps && !sharp) pace *= Jumps;
+                pace -= step * (order.story.top - 1);
+            }
             first = new float[count + 1];
             firstSpeed = new float[count + 1];
             next = new float[count + 1];
             nextSpeed = new float[count + 1];
             int from = line.path.NearestIndex(player.transform.position);
             float side = sharp ? Vehicle.ArcadeSideGrip : player.gripBoost, skill = sharp ? 1.03f : 0.985f;
-            line.Perfect(player.Spec, player.gripBoost, side, skill, from, true, first, firstSpeed);
-            line.Perfect(player.Spec, player.gripBoost, side, skill, from, false, next, nextSpeed);
+            CarSpec spec = order?.mark ?? player.Spec;
+            if (order != null) skill = StoryPlayer.Skill;
+            line.Perfect(spec, player.gripBoost, side, skill, from, true, first, firstSpeed);
+            line.Perfect(spec, player.gripBoost, side, skill, from, false, next, nextSpeed);
+            if (order != null) pace -= order.story.delay / Due(whole);
         }
 
         // Когда идеальный игрок окажется в этом месте. way — м от его места на решётке.

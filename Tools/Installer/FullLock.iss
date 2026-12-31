@@ -4,7 +4,7 @@
 ; (в том числе старого, под названием Apex Racing). Сохранения лежат не в папке игры, обновление их не трогает.
 
 #ifndef Version
-  #define Version "15.5"
+  #define Version "15.6"
 #endif
 #ifndef Id
   #define Id "8C1E5F7A-4B1D-4E5B-9B63-7D0E2F1C6A54"

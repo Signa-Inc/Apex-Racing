@@ -413,7 +413,7 @@ namespace ApexRacing
                     int stage = Save.Current.stages[i], price = Save.NextPrice(i);
                     Row row = AddRow(Steps(stage), StoryParts.All[i].title, stage == 0 ? "Заводская" : $"Ступень {stage} из {StoryParts.Stages}");
                     row.part = i;
-                    row.state.text = price == 0 ? "Лучше нет" : StoryMode.Money(price);
+                    row.state.text = price == 0 ? stage < StoryParts.Stages ? "Позже" : "Лучше нет" : StoryMode.Money(price);
                     row.state.style.color = price == 0 ? Good : price <= Save.money ? Paper : Soft;
                 }
             }
@@ -459,7 +459,7 @@ namespace ApexRacing
             row.state.style.color = Soft;
         }
 
-        private static string KindName(StoryEvent one) => one.kind switch
+        private static string KindName(StoryEvent one) => one.timed ? "на время" : one.kind switch
         {
             RaceKind.Drag => "драг",
             RaceKind.Drift => "дрифт",
@@ -612,14 +612,14 @@ namespace ApexRacing
         {
             StoryPerson person = StoryBook.Person(one.side ? "rita" : one.rival);
             Face(person.id);
-            caption.text = one.side ? one.title : person.name;
+            caption.text = one.side || one.timed ? one.title : person.name;
             who.text = one.side ? "Рита находит, кто готов поспорить на деньги" : person.about;
             about.text = one.about;
             bool open = one.side || Save.Open(one);
             if (!one.side)
             {
                 if (one.loan != null) Fact("Машина у всех", CarLibrary.Find(one.loan).title, Best);
-                else Fact("Машина соперника", CarLibrary.Find(person.car).title);
+                else if (!one.timed) Fact("Машина соперника", CarLibrary.Find(person.car).title);
                 if (one.kind == RaceKind.Circuit) Fact("Трасса", session.CourseNamed(one.course).title);
                 if (one.knockout) Fact("На вылет", "последний на круге выбывает", Bad);
                 if (one.delay > 0f) Fact("Фора", $"{one.delay:0} с", Best);
@@ -628,14 +628,15 @@ namespace ApexRacing
             {
                 StoryOdds odds = Story.OddsOf(one);
                 string what = one.kind == RaceKind.Drag ? new[] { "Четверть мили", "Половина мили", "Миля" }[one.length] : one.course == WorldRun.Id ? "Весь путь" : one.delay > 0f ? "Круг с форой" : "Круг";
-                Fact($"{what}, расчёт соперника", Seconds(odds.rival));
+                if (one.timed) Fact("Лимит с места", RaceHud.Time(odds.rival), Best);
+                else Fact($"{what}, расчёт соперника", Seconds(odds.rival));
                 Fact($"{what}, расчёт твоей машины", Seconds(odds.own), odds.own <= odds.rival ? Good : Bad);
             }
             if (one.Drift)
             {
                 StoryOdds odds = Story.OddsOf(one);
-                Fact("Очков за заезд у соперника", DriftHud.Number(StoryOdds.Tidy(odds.rival)));
-                Fact("Твой обычный заезд", DriftHud.Number(StoryOdds.Tidy(odds.own)), odds.own >= odds.rival ? Good : Bad);
+                Fact(one.top > 1 ? "Очки за второе место" : "Очки соперника", DriftHud.Number(StoryOdds.Tidy(odds.rival * one.runs)));
+                Fact("Твой прогноз", DriftHud.Number(StoryOdds.Tidy(odds.own * one.runs)), odds.own >= odds.rival ? Good : Bad);
             }
             Fact(Save.Won(one) ? "Награда за повтор" : "Награда", StoryMode.Money(Save.RewardFor(one, true)));
             if (one.prize != null && !Save.Won(one)) Fact("Приз", CarLibrary.Find(one.prize).title, Best);
@@ -643,7 +644,7 @@ namespace ApexRacing
             Ready("На старт", open);
         }
 
-        private static string Seconds(float time) => time.ToString("0.0", RussianNumbers) + " с";
+        private static string Seconds(float time) => time.ToString("0.00", RussianNumbers) + " с";
         private static readonly System.Globalization.CultureInfo RussianNumbers = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
 
         // Сложность — для машины на экране, со всеми её деталями и настройками.
@@ -653,14 +654,14 @@ namespace ApexRacing
             oddsTitle.style.display = oddsLine.style.display = forecast.style.display = shown;
             shop.style.display = DisplayStyle.None;
             if (one == null) return;
-            oddsTitle.text = ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. Сложность заезда" : "Сложность заезда";
+            oddsTitle.text = one.timed ? "Круг на время" : ahead ? $"Следующий соперник, {StoryBook.Person(one.rival).name}. Сложность заезда" : "Сложность заезда";
             float behind = Behind(one, car, out StoryOdds odds);
             bool weak = behind > 0f;                        // эта машина медленнее соперника: зовём в мастерскую
             int grade = (odds ?? Story.OddsOf(one, car)).grade;
             oddsValue.text = StoryOdds.Names[grade];
             forecast.style.color = weak ? Bad : Soft;
             int spent = 0;
-            if (weak && car == Save.car && tab == Tab.Rivals) Save.Advise(car, out spent);
+            if (weak && car == Save.car && tab == Tab.Rivals) Save.Advise(one, car, out spent);
             shop.style.display = spent > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             oddsValue.style.color = OddsColors[grade];
             for (int i = 0; i < oddsBar.childCount; i++) oddsBar[i].style.backgroundColor = i <= grade ? OddsColors[grade] : new Color(0.5f, 0.5f, 0.5f, 0.4f);
@@ -673,17 +674,17 @@ namespace ApexRacing
             odds = null;
             if (one.side || one.loan != null || one.Drift) return 0f;
             odds = Story.OddsOf(one, car);
-            return odds.own > odds.rival * 1.008f ? odds.own - odds.rival : 0f;
+            return Mathf.Max(0f, odds.own - odds.rival);
         }
 
         // Чего не хватает и что это даст: сколько машина проедет с деталями на деньги, что уже есть.
         private string Shortfall(StoryEvent one, string car, StoryOdds odds, float behind)
         {
             string lead = $"эта машина медленнее на {Seconds(behind)}";
-            int[] stages = Save.Advise(car, out int spent);
+            int[] stages = Save.Advise(one, car, out int spent);
             if (spent == 0) return lead + ". Денег на детали пока нет: заработай на подработке или возьми машину сильнее";
             StorySave.OwnedCar own = Save.Owned(car);
-            if (one.kind != RaceKind.Drag || own == null) return $"{lead}. Купи детали в мастерской, на счету {StoryMode.Money(Save.money)}";
+            if (own == null) return $"{lead}. Купи детали в мастерской, на счету {StoryMode.Money(Save.money)}";
             int[] was = own.stages;
             own.stages = stages;
             float better = Story.OddsOf(one, car).own;
@@ -721,12 +722,12 @@ namespace ApexRacing
             if (price == 0)
             {
                 Fact("Рейтинг машины", rating.ToString());
-                Ready("Уже лучшая", false);
+                Ready(stage < StoryParts.Stages ? "После главы" : "Уже лучшая", false);
                 return;
             }
             float[] next = Array.ConvertAll(Save.Current.stages, s => (float)s);
             next[index] = stage + 1;
-            CarSpec better = StoryParts.Setup(info, next, false, Save.Current.engine).Build(info.Stock);
+            CarSpec better = StoryParts.Road(info, next, Save.Current.engine).Build(info.Stock);
             Fact($"Ступень {stage + 1}", part.shows(better), Good);
             int after = StoryParts.Rating(better);
             Fact("Рейтинг машины", after > rating ? $"{rating}, станет {after}" : rating.ToString());
@@ -743,7 +744,7 @@ namespace ApexRacing
             who.text = number == 0 ? $"Родной мотор {info.title}" : $"С машины {donor.Info.title}";
             about.text = number == 0 ? "Свой мотор всегда ждёт на полке: вернуть его можно бесплатно" : "Ступени доработки переходят на новый мотор. Звук, вес и характер будут его";
             CarSpec now = Save.SpecOf(info.id, false);
-            CarSpec next = StoryParts.Setup(info, Array.ConvertAll(Save.Current.stages, s => (float)s), false, number).Build(info.Stock);
+            CarSpec next = StoryParts.Road(info, Array.ConvertAll(Save.Current.stages, s => (float)s), number).Build(info.Stock);
             bool mounted = donor.number == Mounted;
             float power = now.engine.PeakPower(out _), better = next.engine.PeakPower(out _);
             Fact("Мощность", mounted ? $"{power:0} л.с." : $"{power:0}, станет {better:0} л.с.", mounted ? Paper : better >= power ? Good : Bad);
@@ -773,9 +774,11 @@ namespace ApexRacing
             Face("rita");
             caption.text = info.title;
             who.text = info.facts;
-            CarSpec spec = owned != null ? Save.SpecOf(one.id, false) : info.Stock;
+            StoryEvent gift = StoryBook.Events.FirstOrDefault(e => e.prize == one.id);
+            CarSpec spec = owned != null ? Save.SpecOf(one.id, false) : gift == null ? info.Stock
+                : StoryParts.Road(info, StoryParts.Even(gift.prizeStage)).Build(info.Stock);
             about.text = owned != null ? "Детали остаются на той машине, на которую их поставили" : one.prize ? "Не продаётся. Её отдаёт босс, когда проиграет" : "Приедет заводской, детали покупаются отдельно";
-            Fact("Мотор", $"{spec.engine.PeakPower(out _):0} л.с.");
+            Fact("Мотор на кольце", $"{spec.engine.PeakPower(out _):0} л.с.");
             Fact("Масса", $"{spec.body.mass:0} кг");
             Fact("Рейтинг", StoryParts.Rating(spec).ToString());
             if (owned != null)

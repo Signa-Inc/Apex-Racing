@@ -304,6 +304,7 @@ namespace ApexRacing
                 else race.Restart();
                 return;
             }
+            if (!race.ShowResults && Controls.Pressed(Act.Clean)) GameOptions.Switch("clean");
             if (Controls.Pressed(Act.Gearbox))
             {
                 GameOptions.Switch("gearbox");

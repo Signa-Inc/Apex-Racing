@@ -20,9 +20,14 @@ namespace ApexRacing
         public int engine;                           // мотор другой машины, номер в EngineSwap; 0 — свой
         public CarLook look = new CarLook();
 
+        // Настройка машины для кольца в сюжете. В свободный гараж и на диск не переносится.
+        [NonSerialized] public float roadPower = 1f, roadGrip = 1f;
+
         public CarSetup Copy(string newName)
         {
             var copy = JsonUtility.FromJson<CarSetup>(JsonUtility.ToJson(this));
+            copy.roadPower = roadPower;
+            copy.roadGrip = roadGrip;
             copy.name = newName;
             return copy;
         }
@@ -58,6 +63,12 @@ namespace ApexRacing
                 item.set(spec, Mathf.Clamp(entry.value, item.Low(stock), item.High(stock)));
             }
             TuningCatalog.Finish(spec, stock);
+            if (roadPower > 0f) spec.engine.powerScale *= roadPower;
+            if (roadGrip > 0f)
+            {
+                spec.front.tire.gripLat *= roadGrip;
+                spec.rear.tire.gripLat *= roadGrip;
+            }
             spec.steering.stockAngle = Mathf.Approximately(spec.steering.maxAngle, stock.steering.maxAngle) ? 0f : stock.steering.maxAngle;    // 0 — выворот заводской
             return spec;
         }

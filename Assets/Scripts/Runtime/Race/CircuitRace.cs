@@ -69,12 +69,12 @@ namespace ApexRacing
         private int lastTick = 4;
         private PaceKeeper pace;
 
-        // Соперники держат темп от идеального проезда на машине игрока.
-        public void Keep(RacingLine line, string car, int level, bool sharp, bool jumps = false)
+        // Для сюжета график строится на машине заезда, для свободной гонки на машине игрока.
+        public void Keep(RacingLine line, string car, int level, bool sharp, bool jumps = false, RaceOrder order = null)
         {
             float back = -Player.laps.Progress;
             foreach (Racer racer in racers) racer.ahead = racer.laps.Progress + back;
-            pace = new PaceKeeper(line, Player.car, car, Laps, back, level, sharp, jumps);
+            pace = new PaceKeeper(line, Player.car, car, Laps, back, level, sharp, jumps, order);
         }
 
         public CircuitRace(TrackPath path, RacingLine line, Vector3 start, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int laps, float skill, float temper = 0f, bool sharp = false, bool ghosts = false)

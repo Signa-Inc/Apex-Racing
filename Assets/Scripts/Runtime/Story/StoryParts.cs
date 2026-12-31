@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 
 namespace ApexRacing
@@ -61,7 +62,7 @@ namespace ApexRacing
             float engine = stages[0], tires = stages[1], weight = stages[2], gearbox = stages[3], chassis = stages[4], nitro = stages[5];
 
             float power = drift ? from.engine.powerScale * 100f * 0.85f : 100f;
-            power *= At(engine, 1f, 1.15f, 1.3f, 1.5f, 1.75f);
+            power *= EngineScale(engine);
             // Гигантский чужой мотор для заноса Рита придушивает: иначе машину не удержать.
             if (drift && swap > 0) power = Mathf.Min(power, 100f * DriftPower / stock.engine.PeakPower(out _));
             setup.Set("power", power);
@@ -129,6 +130,37 @@ namespace ApexRacing
             return setup;
         }
 
+        // Кольцевой комплект босса входит в приз. У драга и заноса свои настройки.
+        // Мощность и боковое сцепление заданы для машины при выдаче, до покупок игрока.
+        public static CarSetup Road(CarInfo info, float[] stages, int swap = 0, bool dirt = false)
+        {
+            CarSetup setup = Setup(info, stages, false, swap, dirt);
+            (float power, float grip) = info.id switch
+            {
+                "s15" => (250f, 1f),
+                "m5e34" => (380f, 1.14f),
+                "rx7" => (510f, 1.29f),
+                "s1" => (680f, 1.35f),
+                "gt500" => (880f, 1.85f),
+                "gt3" => (1100f, 1.81f),
+                "p1" => (1400f, 1.96f),
+                "gemera" => (1750f, 2.36f),
+                "revuelto" => (2200f, 2.64f),
+                "laferrari" => (2750f, 2.85f),
+                "zonda" => (3450f, 2.94f),
+                _ => (0f, 0f)
+            };
+            if (power == 0f) return setup;
+            int given = (int)(StoryBook.Events.FirstOrDefault(e => e.prize == info.id)?.prizeStage ?? 0f);
+            float extra = Mathf.Max(0f, stages[1] - given) + Mathf.Max(0f, stages[4] - given);
+            float stockGrip = info.id == "s15" || info.id == "m5e34" ? 1f : 1.28f;
+            setup.roadGrip = grip / stockGrip * (1f + 0.035f * extra + (info.id == "s15" ? 0.025f * stages[0] : 0f));
+            if (swap == 0) setup.roadPower = power / (info.Stock.engine.PeakPower(out _) * EngineScale(given));
+            return setup;
+        }
+
+        private static float EngineScale(float stage) => At(stage, 1f, 1.15f, 1.3f, 1.5f, 1.75f);
+
         private const float DriftPower = 550f;        // л.с.
 
         public static float[] Even(float stage)
@@ -148,7 +180,15 @@ namespace ApexRacing
         // Машина, которую дали всем на заезд: настройка одна и та же.
         public static CarSetup Lent(StoryEvent one) => Setup(CarLibrary.Find(one.loan), Even(one.loanStage), one.Drift, 0, one.Dirt);
 
-        public static CarSpec Yardstick(StoryEvent one) => Yardstick(one.Power, one.mark, one.Dirt);
+        public static CarSpec Yardstick(StoryEvent one)
+        {
+            if (one.kind != RaceKind.Circuit || one.side) return Yardstick(one.Power, one.mark, one.Dirt);
+            if (one.loan != null) return EntryCar(one);
+            float[] stages = Even(StoryBook.PrizeBefore(one)?.prizeStage ?? 0f);
+            foreach (string part in one.Parts) stages[IndexOf(part)]++;
+            CarInfo info = CarLibrary.Find(one.mark);
+            return Road(info, stages, 0, one.Dirt).Build(info.Stock);
+        }
 
         // Приз как его отдали, без покупок. На одолженной машине у всех одна настройка.
         public static CarSpec EntryCar(StoryEvent one)
@@ -156,7 +196,8 @@ namespace ApexRacing
             if (one.loan != null) return Lent(one).Build(CarLibrary.Find(one.loan).Stock);
             StoryEvent gift = StoryBook.PrizeBefore(one);
             CarInfo info = CarLibrary.Find(gift?.prize ?? StoryBook.FirstCar);
-            return Setup(info, Even(Mathf.RoundToInt(gift?.prizeStage ?? 0f)), one.Drift, 0, one.Dirt).Build(info.Stock);
+            float[] stages = Even(gift?.prizeStage ?? 0f);
+            return (one.kind == RaceKind.Circuit ? Road(info, stages, 0, one.Dirt) : Setup(info, stages, one.Drift)).Build(info.Stock);
         }
 
         // Одно число, чтобы сравнить машины до старта: разгон и сцепление в поворотах.

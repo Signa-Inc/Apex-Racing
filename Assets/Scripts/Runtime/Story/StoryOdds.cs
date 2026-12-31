@@ -3,12 +3,31 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Расчёт заезда сюжета на одной из машин игрока: с её деталями, мотором и настройками. По нему настраивают соперников,
-    // а игрок видит из него время и сложность для своей машины. StoryBook.GradeOf — то, на что заезд настроен с деталями.
-    // Для прямой и круга считаем время обеих машин, для дрифта — очки за заезд.
+    // Сильный игрок: темп близок к лучшему автопилоту, на редких помарках теряет 2%.
+    // Два удара за соревнование сжигают по связке, уже записанные очки остаются.
+    public static class StoryPlayer
+    {
+        public const float Reaction = 0.3f, Mistakes = 1.02f;
+        public static float Skill => GameOptions.Arcade ? 1.03f : 0.985f;
+        public const float LapSpread = 0.02f, ReactionSpread = 0.15f, ScoreSpread = 0.08f;
+        public const float DriftLevel = 3f;
+        public const int Clean = 30000, Hits = 2, Chain = 2100;
+        public static int Score(int runs) => Clean * runs - Hits * Chain;
+
+        public static float Lap(RacingLine line, CarSpec car, bool standing)
+        {
+            float grip = GameOptions.Arcade ? Vehicle.ArcadeSideGrip : 1f;
+            if (!standing) return line.LapEstimate(car, grip, Skill) * Mistakes;
+            var times = new float[line.Count + 1];
+            line.Perfect(car, GameSession.GripBoost, grip, Skill, 0, true, times, new float[times.Length]);
+            return times[line.Count] * Mistakes;
+        }
+    }
+
+    // Прогноз для текущей машины. Мерка соперника не зависит от игрока.
     public class StoryOdds
     {
-        public static readonly string[] Names = { "Легко", "По силам", "На равных", "Тяжело", "Почти нереально" };
+        public static readonly string[] Names = { "Легко", "По силам", "Наравне", "Тяжело", "Почти нереально" };
 
         public int grade;                            // место в Names, чем больше — тем труднее
         public float own, rival;                     // секунды или очки
@@ -17,12 +36,9 @@ namespace ApexRacing
         public string Name => Names[grade];
 
         // На сколько игрок быстрее соперника (доля времени), чтобы заезд попал в эту ступень.
-        private static readonly float[] DragEdge = { 0.03f, 0.01f, -0.01f, -0.03f }, LapEdge = { 0.05f, 0.015f, -0.015f, -0.04f };
+        private static readonly float[] DragEdge = { 0.03f, 0.01f, -0.01f, -0.03f }, LapEdge = { 0.04f, 0.009f, 0.002f, -0.055f };
         // Во сколько раз больше очков набирает.
-        private static readonly float[] DriftEdge = { 1.8f, 1.2f, 0.85f, 0.6f };
-        private const float Hands = StoryMode.Skill;           // игрок на круге едет как соперник средней силы
-        private const float Start = 0.3f;                      // с после зелёного: так реагирует обычный игрок
-
+        private static readonly float[] DriftEdge = { 1.25f, 1.11f, 1.035f, 0.75f };
         public static StoryOdds Of(StoryMode story, StoryEvent one, RaceControl race, Course course, string car = null)
         {
             StorySave save = story.Save;
@@ -39,27 +55,28 @@ namespace ApexRacing
             float grip = GameSession.GripBoost;
             CarSpec foe = RaceControl.StoryDragCar(CarLibrary.Find(one.loan ?? StoryBook.Person(rival).car), StoryParts.Yardstick(one), one);
             float own = bench.Player(mine, one.length, grip, GameOptions.Arcade, KeyboardDriver.AssistsFor(mine)).time;
-            return Grade(own, bench.Rival(foe, one.length, grip).time + one.start - Start, DragEdge, habit);
+            return Grade(own, bench.Rival(foe, one.length, grip).time + one.start - StoryPlayer.Reaction, DragEdge, habit);
         }
 
         public static StoryOdds For(CarSpec mine, StoryEvent one, RacingLine line, float drift = FirstDrift, float habit = 0f)
         {
             float boost = GameSession.GripBoost;
             if (one.Drift) return Drift(drift, one);
-            CarSpec mark = StoryParts.Yardstick(one);
+
             if (one.kind == RaceKind.Drag)
             {
                 float distance = DragRace.Lengths[one.length];
-                return Grade(DragEstimate.Time(mine, boost, distance), DragEstimate.Time(mark, boost, distance) * (1f + one.Lag) + one.start - Start, DragEdge, habit);
+                return Grade(DragEstimate.Time(mine, boost, distance), DragEstimate.Time(StoryParts.Yardstick(one), boost, distance) * (1f + one.Lag) + one.start - StoryPlayer.Reaction, DragEdge, habit);
             }
-            float slow = (1f + 0.01f * (one.top - 1)) * (1f + one.Lag);  // хватает и второго места
-            float late = one.delay / one.laps;                           // соперник стартует позже: делим это на все круги
-            if (one.sharp && boost > 1f)
+            float own = StoryPlayer.Lap(line, mine, one.timed);
+            float target = StoryPlayer.Lap(line, StoryParts.Yardstick(one), one.timed) * (1f + one.margin);
+            if (one.timed)
             {
-                boost = Vehicle.ArcadeSideGrip;
-                return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, RaceControl.Skills[1] * StoryMode.HandOf(one)) * slow + late, LapEdge, habit);
+                float truth = PaceKeeper.Truth(one.mark, one.Dirt, GameOptions.Arcade);
+                own *= truth;
+                target = Mathf.Round(target * truth * 100f) / 100f;
             }
-            return Grade(line.LapEstimate(mine, boost, Hands), line.LapEstimate(mark, boost, Hands * StoryMode.HandOf(one)) * slow + late, LapEdge, habit);
+            return Grade(own, target, LapEdge, habit);
         }
 
         // Прямую, круг и дрифт сравнивает одна шкала: 2, 1, −1 и −2 — границы ступеней от «Легко» до «Почти нереально». Чем меньше, тем труднее.
@@ -82,12 +99,14 @@ namespace ApexRacing
             return new StoryOdds { own = own / (1f + habit), rival = rival, edge = edge, grade = Step(edge + habit, steps) };
         }
 
-        // В заносе машина почти ничего не решает: замеры на заводской и на полностью прокачанной дают одни и те же очки.
-        // Поэтому сравниваем с тем, как игрок сам дрифтовал в прошлых заездах сюжета.
-        public const float FirstDrift = 12000f;      // пока он ещё не ездил
+        // Храним обычный результат одного круга с двумя ударами. На длинной дистанции ударов столько же.
+        public const float FirstDrift = StoryPlayer.Clean - StoryPlayer.Hits * StoryPlayer.Chain;
+        public static float DriftFactor(int runs) => StoryPlayer.Score(runs) / (runs * FirstDrift);
+
         private static StoryOdds Drift(float own, StoryEvent one)
         {
-            float rival = DriftPoints(one.skill) * (one.top > 1 ? 0.85f : 1f);
+            float rival = one.score;
+            own *= DriftFactor(one.runs);
             return new StoryOdds { own = own, rival = rival, points = true, grade = Step(own / rival, DriftEdge) };
         }
 

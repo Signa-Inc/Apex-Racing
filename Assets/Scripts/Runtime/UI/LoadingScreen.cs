@@ -34,6 +34,7 @@ namespace ApexRacing
             $"{Controls.Name(Act.Gearbox)} на ходу меняет коробку: автомат или ручная",
             "В дрифте связка очков теряется только от удара",
             $"{Controls.Name(Act.Tuning)} открывает тюнинг: там же можно поставить мотор от другой машины",
+            $"{Controls.Name(Act.Clean)} прячет и возвращает приборы, карту и подсказки",
             $"{Controls.Name(Act.Photo)} включает фоторежим, {Controls.Name(Act.Replay)} показывает реплей заезда"
         };
 

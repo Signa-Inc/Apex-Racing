@@ -13,7 +13,6 @@ namespace ApexRacing
     {
         private bool trace;                            // печатать, как едет соперник
         private float nextTrace;
-        private const float PlayerSkill = 0.86f;       // руки как у соперника на средней сложности: решает машина
 
         private IEnumerator StoryRun(RenderTexture ui, VisualElement root, int part)
         {
@@ -26,8 +25,8 @@ namespace ApexRacing
             // 20 и дальше — по одному заезду шестой главы и следующих, 99 — все они подряд, 98 — все заезды первых пяти глав. -only center-1,cup-2 оставляет только эти.
             StoryEvent[] late = (part == 98 ? StoryBook.Chapters.Take(5) : StoryBook.Chapters.Skip(5)).SelectMany(c => c.events).ToArray();
             bool whole = part >= 98;
-            (int chapter, int from, int count) = whole ? (part == 98 ? 0 : 5, 0, late.Length) : part >= 20 ? (StoryBook.IndexOf(late[part - 20]), Array.IndexOf(StoryBook.Chapters[StoryBook.IndexOf(late[part - 20])].events, late[part - 20]), 1) : new[] { (0, 0, 3), (0, 3, 2), (0, 5, 2), (1, 0, 3), (1, 3, 3), (1, 0, 0), (1, 0, 0), (1, 0, 0),
-                (2, 0, 2), (2, 2, 2), (2, 4, 1), (2, 5, 1), (3, 0, 4), (3, 4, 2), (3, 6, 1), (4, 0, 2), (4, 2, 1), (4, 3, 1), (4, 4, 1), (4, 5, 1) }[part];
+            (int chapter, int from, int count) = whole ? (part == 98 ? 0 : 5, 0, late.Length) : part >= 20 ? (StoryBook.IndexOf(late[part - 20]), Array.IndexOf(StoryBook.Chapters[StoryBook.IndexOf(late[part - 20])].events, late[part - 20]), 1) : new[] { (0, 0, 3), (0, 3, 3), (0, 6, 2), (1, 0, 3), (1, 3, 3), (1, 0, 0), (1, 0, 0), (1, 0, 0),
+                (2, 0, 2), (2, 2, 2), (2, 4, 2), (2, 6, 1), (3, 0, 4), (3, 4, 2), (3, 6, 1), (4, 0, 2), (4, 2, 1), (4, 3, 1), (4, 4, 1), (4, 5, 2) }[part];
             StoryMode story = session.story;
             // -ghosts: соперники не мешают, поэтому видно чистый темп. Обгонять на узкой дороге автопилот не умеет.
             bool alone = Environment.GetCommandLineArgs().Contains("-ghosts");
@@ -50,7 +49,7 @@ namespace ApexRacing
             {
                 int tries = 0;
                 chapter = StoryBook.IndexOf(one);
-                if (alone && (one.kind != RaceKind.Circuit || only != null && !only.Contains(one.id)))      // прямые меряет часть odds, дрифт от машины не зависит
+                if (only != null ? !only.Contains(one.id) : alone && one.kind != RaceKind.Circuit)
                 {
                     PrepareStoryCar(story, one);
                     story.Save.Settle(one, true, out _);
@@ -67,13 +66,14 @@ namespace ApexRacing
                     int money = story.Save.money;
                     session.OpenMenu();
                     story.Begin(one);
-                    yield return DriveStory(tries);
+                    yield return DriveStory();
                     StoryMode.Outcome last = story.Last;
                     if (last == null)
                     {
                         Check($"{one.id}: заезд закончился", false, tries);
                         yield break;
                     }
+                    if (one.Drift) Debug.Log($"[DRIFT] {one.id} потерь {session.race.Contest.Player.lost}, цель {one.score * one.runs}, очки {session.race.Contest.Player.Points:0}");
                     Debug.Log($"[RACE] {one.id} «{one.title}», попытка {tries}: {(last.victory ? "победа" : "поражение")}, расчёт {odds.edge * 100f:+0.0;-0.0}%, вышло {story.LastEdge * 100f:+0.0;-0.0}%, оценка «{odds.Name}» ({odds.own:0.0} против {odds.rival:0.0}), {Margin()}, заплатили {last.pay}, стало {money + last.pay}, детали {string.Join("", story.Save.Current.stages)}");
                     if (tries == 1) yield return Shot(ui, one.id);
                     if (last.victory)
@@ -85,16 +85,12 @@ namespace ApexRacing
                         yield return Hold(0.1f, Key.Escape);      // дочитать разговор
                         continue;
                     }
-                    if (alone) continue;
-                    // Проиграл: зарабатываем на стороне, как сделал бы игрок.
-                    story.SideKind = RaceKind.Drag;
-                    session.OpenMenu();
-                    story.Begin(StoryBook.Chapters[chapter].side);
-                    yield return DriveStory();
-                    Debug.Log($"[RACE] подработка: {(story.Last.victory ? "победа" : "поражение")}, {Margin()}, заплатили {story.Last.pay}");
-                    story.SideKind = null;
                 }
-                if (!alone) Check($"{one.id} пройден", story.Save.Won(one), tries);
+                if (!alone)
+                {
+                    Check($"{one.id} пройден", story.Save.Won(one), tries);
+                    if (!story.Save.Won(one)) yield break;
+                }
                 else if (!story.Save.Won(one)) story.Save.Settle(one, true, out _);
             }
             session.OpenMenu();
@@ -106,35 +102,21 @@ namespace ApexRacing
             if (!alone) Check("прогресс записан", StorySave.Load().won.Count == story.Save.won.Count, story.Save.won.Count);
         }
 
-        // Автопрохождение тратит награды на приз прошлого босса. Для замера рук оставляем приз как есть.
+        // Покупаем только детали маршрута, без дохода от повторных попыток.
         private static void PrepareStoryCar(StoryMode story, StoryEvent one, bool measure = false)
         {
             if (one.loan != null) return;
             StoryEvent gift = StoryBook.PrizeBefore(one);
-            story.Save.car = gift?.prize ?? StoryBook.FirstCar;
-            if (measure && gift != null) return;
-            while (Shop(story)) { }
-        }
-
-        // Деталь, которая за свои деньги больше всего поднимает рейтинг. Если рейтинг ничто не поднимает — самая дешёвая.
-        private static bool Shop(StoryMode story)
-        {
-            int best = -1;
-            float most = 0f;
-            CarInfo info = CarLibrary.Find(story.Save.car);
-            float[] stages = Array.ConvertAll(story.Save.Current.stages, s => (float)s);
-            for (int i = 0; i < StoryParts.All.Length; i++)
+            StorySave save = story.Save;
+            save.car = gift?.prize ?? StoryBook.FirstCar;
+            if (measure) return;
+            foreach (var group in one.Parts.GroupBy(id => id))
             {
-                int price = story.Save.NextPrice(i);
-                if (price == 0 || price > story.Save.money) continue;
-                stages[i]++;
-                float value = (0.3f + StoryParts.Rating(StoryParts.Setup(info, stages, false, story.Save.Current.engine).Build(info.Stock)) - story.OwnRating) / price;
-                stages[i]--;
-                if (value <= most) continue;
-                most = value;
-                best = i;
+                int part = StoryParts.IndexOf(group.Key);
+                int stage = (int)(gift?.prizeStage ?? 0f) + group.Count();
+                while (save.Current.stages[part] < stage)
+                    if (!save.BuyPart(part)) throw new InvalidOperationException($"{one.id}: не хватает на {group.Key}, есть {save.money}");
             }
-            return best >= 0 && story.Save.BuyPart(best);
         }
 
         // Все прямые сюжета на машинах с разными деталями: сходится ли расчёт с настоящим заездом. Часть 0 — заводская, дальше ступени.
@@ -157,7 +139,7 @@ namespace ApexRacing
             }
         }
 
-        // -try pass-2:hand=1.4,power=3 — примерка силы соперника без новой сборки.
+        // Для примерки темпа без сборки добавь -try pass-2:margin=0.005.
         private static void TryValues()
         {
             string[] args = Environment.GetCommandLineArgs();
@@ -183,20 +165,24 @@ namespace ApexRacing
             foreach (StoryEvent one in StoryBook.Chapters.SelectMany(c => c.events))
             {
                 RacingLine line = one.kind == RaceKind.Circuit ? session.race.LineOf(session.CourseNamed(one.course).path) : null;
-                if (line != null)
+                if (line != null && !one.timed)
                 {
                     // Дотягивает ли машина соперника до мерки: сколько процентов круга ей не хватает.
                     float mark = line.LapEstimate(StoryParts.Yardstick(one), GameSession.GripBoost, RacingLine.Usual);
-                    Debug.Log($"[MATCH] {(GameOptions.Arcade ? "А" : "Р")} {one.id} " + string.Join(" ", one.Rivals.Select(id => FormattableString.Invariant($"{id}:{(line.LapEstimate(RaceControl.MatchPace(line, CarLibrary.Find(one.loan ?? StoryBook.Person(id).car), mark, one.Dirt, GameSession.GripBoost), GameSession.GripBoost, RacingLine.Usual) / mark - 1f) * 100f:+0.0;-0.0}"))));
+                    string CheckPace(string id)
+                    {
+                        CarInfo info = CarLibrary.Find(one.loan ?? StoryBook.Person(id).car);
+                        CarSpec spec = RaceControl.MatchPace(line, info, mark, one.Dirt, GameSession.GripBoost);
+                        RaceControl.PrepareCircuitRival(spec, StoryParts.Yardstick(one));
+                        float lap = line.LapEstimate(spec, GameSession.GripBoost, RacingLine.Usual);
+                        return FormattableString.Invariant($"{id}:{(lap / mark - 1f) * 100f:+0.0;-0.0}");
+                    }
+                    Debug.Log($"[MATCH] {(GameOptions.Arcade ? "А" : "Р")} {one.id} " + string.Join(" ", one.Rivals.Select(CheckPace)));
                 }
                 PrepareStoryCar(session.story, one, true);
-                if (!one.Drift)
+                if (one.kind == RaceKind.Drag)
                 {
-                    bool first = StoryBook.IndexOf(one) == 0;
-                    StorySave.Modest = first;
-                    CarSpec mine;
-                    try { mine = save.SpecFor(one, save.car); }
-                    finally { StorySave.Modest = false; }
+                    CarSpec mine = save.SpecFor(one, save.car);
                     float Ease() => StoryOdds.Ease(StoryOdds.For(mine, one, line), one.kind);
                     float before = Ease(), lag = one.lag, real = one.realLag, low = -0.15f, high = 0.3f;
                     for (int i = 0; i < 18; i++)
@@ -213,7 +199,7 @@ namespace ApexRacing
         }
 
         // Как рука соперника меняет его настоящее время. В одном заезде едут пять копий главного соперника с разной рукой и не мешают друг другу.
-        // По строкам [HANDS] подбирают hand и lag (аркада), real и realLag (реализм). -only pass-1,cup-2 оставляет только эти заезды.
+        // Строки [HANDS] читает FitHands. -only pass-1,cup-2 оставляет только эти заезды.
         private IEnumerator StoryHands()
         {
             GameOptions.Set(GameOptions.Find("ghosts"), 1);
@@ -226,7 +212,7 @@ namespace ApexRacing
             {
                 PrepareStoryCar(story, one, true);
                 int money = story.Save.money;
-                if (one.kind == RaceKind.Circuit && (only == null || only.Contains(one.id)))
+                if (one.kind == RaceKind.Circuit && !one.timed && (only == null || only.Contains(one.id)))
                 {
                     float[] hands = !GameOptions.Arcade ? new[] { 1.25f, 1.1f, 0.97f, 0.85f, 0.73f } : one.sharp ? new[] { 1.5f, 1.25f, 1.05f, 0.85f, 0.65f } : new[] { 1.2f, 1.03f, 0.87f, 0.73f, 0.6f };
                     string[] others = one.others, leaves = one.leaves;
@@ -236,9 +222,7 @@ namespace ApexRacing
                     one.leaves = new string[0];
                     one.knockout = false;
                     one.top = 1;
-                    StorySave.Modest = StoryBook.IndexOf(one) == 0;
-                    try { story.Begin(one); }
-                    finally { StorySave.Modest = false; }
+                    story.Begin(one);
                     CircuitRace.Racer[] foes = session.race.Circuit.racers.Where(r => !r.IsPlayer).OrderBy(r => r.order).ToArray();
                     bool sharp = GameOptions.Arcade && one.sharp;
                     for (int i = 0; i < foes.Length; i++)
@@ -268,6 +252,7 @@ namespace ApexRacing
         {
             RaceControl race = session.race;
             if (race.Drag != null) return $"{race.Drag.Player.Total:0.00} с против {race.Drag.Rival.Total:0.00}";
+            if (race.Order?.story.timed == true) return $"время {race.Circuit.Player.finishTime:0.00}, лимит {race.Order.limit:0.00}";
             if (race.Circuit != null) return $"место {race.Circuit.Player.place}, игрок {race.Circuit.Player.finishTime:0.0} с, соперники {string.Join(" ", race.Circuit.racers.Where(r => !r.IsPlayer).Select(r => $"{r.finishTime:0.0}"))}";
             if (race.Contest != null) return string.Join(", ", race.Contest.racers.Select(r => $"{r.name} {r.Points:0}"));
             return "";
@@ -298,14 +283,14 @@ namespace ApexRacing
                 Debug.Log($"[RACE] мастерство {skill}: {r.name}, всего {r.Points:0}, заездов {r.runs}, лучший {r.best:0}, потерял связок {r.lost}");
         }
 
-        private IEnumerator DriveStory(int tries = 1)
+        private IEnumerator DriveStory()
         {
             RaceControl race = session.race;
             float limit = Time.realtimeSinceStartup + (race.Path != null && race.Path.Run ? 400f : 170f);
             if (race.Drag != null)
             {
                 Press(Key.W, Key.Space);
-                while (race.Drag.Clock < 0.3f) yield return null;        // реакция обычного игрока после зелёного
+                while (race.Drag.Clock < StoryPlayer.Reaction) yield return null;        // реакция игрока после зелёного
                 Press(Key.W);
                 Time.timeScale = 3f;
                 // Азот — на прямой, когда машина уже держится за дорогу.
@@ -324,13 +309,14 @@ namespace ApexRacing
                     session.driver.enabled = false;
                     var pilot = session.car.gameObject.AddComponent<DriftPilot>();
                     pilot.path = session.driftCourse.Path;
-                    DriftContest.Teach(pilot, 2f + 0.5f * Mathf.Min(2, tries - 1));       // уверенный игрок, который с каждой попыткой едет лучше
+                    DriftContest.Teach(pilot, StoryPlayer.DriftLevel);
+                    pilot.mistakes = 0f;
                     session.car.gripBoost = DriftContest.PilotGrip;
                     hands = pilot;
                 }
                 else
                 {
-                    Substitute(PlayerSkill + 0.07f * Mathf.Min(2, tries - 1), GameOptions.Ghosts ? new Vehicle[0] : race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
+                    Substitute(StoryPlayer.Skill, GameOptions.Ghosts ? new Vehicle[0] : race.rivals.Where(r => r.gameObject.activeSelf).ToArray());
                     hands = stand;
                 }
                 hands.enabled = false;
@@ -339,10 +325,29 @@ namespace ApexRacing
                 if (hands == stand) stand.Go = true;
                 Time.timeScale = 4f;
                 float stuck = 0f;
+                int hits = 0;
                 TrackPath path = race.Path;
                 float[] slow = new float[race.Circuit?.racers.Count() ?? 0];
                 while (!race.ShowResults && Time.realtimeSinceStartup < limit)
                 {
+                    if (race.Contest != null && hits < StoryPlayer.Hits)
+                    {
+                        DriftContest.Racer player = race.Contest.Player;
+                        float done = player.runs + player.score.RunShare;
+                        if (player.lost > hits) hits = player.lost;
+                        else if (done >= hits * race.Contest.Runs / (float)StoryPlayer.Hits &&
+                                 player.score.Chain * player.score.Multiplier >= StoryPlayer.Chain)
+                        {
+                            player.score.LoseChain();
+                            hits++;
+                        }
+                    }
+                    if (hands == stand)
+                    {
+                        // Короткое раннее торможение вместо безошибочной езды по плану.
+                        float phase = Mathf.Repeat(race.Circuit.Clock, 12f);
+                        stand.Cap = phase > 10f ? stand.Planned / (1f + 6f * (StoryPlayer.Mistakes - 1f)) : float.MaxValue;
+                    }
                     // Соперник встал посреди круга — это ошибка вождения, её надо видеть в журнале.
                     for (int i = 0; i < slow.Length; i++)
                     {

@@ -57,8 +57,8 @@ namespace ApexRacing
             cars ??= new List<OwnedCar>();
             money = Mathf.Max(0, money);
             deal = Mathf.Clamp(deal, 0, 2);
-            // Девять тысяч — прежняя прикидка для тех, кто ещё не дрифтовал.
-            if (!(drift > 0f) || drift == 9000f) drift = StoryOdds.FirstDrift;
+            // Начальные значения прежних версий.
+            if (!(drift > 0f) || drift == 9000f || drift == 12000f) drift = StoryOdds.FirstDrift;
             launch = float.IsNaN(launch) ? 0f : Mathf.Clamp(launch, -Habit, Habit);
             pace = float.IsNaN(pace) ? 0f : Mathf.Clamp(pace, -Habit, Habit);
             cars.RemoveAll(c => c == null || StoryBook.Car(c.id) == null);
@@ -72,6 +72,13 @@ namespace ApexRacing
             }
             if (Owned(StoryBook.FirstCar) == null) cars.Insert(0, new OwnedCar { id = StoryBook.FirstCar });
             if (Owned(car) == null) car = StoryBook.FirstCar;
+            // В старом сохранении не закрываем пройденную главу добавленным квалификационным кругом.
+            foreach (StoryChapter chapter in StoryBook.Chapters)
+            {
+                int last = Array.FindLastIndex(chapter.events, Won);
+                foreach (StoryEvent one in chapter.events.Take(last))
+                    if (one.timed && !Won(one)) won.Add(one.id);
+            }
         }
 
         // Оценка соперника учится на заездах игрока: кто всё время едет быстрее расчёта, тому и обещаем меньше трудностей.
@@ -168,32 +175,61 @@ namespace ApexRacing
             return pay;
         }
 
+        // В новой главе доступна одна ступень сверх комплекта приза. Старые покупки остаются.
+        public int Limit(string id, int part = -1)
+        {
+            if (id == StoryBook.FirstCar && part == StoryParts.IndexOf("nitro") && Chapter == 0) return 2;
+            if (Finished(StoryBook.Chapters.Length - 1)) return StoryParts.Stages;
+            StoryEvent gift = StoryBook.Events.FirstOrDefault(e => e.prize == id);
+            // В школе Нины все машины выдаются на старт, комплект K1 открывается после экзамена.
+            if (id == "p1" && Chapter == 6) return (int)gift.prizeStage;
+            int start = gift == null ? 0 : StoryBook.IndexOf(gift) + 1;
+            return Mathf.Clamp((int)(gift?.prizeStage ?? 0f) + 1 + Chapter - start, 1, StoryParts.Stages);
+        }
+
         public int NextPrice(int part)
         {
             int stage = Current.stages[part];
-            return stage >= StoryParts.Stages ? 0 : StoryParts.Price(part, stage + 1, StoryBook.Car(car).price);
+            return stage >= Limit(car, part) ? 0 : StoryParts.Price(part, stage + 1, StoryBook.Car(car).price);
         }
 
-        // Какие детали купить на свои деньги: каждый раз ту, что за свою цену больше всего поднимает рейтинг. Ничего не покупает.
-        public int[] Advise(string id, out int spent)
+        // На призовой машине советуем только недостающие детали этого заезда. Иначе подбираем по рейтингу.
+        public int[] Advise(StoryEvent one, string id, out int spent)
         {
             CarInfo info = CarLibrary.Find(id);
             OwnedCar own = Owned(id);
             int[] stages = own != null ? (int[])own.stages.Clone() : new int[StoryParts.All.Length];
             int price = StoryBook.Car(id).price, engine = own?.engine ?? 0;
             spent = 0;
+            if (one.loan == null && id == one.mark && one.Parts.Any())
+            {
+                int given = (int)(StoryBook.PrizeBefore(one)?.prizeStage ?? 0f);
+                foreach (var group in one.Parts.GroupBy(name => name))
+                {
+                    int i = StoryParts.IndexOf(group.Key);
+                    int goal = Mathf.Min(Limit(id, i), given + group.Count());
+                    while (stages[i] < goal)
+                    {
+                        int ask = StoryParts.Price(i, stages[i] + 1, price);
+                        if (ask > money - spent) break;
+                        stages[i]++;
+                        spent += ask;
+                    }
+                }
+                if (spent > 0) return stages;
+            }
             while (true)
             {
                 float[] now = Array.ConvertAll(stages, s => (float)s);
-                int rating = StoryParts.Rating(StoryParts.Setup(info, now, false, engine).Build(info.Stock)), best = -1, cost = 0;
+                int rating = StoryParts.Rating(StoryParts.Road(info, now, engine).Build(info.Stock)), best = -1, cost = 0;
                 float most = 0f;
                 for (int i = 0; i < stages.Length; i++)
                 {
-                    if (stages[i] >= StoryParts.Stages) continue;
+                    if (stages[i] >= Limit(id, i)) continue;
                     int ask = StoryParts.Price(i, stages[i] + 1, price);
                     if (ask > money - spent) continue;
                     now[i]++;
-                    float value = (0.3f + StoryParts.Rating(StoryParts.Setup(info, now, false, engine).Build(info.Stock)) - rating) / ask;
+                    float value = (0.3f + StoryParts.Rating(StoryParts.Road(info, now, engine).Build(info.Stock)) - rating) / ask;
                     now[i]--;
                     if (value <= most) continue;
                     (most, best, cost) = (value, i, ask);
@@ -243,27 +279,17 @@ namespace ApexRacing
             return true;
         }
 
-        public CarSetup SetupOf(string id, bool drift, bool dirt = false) => Owned(id) is OwnedCar own
-            ? StoryParts.Setup(CarLibrary.Find(id), Fitted(own), drift, own.engine, dirt)
-            : StoryParts.Setup(CarLibrary.Find(id), StoryParts.Even(0f), drift, 0, dirt);      // ещё не куплена: приедет заводской
-        // Для замеров и подбора соперников: обычный игрок покупает с умом, но не идеально. Пока детали не лучшие, каждая в среднем на четверть ступени слабее.
-        // Прямая зависит от деталей намного сильнее круга, и без этой поправки драг выходил бы на деле труднее соседних заездов.
-        public static bool Modest;
-        private static float[] Fitted(OwnedCar own)
+        public CarSetup SetupOf(string id, bool drift, bool dirt = false, bool drag = false)
         {
-            float[] result = Array.ConvertAll(own.stages, s => (float)s);
-            if (!Modest) return result;
-            // Игрок выбирал только докупленные детали.
-            StoryEvent gift = StoryBook.Events.FirstOrDefault(e => e.prize == own.id);
-            int given = Mathf.RoundToInt(gift?.prizeStage ?? 0f);
-            int tires = StoryParts.IndexOf("tires");               // состав шин меняется целыми ступенями
-            for (int i = 0; i < result.Length; i++)
-                if (i != tires && result[i] > given && result[i] < StoryParts.Stages) result[i] -= 0.25f;
-            return result;
+            OwnedCar own = Owned(id);
+            CarInfo info = CarLibrary.Find(id);
+            float[] parts = own == null ? StoryParts.Even(0f) : Array.ConvertAll(own.stages, stage => (float)stage);
+            return drift || drag ? StoryParts.Setup(info, parts, drift, own?.engine ?? 0)
+                : StoryParts.Road(info, parts, own?.engine ?? 0, dirt);
         }
 
         // На чём игрок поедет этот заезд: на своей машине или на той, что дали всем.
-        public CarSpec SpecFor(StoryEvent one, string id) => one.loan != null ? StoryParts.Lent(one).Build(CarLibrary.Find(one.loan).Stock) : SpecOf(id, one.Drift, one.Dirt);
+        public CarSpec SpecFor(StoryEvent one, string id) => one.loan != null ? StoryParts.Lent(one).Build(CarLibrary.Find(one.loan).Stock) : SetupOf(id, one.Drift, one.Dirt, one.kind == RaceKind.Drag).Build(CarLibrary.Find(id).Stock);
         public CarSpec SpecOf(string id, bool drift, bool dirt = false) => SetupOf(id, drift, dirt).Build(CarLibrary.Find(id).Stock);
     }
 }

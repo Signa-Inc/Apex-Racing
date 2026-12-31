@@ -325,7 +325,7 @@ namespace ApexRacing
         {
             frameTime = Mathf.Lerp(frameTime, Time.unscaledDeltaTime, 0.05f);
             float holding = session != null ? session.ReturnProgress : 0f;
-            returnBox.style.display = holding > 0.08f && !Paused ? DisplayStyle.Flex : DisplayStyle.None;
+            returnBox.style.display = holding > 0.08f && !Paused && !Hidden ? DisplayStyle.Flex : DisplayStyle.None;
             if (holding > 0.08f)
             {
                 returnText.text = session.race.Kind == RaceKind.Drag ? "Держи: заезд начнётся заново" : "Держи: вернуться на дорогу";

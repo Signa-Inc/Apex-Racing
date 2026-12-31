@@ -17,6 +17,7 @@ namespace ApexRacing
             public DriftScore score;
             public DriftPilot pilot;                 // у игрока — null
             public string name;
+            public int target;
             public int place, runs;                  // сколько заездов уже закончил
             public float banked, best;               // очки за них и лучший заезд
             public bool estimated;                   // не доехал до конца, когда закончил игрок: счёт досчитан по его темпу
@@ -75,7 +76,7 @@ namespace ApexRacing
             return Mathf.Lerp(values[low], values[low + 1], level - low);
         }
 
-        public DriftContest(DriftCourse course, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int runs, float level)
+        public DriftContest(DriftCourse course, Vehicle player, IReadOnlyList<Vehicle> rivals, IReadOnlyList<string> names, int runs, float level, StoryEvent story = null)
         {
             this.course = course;
             this.level = level;
@@ -104,6 +105,7 @@ namespace ApexRacing
                 if (isPlayer) Player = racer;
                 else
                 {
+                    if (story != null && !story.side) racer.target = Target(story, i);
                     racer.pilot = car.GetComponent<DriftPilot>();
                     if (racer.pilot == null) racer.pilot = car.gameObject.AddComponent<DriftPilot>();
                     racer.pilot.path = path;
@@ -156,6 +158,7 @@ namespace ApexRacing
             }
             if (what != DriftEvent.RunFinished && what != DriftEvent.NewRecord || racer.runs >= Runs) return;
             racer.runs++;
+            if (racer.target > 0) points = racer.target;
             racer.banked += points;
             racer.best = Mathf.Max(racer.best, points);
         }
@@ -179,7 +182,10 @@ namespace ApexRacing
                     racer.car.handbrake = 0f;
                 }
                 if (racer.pilot != null && racer.pilot.enabled) Help(racer, dt);
-                if (State != Phase.Finished) racer.Points = racer.banked + (racer.runs < Runs && racer.score.RunActive ? racer.score.RunPoints + racer.score.Chain * racer.score.Multiplier : 0f);
+                if (State == Phase.Finished) continue;
+                if (racer.target > 0)
+                    racer.Points = racer.banked + (racer.runs < Runs && racer.score.RunActive ? racer.target * racer.score.RunShare : 0f);
+                else racer.Points = racer.banked + (racer.runs < Runs && racer.score.RunActive ? racer.score.RunPoints + racer.score.Chain * racer.score.Multiplier : 0f);
             }
             if (State != Phase.Finished) Sort();
             if (State != Phase.Running || Player.runs < Runs) return;
@@ -190,12 +196,15 @@ namespace ApexRacing
             {
                 if (racer.runs >= Runs) continue;
                 float done = racer.runs + (racer.score.RunActive ? racer.score.RunShare : 0f);
-                racer.Points = Expected(racer.Points, done, Runs, level);
+                racer.Points = racer.target > 0 ? racer.target * Runs : Expected(racer.Points, done, Runs, level);
                 racer.estimated = true;
             }
             Sort();
             Finished?.Invoke();
         }
+
+        // В сюжете у каждого места фиксированный счёт на круг. В свободном заезде судим по связкам.
+        public static int Target(StoryEvent one, int index) => one.score + (one.top - 1 - index) * 400;
 
         // points вместе с текущей связкой, done — сколько заездов позади. Остаток пути едет не хуже, чем обычно ездит на своём уровне.
         public static float Expected(float points, float done, int runs, float level)

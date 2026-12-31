@@ -48,7 +48,7 @@ namespace ApexRacing
             timer = 0.1f;
             Arrange();
             float speed = session.car.Body.linearVelocity.magnitude, meters = 0f;
-            bool shown = session.Driving && session.Place == Area.Rally && speed > 4f
+            bool shown = !GameOptions.Clean && session.Driving && session.Place == Area.Rally && speed > 4f
                          && session.rally.Next(session.car.transform.position, Mathf.Clamp(speed * 5f, 60f, 230f), out note, out meters);
             box.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
             if (!shown) return;

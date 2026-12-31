@@ -346,7 +346,7 @@ namespace ApexRacing
             else if (race.Contest != null) row = ShowDrift(row);
             for (; row < lines.Count; row++) lines[row].name.parent.style.display = DisplayStyle.None;
             sectorRow.style.display = race.Trial != null && race.Trial.laps.Lap > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            tower.style.display = race.Circuit != null || race.Contest != null ? DisplayStyle.Flex : DisplayStyle.None;
+            tower.style.display = race.Circuit != null && race.Order?.story.timed != true || race.Contest != null ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void Head(string value, string note, Color? color = null)
@@ -444,6 +444,12 @@ namespace ApexRacing
         {
             CircuitRace circuit = race.Circuit;
             CircuitRace.Racer player = circuit.Player;
+            if (race.Order?.story.timed == true)
+            {
+                Head("1", "круг на время");
+                row = Line(row, "Лимит", Time(race.Order.limit), Best);
+                return Line(row, "Время с места", Time(Mathf.Max(0f, circuit.Clock)), circuit.Clock > race.Order.limit ? Bad : Paper);
+            }
             int left = 0;
             foreach (CircuitRace.Racer racer in circuit.racers) if (!racer.Out) left++;
             // На пути в один конец вместо круга показываем, сколько осталось, в сотнях метров. Строки собираем, только когда числа меняются.
@@ -606,6 +612,18 @@ namespace ApexRacing
         private void FillCircuit()
         {
             CircuitRace circuit = race.Circuit;
+            if (race.Order?.story.timed == true)
+            {
+                float elapsed = circuit.Player.finishTime;
+                bool won = race.Order.InTime(elapsed);
+                resultTitle.text = won ? "Победа" : "Время вышло";
+                resultTitle.style.color = won ? Good : Bad;
+                resultNote.text = race.Course.title;
+                resultRows.Clear();
+                Row(true, "Заезд", "Время", "Лимит");
+                Row(false, "С места", Time(elapsed), Time(race.Order.limit), true);
+                return;
+            }
             int place = circuit.Player.place;
             TitlePlace(place);
             resultNote.text = $"{race.Course.title}{LevelNote}";

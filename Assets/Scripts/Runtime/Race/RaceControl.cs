@@ -315,6 +315,19 @@ namespace ApexRacing
             Ready();
         }
 
+        public static void PrepareCircuitRival(CarSpec spec, CarSpec mark)
+        {
+            // Запас для обгонов и форы. Темп ограничен графиком заезда.
+            float grip = Vehicle.CorneringGrip(mark, 30f) / Vehicle.CorneringGrip(spec, 30f);
+            foreach (TireSpec tire in new[] { spec.front.tire, spec.rear.tire })
+            {
+                tire.gripLat *= Mathf.Max(1f, grip) * 1.10f;
+                tire.gripLong *= 1.10f;
+            }
+            spec.engine.powerScale *= Mathf.Max(1.12f, 1.12f * mark.engine.PeakPower(out _) * spec.body.mass
+                / (spec.engine.PeakPower(out _) * mark.body.mass));
+        }
+
         public void StartCircuit()
         {
             Prepare(RaceKind.Circuit);
@@ -330,14 +343,13 @@ namespace ApexRacing
                 // Первый соперник на такой же машине, дальше по очереди остальные.
                 CarInfo info = Order?.cars[i] ?? rank[(System.Array.IndexOf(rank, CarLibrary.Find(session.Info.id)) + i) % rank.Length];
                 CarSpec spec = MatchPace(Line, info, own, InRally, GameSession.GripBoost);
-                // В реализме задний привод соперника не успевает за полным приводом игрока, и рукой это не исправить: шины цепче.
-                if (Order != null && !GameOptions.Arcade)
-                    foreach (TireSpec tire in new[] { spec.front.tire, spec.rear.tire }) { tire.gripLat *= Order.story.realGrip; tire.gripLong *= Order.story.realGrip; }
+                if (Order != null && !Order.story.side) PrepareCircuitRival(spec, Order.mark);
                 cars.Add(Bring(i, info, spec));
             }
-            // Первая глава сюжета едет по-старому: её сложность подобрана так.
+
             bool sharp = GameOptions.Arcade && (Order == null || Order.story.sharp);
             float skill = Order == null ? (sharp ? Skills : RealSkills)[Level.Value] : (sharp ? Skills[1] : StoryMode.Skill) * Order.hand;
+            if (Order != null && !Order.story.side) skill = StoryPlayer.Skill;
             Circuit = new CircuitRace(Path, Line, CircuitStart, session.car, cars, Order?.names ?? Names, Order?.laps ?? LapCounts[Laps.Value], skill, Order?.temper ?? Tempers[LevelNow], sharp, GameOptions.Ghosts);
             if (Order != null)
             {
@@ -347,7 +359,9 @@ namespace ApexRacing
                     if (!racer.IsPlayer && racer.order > 0 && Order.story.leaves.Length >= racer.order) racer.leaveAt = Order.story.LeaveAt(racer.order - 1);
             }
             Circuit.Dropped += racer => { if (!racer.IsPlayer) StartCoroutine(Fade(racer.car)); };
-            if (Order == null) Circuit.Keep(Line, session.Info.id, LevelNow, sharp, Course.id == "rally");      // в сюжете темп задан самой историей
+            if (Order == null) Circuit.Keep(Line, session.Info.id, LevelNow, sharp, Course.id == "rally");
+            else if (!Order.story.side && !Order.story.timed)
+                Circuit.Keep(Line, Order.story.mark, 3, sharp, Course.id == "rally", Order);
             UseGhosts();
             WatchFinish();
             session.driver.Held = true;
@@ -384,7 +398,7 @@ namespace ApexRacing
             var cars = new List<Vehicle>();
             CarInfo[] order = Order?.cars ?? DriftCars.Select(id => CarLibrary.Find(id)).OrderBy(_ => UnityEngine.Random.value).ToArray();
             for (int i = 0; i < count; i++) cars.Add(Bring(i, order[i % order.Length], order[i % order.Length].Presets[2].Build(order[i % order.Length].Stock)));
-            Contest = new DriftContest(session.driftCourse, session.car, cars, Order?.names ?? Names, Order?.runs ?? Runs.Value + 1, Order?.skill ?? Level.Value);
+            Contest = new DriftContest(session.driftCourse, session.car, cars, Order?.names ?? Names, Order?.runs ?? Runs.Value + 1, Order?.skill ?? Level.Value, Order?.story);
             // Светофор стоит у линии старта, сигнал один на всех.
             TrackPath path = session.driftCourse.Path;
             treeHome ??= new Pose(tree.transform.position, tree.transform.rotation);

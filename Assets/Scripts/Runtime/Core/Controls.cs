@@ -6,7 +6,7 @@ namespace ApexRacing
 {
     public enum Act
     {
-        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Gearbox, Headlights, Horn, Camera, LookBack, Return, Tuning, Replay, Photo, Map
+        Gas, Stop, Left, Right, Handbrake, Nitro, ShiftUp, ShiftDown, Gearbox, Headlights, Horn, Camera, LookBack, Return, Tuning, Replay, Photo, Map, Clean
     }
 
     // Все клавиши игры в одном месте. Игрок меняет их в настройках, а остальной код спрашивает только действие.
@@ -30,7 +30,8 @@ namespace ApexRacing
             New(Act.Gearbox, "Коробка: автомат или ручная", Key.T),
             New(Act.Headlights, "Фары", Key.H), New(Act.Horn, "Сигнал", Key.G),
             New(Act.Camera, "Сменить камеру", Key.V), New(Act.LookBack, "Смотреть назад", Key.C), New(Act.Return, "Вернуться на дорогу", Key.R),
-            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Реплей", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M)
+            New(Act.Tuning, "Тюнинг", Key.Tab), New(Act.Replay, "Реплей", Key.O), New(Act.Photo, "Фоторежим", Key.P), New(Act.Map, "Карта", Key.M),
+            New(Act.Clean, "Чистый экран", Key.I)
         };
 
         private const string Prefix = "key-";
@@ -45,6 +46,7 @@ namespace ApexRacing
             // С девятой версии по 12.1 камера была на B. Переводим один раз: кто потом сам вернёт B, у того она и останется.
             if (!PlayerPrefs.HasKey(CameraMoved)) MoveCamera(All, Key.B);
             PlayerPrefs.SetInt(CameraMoved, 1);
+            if (!PlayerPrefs.HasKey(Prefix + Act.Clean)) FindRoom(All, Act.Clean);
             if (saved) Save();
         }
 

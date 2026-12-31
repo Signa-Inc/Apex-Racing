@@ -15,6 +15,8 @@ namespace ApexRacing
         public string[] names;
         public CarInfo[] cars;
         public CarSpec mark;             // соперник едет так, как поехала бы эта машина
+        public float limit;
+        public bool InTime(float seconds) => seconds > 0f && seconds <= limit;
         public float skill;              // мастерство в дрифте
         public float temper;             // характер на круге
         public float hand = 1f;          // уступка на круге
@@ -84,7 +86,7 @@ namespace ApexRacing
             Last = null;
             RaceKind kind = one.kind;
             string course = one.course;
-            string[] rivals = one.RivalsFor(Save.Sold).ToArray();
+            string[] rivals = one.timed ? System.Array.Empty<string>() : one.RivalsFor(Save.Sold).ToArray();
             float skill = one.skill;
             int day = one.day;
             if (one.side)
@@ -103,17 +105,18 @@ namespace ApexRacing
             }
             bool dirt = kind == RaceKind.Circuit && course == "rally";
             if (one.loan != null) Sit(CarLibrary.Find(one.loan), StoryParts.Lent(one));
-            else Sit(kind == RaceKind.Drift, dirt);
+            else Sit(CarLibrary.Find(Save.car), Save.SetupOf(Save.car, kind == RaceKind.Drift, dirt, kind == RaceKind.Drag));
+            StoryOdds odds = one.side || one.Drift ? null : OddsOf(one);
             Order = new RaceOrder
             {
                 story = one, kind = kind, laps = one.laps, runs = one.runs, temper = Save.Sold && one.soldTo.Length > 0 ? 0.8f : one.temper,
                 course = kind == RaceKind.Circuit ? session.CourseNamed(course) : null,
                 names = rivals.Select(id => StoryBook.Person(id).name).ToArray(),
                 cars = rivals.Select(id => CarLibrary.Find(one.loan ?? StoryBook.Person(id).car)).ToArray(),
-                mark = one.side ? Save.SpecOf(Save.car, false, dirt) : StoryParts.Yardstick(one),
+                mark = one.side ? Save.SetupOf(Save.car, false, dirt, kind == RaceKind.Drag).Build(CarLibrary.Find(Save.car).Stock) : StoryParts.Yardstick(one),
                 hand = HandOf(one),
                 skill = skill,
-                edge = one.side || one.Drift ? 0f : OddsOf(one).edge
+                edge = odds?.edge ?? 0f, limit = one.timed ? odds.rival : 0f
             };
             session.HideStory();
             session.dayTime.Choose(day, false);
@@ -136,8 +139,9 @@ namespace ApexRacing
             if (Order == null) return;
             StoryEvent one = Order.story;
             bool victory = place <= one.top && !(session.race.Circuit?.Player.Out ?? false);
+            if (one.timed) victory = Order.InTime(session.race.Circuit.Player.finishTime);
             DriftContest contest = session.race.Contest;
-            if (contest != null) Save.drift = Mathf.Lerp(Save.drift, Mathf.Max(500f, contest.Player.Points / contest.Runs), 0.6f);
+            if (contest != null) Save.drift = Mathf.Lerp(Save.drift, Mathf.Max(500f, contest.Player.Points / contest.Runs / StoryOdds.DriftFactor(contest.Runs)), 0.6f);
             LastEdge = RealEdge(one) ?? 0f;
             if (!one.side && LastEdge != 0f) Save.Learn(one.kind, LastEdge - Order.edge);
             int pay = Save.Settle(one, victory, out bool first);
@@ -157,6 +161,7 @@ namespace ApexRacing
                 return me.foul || foe.foul || !me.Finished || !foe.Finished ? null : (foe.Total - foe.penalty + me.penalty) / me.Total - 1f;
             }
             if (race.Circuit == null || race.Circuit.Player.finishTime <= 0f) return null;
+            if (one.timed) return Order.limit / race.Circuit.Player.finishTime - 1f;
             float[] foes = race.Circuit.racers.Where(r => !r.IsPlayer && r.finishTime > 0f).Select(r => r.finishTime).OrderBy(t => t).ToArray();
             return foes.Length < one.top ? null : foes[one.top - 1] / race.Circuit.Player.finishTime - 1f;
         }
