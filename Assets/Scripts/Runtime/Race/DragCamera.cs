@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ApexRacing
 {
-    // Камера драга: пока машины недалеко друг от друга, видно обе — она стоит за той, что сзади. Фотофиниш — отдельно, PhotoFinish.cs.
+    // Камера драга: пока машины недалеко друг от друга, обходит свою машину так, чтобы был виден соперник. Фотофиниш — отдельно, PhotoFinish.cs.
     // Работает поверх камеры погони: та считает свой вид каждый кадр заново, поэтому вернуться к ней можно в любой миг.
     [DefaultExecutionOrder(50)]
     public class DragCamera : MonoBehaviour
@@ -10,10 +10,10 @@ namespace ApexRacing
         public GameSession session;
 
         private const float Near = 25f;          // м: соперник дальше впереди — камера обычная, его и так видно
-        private const float Far = 40f;           // м: отстал дальше — тоже обычная: издалека свою машину не разглядеть
+        private const float Far = 35f;           // м: отстал дальше — тоже обычная: издалека свою машину не разглядеть
 
         private DragRace race;
-        private float weight;
+        private float weight, turn;              // turn — на сколько градусов камера обошла машину
 
         private void LateUpdate() => Frame();
 
@@ -24,7 +24,7 @@ namespace ApexRacing
             if (now != race)
             {
                 race = now;
-                weight = 0f;
+                weight = turn = 0f;
             }
             ChaseCamera chase = session.chaseCamera;
             // Повтор и фоторежим ведут камеру сами.
@@ -46,14 +46,21 @@ namespace ApexRacing
             weight = Mathf.MoveTowards(weight, wanted, Time.unscaledDeltaTime * 0.9f);
             if (weight <= 0f) return;
 
-            float toward = Mathf.Sign(Vector3.Dot(rival.car.transform.position - player.car.transform.position, right));
-            Vector3 car = player.car.transform.position;
-            // Соперник отстал — отъезжаем назад, за него, и встаём между дорожками: своя машина впереди, его рядом.
-            float lead = Mathf.InverseLerp(-0.5f, -8f, gap);
-            Vector3 eye = car + forward * (Mathf.Min(0f, gap) - 6.4f) + right * (toward * Mathf.Lerp(-2.1f, 2.6f, lead)) + Vector3.up * (2.1f + 0.7f * lead);
-            Vector3 look = Vector3.Lerp(car, rival.car.transform.position, 0.5f) + forward * 5f + Vector3.up * 0.5f;
+            // Камера ходит вокруг своей машины и смотрит так, чтобы соперник был в кадре: рядом — чуть из-за дальнего борта,
+            // чем сильнее он отстаёт, тем дальше вокруг, вплоть до взгляда назад.
+            Vector3 to = rival.car.transform.position - player.car.transform.position;
+            float side = Vector3.Dot(to, right);
+            float bearing = Mathf.Atan2(Mathf.Abs(side), gap) * Mathf.Rad2Deg;       // 0 — соперник прямо впереди, 90 — рядом
+            float wish = bearing <= 90f ? bearing * 0.4f : Mathf.Lerp(36f, 135f, Mathf.InverseLerp(90f, 170f, bearing));
+            turn = Mathf.Lerp(turn, wish, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 4f));
             float blend = Mathf.SmoothStep(0f, 1f, weight);
-            transform.SetPositionAndRotation(Vector3.Lerp(transform.position, eye, blend),
+            Vector3 view = Quaternion.AngleAxis(turn * blend * Mathf.Sign(side), Vector3.up) * forward;
+            Vector3 car = player.car.transform.position;
+            Vector3 eye = car - view * 6.4f + Vector3.up * 2.1f;
+            // Смотрим чуть в сторону соперника: своя машина с одного края середины, его — с другого.
+            Vector3 look = eye + Quaternion.AngleAxis(10f * blend * Mathf.Sign(side), Vector3.up) * view * 9.4f - Vector3.up * 1.4f;
+            // По дуге вокруг машины, а не напрямик: иначе на полпути камера подъезжала бы вплотную.
+            transform.SetPositionAndRotation(car + Vector3.Slerp(transform.position - car, eye - car, blend),
                 Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(look - eye, Vector3.up), blend));
         }
     }

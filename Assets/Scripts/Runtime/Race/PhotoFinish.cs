@@ -17,7 +17,7 @@ namespace ApexRacing
         public const float Close = 2.5f;            // м: отставший ближе этого к носу победителя
         private const float Hold = 3.5f;            // с показывается снимок
         private const float Height = 3f;            // м: выше крыши ближней машины, дальняя из-за неё видна
-        private const float Body = 5.8f;            // м дороги по ширине кадра сверх отрыва: вся отставшая машина и нос победителя
+        private const float Body = 4.6f;            // м дороги от черты до края кадра сверх отрыва: видно всю отставшую машину
 
         public RenderTexture Picture { get; private set; }
         public float LineAt { get; private set; }   // где на снимке черта, доля ширины слева
@@ -238,14 +238,10 @@ namespace ApexRacing
             lens.aspect = 16f / 9f;
             lens.rect = new Rect(0f, 0f, 1f, 1f);
             // Ширину считаем по ближней машине, иначе камера срезала бы ей зад.
-            float span = gap + Body, close = Mathf.Max(3f, Mathf.Abs(Vector3.Dot(eye - line, right) - near) - 0.95f);
-            lens.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(span * 0.5f / close / lens.aspect) * Mathf.Rad2Deg, 16f, 55f);
-            // Черта не посередине: машины тянутся назад от неё, кадр сдвинут к ним. Сама камера при этом не поворачивается.
-            Vector3 cars = new Vector3(line.x, ground, line.z) + right * (near + side * 0.95f) - forward * (span * 0.5f - 0.6f);
+            float span = 2f * (gap + Body), close = Mathf.Max(3f, Mathf.Abs(Vector3.Dot(eye - line, right) - near) - 0.95f);
+            lens.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(span * 0.5f / close / lens.aspect) * Mathf.Rad2Deg, 16f, 72f);
+            // Камера стоит ровно напротив черты и смотрит вдоль неё: черта посередине кадра.
             lens.ResetProjectionMatrix();
-            Matrix4x4 projection = lens.projectionMatrix;
-            projection.m02 += 2f * (lens.WorldToViewportPoint(cars).x - 0.5f);
-            lens.projectionMatrix = projection;
             LineAt = lens.WorldToViewportPoint(new Vector3(line.x, ground, line.z) + right * middle).x;
 
             UniversalAdditionalCameraData data = lens.GetUniversalAdditionalCameraData(), usual = main.GetUniversalAdditionalCameraData();

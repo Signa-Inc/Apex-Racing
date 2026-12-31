@@ -244,13 +244,13 @@ namespace ApexRacing
         }
 
         // Соперник держится нос в нос: чуть прибавляет или придерживает. Кто впереди у черты, решает реакция игрока:
-        // быстрее Neck — он, медленнее — соперник. Отпустил газ или взлетел — ждать его никто не будет.
+        // быстрее Neck — он, медленнее — соперник, но не больше чем на полторы-две сотых: это метр на финише. Отпустил газ или взлетел — ждать его никто не будет.
         private void StayClose()
         {
             Runner player = Player, rival = Rival;
             if (player.elapsed <= 0f || player.Finished || rival.Finished || rival.elapsed <= 0f
                 || player.Crashed || rival.Crashed || player.car.throttle < 0.5f) return;
-            float lead = Mathf.Clamp(Neck - player.reaction, -0.1f, 0.1f) + 0.006f;        // с: на столько игрок должен опередить
+            float lead = Mathf.Clamp((Neck - player.reaction) * 0.2f, -0.015f, 0.015f) + 0.003f;     // с: на столько игрок должен опередить
             float behind = player.travelled - lead * player.car.ForwardSpeed - rival.travelled;   // м до нужного места
             float push = behind * 2f + (player.car.ForwardSpeed - rival.car.ForwardSpeed) * 2.8f;
             rival.car.Body.AddForce(forward * Mathf.Clamp(push, -2.5f, 3f), ForceMode.Acceleration);

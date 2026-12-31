@@ -143,9 +143,9 @@ namespace ApexRacing
 
         // Соперник в драге: во сколько раз дольше он едет, чем машина игрока в идеальном заезде, его реакция и сколько газа даёт на старте.
         public static readonly float[] DragPace = { 1.06f, 1.025f, 1.008f, 1.001f };
-        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.3f, 0.45f), new Vector2(0.2f, 0.28f), new Vector2(0.23f, 0.27f) };
+        public static readonly Vector2[] DragReaction = { new Vector2(0.45f, 0.75f), new Vector2(0.3f, 0.45f), new Vector2(0.2f, 0.28f), new Vector2(0.13f, 0.17f) };
         public static readonly float[] DragLaunch = { 0.7f, 0.85f, 1f, 1f };
-        public const float ProfiReaction = 0.25f;     // с: на «Профи» с такой реакцией пальцев машины приезжают нос в нос
+        public const float ProfiReaction = 0.15f;     // с: на «Профи» реакция пальцев быстрее этой — победа, медленнее — поражение
 
         // Фальстарт: старт повторяют. Второй подряд и дальше — ещё и штраф ко времени.
         private const float FoulPause = 2f, FoulPenalty = 0.5f;

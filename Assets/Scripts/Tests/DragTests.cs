@@ -154,7 +154,7 @@ namespace ApexRacing.Tests
         }
 
         // «Профи» в свободном заезде: даже если соперник на прямой чуть быстрее или медленнее, он приезжает нос в нос,
-        // а победителя решает реакция игрока: быстрее четверти секунды — выиграл.
+        // а победителя решает реакция игрока: быстрее порога — выиграл.
         [Test]
         public void ProfiRivalStaysNoseToNose([Values("s15", "p911", "chiron")] string id, [Values(0.97f, 1f, 1.03f)] float pace)
         {
@@ -167,14 +167,14 @@ namespace ApexRacing.Tests
                 DragBench.Run ideal = bench.Player(mine, 0, Grip, true, new DriverAssists());
                 CarSpec other = DragEstimate.Match(info, DragEstimate.Time(mine, Grip, distance) * pace, Grip, distance);
                 float release = RaceControl.Release(RaceControl.ProfiReaction, ideal.start, bench.Rival(other, 0, Grip).start);
-                foreach (float press in new[] { 0.19f, 0.31f })
+                foreach (float press in new[] { RaceControl.ProfiReaction - 0.08f, RaceControl.ProfiReaction + 0.08f })
                     using (var duel = new Duel(mine, other, press, release))
                     {
                         duel.race.Neck = RaceControl.ProfiReaction + ideal.start;
                         duel.Run();
                         DragRace.Runner a = duel.race.Player, b = duel.race.Rival;
                         Debug.Log($"[INFO] нос в нос {id} {pace}: игрок {a.reaction:0.000} + {a.splits[4]:0.00}, соперник {b.reaction:0.000} + {b.splits[4]:0.00}, разница {b.Total - a.Total:0.000}");
-                        Assert.That(Mathf.Abs(b.Total - a.Total), Is.LessThan(0.15f), id);
+                        Assert.That(Mathf.Abs(b.Total - a.Total), Is.LessThan(0.035f), id);      // не дальше пары метров
                         Assert.AreEqual(press < RaceControl.ProfiReaction, duel.race.PlayerWon, id);
                     }
             }

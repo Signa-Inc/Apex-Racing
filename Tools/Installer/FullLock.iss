@@ -4,7 +4,7 @@
 ; (в том числе старого, под названием Apex Racing). Сохранения лежат не в папке игры, обновление их не трогает.
 
 #ifndef Version
-  #define Version "15.2"
+  #define Version "15.3"
 #endif
 #define Id "8C1E5F7A-4B1D-4E5B-9B63-7D0E2F1C6A54"
 
@@ -214,11 +214,19 @@ begin
   Result := ModePage.SelectedValueIndex = 1;
 end;
 
+// Обновляем установленную игру: ярлыки уже сделаны (или их не захотели), второй раз про них не спрашиваем.
+// Что выбрали тогда, установщик помнит сам. Распакованную из архива ещё не ставили, там вопрос нужен.
+function AlreadyInstalled: Boolean;
+begin
+  Result := Updating and RegKeyExists(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{' + '{#Id}' + '}_is1');
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   // Тихая установка (/SILENT) берёт папку из прошлого раза или из /DIR, искать и спрашивать некого.
   if WizardSilent then Result := PageID = FoundPage.ID
-  else Result := ((PageID = FoundPage.ID) and not Updating) or ((PageID = wpSelectDir) and Updating);
+  else Result := ((PageID = FoundPage.ID) and not Updating) or ((PageID = wpSelectDir) and Updating)
+    or ((PageID = wpSelectTasks) and AlreadyInstalled);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
